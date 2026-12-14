@@ -8,18 +8,24 @@
  *     <p data-np-send-status></p>
  *   </form>
  *
- * On an AgenticOS page for members, AO.run("Senden", {app, data}) starts the
- * shared send workflow (the viewer confirms AgenticOS' dialog); the workflow
- * looks the app up in its registry and delivers to the app's recipient. The
- * page never names the recipient.
+ * On an AgenticOS page for members, agenticos.run("Senden", {app, data})
+ * starts the shared send workflow "App-Ergebnis senden" (the viewer confirms
+ * AgenticOS' dialog); data is the values as JSON text, because the
+ * workflow's Manual trigger declares it as a text field. The workflow finds
+ * the app by the page that started the run and delivers to the app's
+ * registered recipient. The page never names the recipient.
  *
- * Where AO.run is missing (a public link: actions are refused there), the
- * button opens the app's Form trigger link with every value as a query
- * parameter of the same name, plus "app"; the form fills its hidden fields
- * from the link, and the visitor presses Send there. Links are limited to
- * MAX_URL characters.
+ * On a public page (data-audience="public", published with form=),
+ * agenticos.submit({app, data}) sends the same to the page's one declared
+ * Form trigger ("App-Ergebnis senden (öffentlich)").
  *
- * Or from code: NexPatchSend.send({app, data, formUrl}) returns a promise.
+ * window.agenticos is the page bridge AgenticOS puts into every page;
+ * window.AO (lib/agenticos-3.js) is used when a page loads it instead.
+ * Where neither can send and the form has data-form-url, the button opens
+ * that Form trigger link with every value as a query parameter of the same
+ * name, plus "app" (our fork's from_link); links are limited to MAX_URL.
+ *
+ * Or from code: NexPatchSend.send({app, data, audience, formUrl}).
  */
 (function () {
   "use strict";
@@ -48,11 +54,22 @@
     if (!/^app_[0-9a-hjkmnp-tv-z]{10}$/.test(app || "")) {
       return Promise.reject(new Error("The page has no valid app id."));
     }
-    var ao = window.AO;
-    if (ao && typeof ao.run === "function") {
-      return Promise.resolve(ao.run(ACTION, { app: app, data: data })).then(function (result) {
-        return { via: "agenticos", result: result };
-      });
+    var bridge = window.agenticos || {};
+    var ao = window.AO || {};
+    var values = { app: app, data: JSON.stringify(data) };
+    if (options.audience === "public") {
+      if (typeof bridge.submit === "function") {
+        return Promise.resolve(bridge.submit(values)).then(function (result) {
+          return { via: "form", result: result };
+        });
+      }
+    } else {
+      var run = typeof bridge.run === "function" ? bridge.run : ao.run;
+      if (typeof run === "function") {
+        return Promise.resolve(run(ACTION, values)).then(function (result) {
+          return { via: "agenticos", result: result };
+        });
+      }
     }
     if (options.formUrl) {
       try {
@@ -61,7 +78,7 @@
         return Promise.reject(e);
       }
       window.open(link, "_blank", "noopener");
-      return Promise.resolve({ via: "form", link: link });
+      return Promise.resolve({ via: "link", link: link });
     }
     return Promise.reject(new Error("Sending is not possible on this page."));
   }
@@ -91,9 +108,14 @@
       var button = form.querySelector('button[type="submit"], button:not([type])');
       if (button) button.disabled = true;
       say("Wird gesendet …", false);
-      send({ app: form.dataset.app, data: formData(form), formUrl: form.dataset.formUrl })
+      send({
+        app: form.dataset.app,
+        data: formData(form),
+        audience: form.dataset.audience,
+        formUrl: form.dataset.formUrl
+      })
         .then(function (sent) {
-          say(sent.via === "form" ? "Bitte im neuen Fenster auf Senden drücken." : "Gesendet.", false);
+          say(sent.via === "link" ? "Bitte im neuen Fenster auf Senden drücken." : "Gesendet.", false);
         })
         .catch(function (e) {
           say(e && e.message ? e.message : "Senden hat nicht geklappt.", true);
