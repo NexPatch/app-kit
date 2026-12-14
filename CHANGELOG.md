@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/NexPatch/app-kit/compare/v1.0.0...v1.0.1) (2026-12-14)
+
+
+### Fehlerbehebungen
+
+* name the app's release job release-image, not image ([#5](https://github.com/NexPatch/app-kit/issues/5)) ([59d8fa2](https://github.com/NexPatch/app-kit/commit/59d8fa294117d5d8e86c88891030c3e1a2bfe596))
+
 ## 1.0.0 (2026-12-14)
 
 
