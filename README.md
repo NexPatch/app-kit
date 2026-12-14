@@ -193,7 +193,7 @@ skips).
 **release-please stays a workflow of its own** in each app
 (`release-please.yml`, written by `nexpatch-app new`): it needs
 `contents: write` and `pull-requests: write`, which the one entry point must
-not have. When it releases, it calls `app.yml@v1` with `release: v1.2.3`, which
+not have. When it releases, its job `release-image` calls `app.yml@v1` with `release: v1.2.3`, which
 adds `:1.2.3` on the digest of that commit's `sha-` image. The pull-request
 title check moved into `app / checks`; after editing a title, re-run the job.
 
