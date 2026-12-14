@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/NexPatch/app-kit/compare/v1.1.0...v1.1.1) (2026-12-14)
+
+
+### Fehlerbehebungen
+
+* **send:** send through the AgenticOS page bridge, data as JSON text ([#13](https://github.com/NexPatch/app-kit/issues/13)) ([48ae66e](https://github.com/NexPatch/app-kit/commit/48ae66e0e9b258fec72883194efd0f2ff1e40c93))
+
 ## [1.1.0](https://github.com/NexPatch/app-kit/compare/v1.0.1...v1.1.0) (2026-12-14)
 
 
