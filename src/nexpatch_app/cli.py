@@ -300,12 +300,12 @@ def cmd_check(args: argparse.Namespace) -> int:
     site_apps = _site_apps(Path(args.site)) if args.site else None
     failed = False
     folders = [Path(d) for d in args.dirs or ["."]]
+    seen_ids: dict[str, Path] = {}  # one id per app across all the folders given
     for top in folders:
         found = app_folders(top)
         if not found:
             print(f"{top}: no app.toml here nor in a folder below", file=sys.stderr)
             failed = True
-        seen_ids: dict[str, Path] = {}
         for folder in found:
             problems, notes = check_folder(folder, site_apps)
             try:
