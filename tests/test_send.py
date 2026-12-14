@@ -9,7 +9,7 @@ APP = "app_7kq2m9x4tc"
 
 
 def test_payload():
-    assert send.payload(APP, {"a": 1}) == {"app": APP, "data": {"a": 1}}
+    assert send.payload(APP, {"a": 1, "ä": "ö"}) == {"app": APP, "data": '{"a": 1, "ä": "ö"}'}
     with pytest.raises(send.SendError):
         send.payload("offers", {})
 
@@ -43,3 +43,8 @@ def test_send_js_matches():
     assert f'var ACTION = "{send.ACTION}";' in js
     assert f"var MAX_URL = {send.MAX_URL};" in js
     assert "/^app_[0-9a-hjkmnp-tv-z]{10}$/" in js
+    # the workflows' trigger field data is text, sent through the page bridge
+    assert "data: JSON.stringify(data)" in js
+    assert "bridge.submit(values)" in js and "bridge.run" in js
+    # a bridge that cannot send here falls back to the link
+    assert 'e.message === "unavailable"' in js

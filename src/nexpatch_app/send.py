@@ -5,8 +5,9 @@ bundle`` inlines it). It has two ways to deliver what the page collected:
 
 | Page | How | Who confirms |
 |---|---|---|
-| AgenticOS page, signed-in members (``audience = "members"``) | ``AO.run("Senden", {app: "<id>", data: {...}})`` starts the shared workflow **App-Ergebnis senden** | the viewer, in AgenticOS' dialog |
-| public link (``audience = "public"``) | opens the app's Form trigger link with each value as a query parameter of the same name, plus ``app`` | the visitor, on the form page |
+| AgenticOS page, signed-in members (``audience = "members"``) | ``agenticos.run("Senden", {app: "<id>", data: "<JSON>"})`` starts the shared workflow **App-Ergebnis senden** | the viewer, in AgenticOS' dialog |
+| public page (``audience = "public"``, the form has ``data-audience="public"``) | ``agenticos.submit({app, data: "<JSON>"})`` to the page's declared form, **App-Ergebnis senden (öffentlich)** | the visitor, by pressing the button |
+| neither can send (or AgenticOS refuses with ``unavailable``), with ``data-form-url`` | opens that Form trigger link with each value as a query parameter of the same name, plus ``app`` | the visitor, on the form page |
 
 The workflow takes the recipient from its registry (the AgenticOS table
 **Apps**: id, owner, recipient, fields), never from the page, and checks
@@ -33,10 +34,11 @@ class SendError(ValueError):
 
 
 def payload(app_id: str, data: dict) -> dict:
-    """What ``AO.run(ACTION, ...)`` receives."""
+    """What ``agenticos.run(ACTION, ...)`` and ``agenticos.submit(...)`` receive:
+    ``data`` as JSON text, the send workflows' text field."""
     if not ID_RE.match(app_id or ""):
         raise SendError(f"app id {app_id!r} is not an app id")
-    return {"app": app_id, "data": data}
+    return {"app": app_id, "data": json.dumps(data, ensure_ascii=False)}
 
 
 def form_link(form_url: str, app_id: str, data: dict) -> str:
