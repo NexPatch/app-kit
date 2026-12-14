@@ -207,7 +207,7 @@ title check moved into `app / checks`; after editing a title, re-run the job.
 |---|---|---|
 | AgenticOS page, `audience = "members"` | `agenticos.run("Senden", {app: "<id>", data: "<JSON>"})` (the page bridge AgenticOS puts into every page): the shared workflow **App-Ergebnis senden** finds the app by the page in its table **Apps**, checks `data` against `fields` and delivers to the registered recipient | the viewer, in AgenticOS' dialog |
 | public page, `audience = "public"` (form with `data-audience="public"`, published with `form=`) | `agenticos.submit({app, data: "<JSON>"})` to **App-Ergebnis senden (öffentlich)** | the visitor, by pressing the button |
-| neither, form with `data-form-url` | opens that Form trigger link with each value as a query parameter of the same name, plus `app` (our fork's `from_link`) | the visitor, on the form page |
+| neither can send (or AgenticOS refuses with `unavailable`), form with `data-form-url` | opens that Form trigger link with each value as a query parameter of the same name, plus `app` (our fork's `from_link`) | the visitor, on the form page |
 
 Links are limited to 4000 characters. The workflow and the table are built
 on the AgenticOS side. Static apps' sources live in `NexPatch/static-apps`, one

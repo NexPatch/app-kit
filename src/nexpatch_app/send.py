@@ -7,7 +7,7 @@ bundle`` inlines it). It has two ways to deliver what the page collected:
 |---|---|---|
 | AgenticOS page, signed-in members (``audience = "members"``) | ``agenticos.run("Senden", {app: "<id>", data: "<JSON>"})`` starts the shared workflow **App-Ergebnis senden** | the viewer, in AgenticOS' dialog |
 | public page (``audience = "public"``, the form has ``data-audience="public"``) | ``agenticos.submit({app, data: "<JSON>"})`` to the page's declared form, **App-Ergebnis senden (öffentlich)** | the visitor, by pressing the button |
-| neither, with ``data-form-url`` | opens that Form trigger link with each value as a query parameter of the same name, plus ``app`` | the visitor, on the form page |
+| neither can send (or AgenticOS refuses with ``unavailable``), with ``data-form-url`` | opens that Form trigger link with each value as a query parameter of the same name, plus ``app`` | the visitor, on the form page |
 
 The workflow takes the recipient from its registry (the AgenticOS table
 **Apps**: id, owner, recipient, fields), never from the page, and checks

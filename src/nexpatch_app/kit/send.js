@@ -21,9 +21,11 @@
  *
  * window.agenticos is the page bridge AgenticOS puts into every page;
  * window.AO (lib/agenticos-3.js) is used when a page loads it instead.
- * Where neither can send and the form has data-form-url, the button opens
- * that Form trigger link with every value as a query parameter of the same
- * name, plus "app" (our fork's from_link); links are limited to MAX_URL.
+ * Where neither can send, or the bridge refuses with "unavailable" (a page
+ * that cannot run actions or declares no form), and the form has
+ * data-form-url, the button opens that Form trigger link with every value as
+ * a query parameter of the same name, plus "app" (our fork's from_link);
+ * links are limited to MAX_URL.
  *
  * Or from code: NexPatchSend.send({app, data, audience, formUrl}).
  */
@@ -57,20 +59,33 @@
     var bridge = window.agenticos || {};
     var ao = window.AO || {};
     var values = { app: app, data: JSON.stringify(data) };
+    var sending = null;
     if (options.audience === "public") {
       if (typeof bridge.submit === "function") {
-        return Promise.resolve(bridge.submit(values)).then(function (result) {
+        sending = Promise.resolve(bridge.submit(values)).then(function (result) {
           return { via: "form", result: result };
         });
       }
     } else {
       var run = typeof bridge.run === "function" ? bridge.run : ao.run;
       if (typeof run === "function") {
-        return Promise.resolve(run(ACTION, values)).then(function (result) {
+        sending = Promise.resolve(run(ACTION, values)).then(function (result) {
           return { via: "agenticos", result: result };
         });
       }
     }
+    if (sending === null) return openLink(options, app, data);
+    // The bridge is on every AgenticOS page, but refuses with "unavailable"
+    // where this page cannot run actions or has no form: then the link.
+    return sending.catch(function (e) {
+      if (options.formUrl && e && e.message === "unavailable") {
+        return openLink(options, app, data);
+      }
+      throw e;
+    });
+  }
+
+  function openLink(options, app, data) {
     if (options.formUrl) {
       try {
         var link = formLink(options.formUrl, app, data);

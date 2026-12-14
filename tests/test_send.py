@@ -46,3 +46,5 @@ def test_send_js_matches():
     # the workflows' trigger field data is text, sent through the page bridge
     assert "data: JSON.stringify(data)" in js
     assert "bridge.submit(values)" in js and "bridge.run" in js
+    # a bridge that cannot send here falls back to the link
+    assert 'e.message === "unavailable"' in js
