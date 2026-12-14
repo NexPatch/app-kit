@@ -39,3 +39,11 @@ def test_new_app_is_lint_clean(new_app):
     for args in (["check", "."], ["format", "--check", "."]):
         result = _run([ruff, *args], new_app)
         assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_no_job_is_named_like_the_image_check_run():
+    """The check run "image" holds the digest (D208); a job of the same name in
+    an app's workflows would post a second check "image" on the commit."""
+    for path in (cli.SKELETON / "container" / "dot-github" / "workflows").glob("*.yml"):
+        text = path.read_text()
+        assert "\n  image:" not in text, path.name
