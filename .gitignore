@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# Secrets: never in git (SECURITY.md)
+.env*
+!.env.example
+secrets/
+
+# Local runs: rendered projects and state
+state/
+.coverage

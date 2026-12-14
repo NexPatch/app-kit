@@ -1,0 +1,109 @@
+/* The page of a NexPatch app, design nexpatch/1 (NexPatch/app-kit): type,
+   cards, forms, buttons and lists, only from the --np-* tokens (tokens.css),
+   after shell.css. The class names are the ones app-template had before the
+   kit (card, muted, error, small, list), so pages keep working. Served by
+   the app itself under /_kit/: no CDN, no outside fonts. */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/_kit/inter.woff2") format("woff2");
+}
+
+* { box-sizing: border-box; }
+html {
+  font-family: var(--np-font);
+  color: var(--np-fg);
+  background: var(--np-page);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
+
+/* The app's name next to the logo in the top bar. */
+.np-app {
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--np-fg);
+  text-decoration: none;
+  padding-left: 16px;
+  border-left: 0.5px solid var(--np-sep);
+}
+.np-who { color: var(--np-muted); font-size: 14px; }
+
+main {
+  flex: 1;
+  width: 100%;
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 32px 24px 0;
+}
+main.wide { max-width: 1040px; }
+
+h1 { font-size: 1.75rem; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 0.75rem; }
+h2 { font-size: 1.2rem; margin: 1.75rem 0 0.5rem; }
+h3 { font-size: 1rem; margin: 1.25rem 0 0.4rem; }
+p { margin: 0 0 0.75rem; }
+a { color: var(--np-accent); }
+a:hover { color: var(--np-accent-strong); }
+code {
+  background: var(--np-tile);
+  padding: 0.05rem 0.35rem;
+  border-radius: 6px;
+  font-size: 0.9em;
+}
+
+.card {
+  background: var(--np-card);
+  border-radius: var(--np-radius);
+  padding: 20px;
+  margin: 16px 0;
+}
+.muted { color: var(--np-muted); }
+.small { font-size: 0.85rem; }
+.error { color: var(--np-red); }
+.ok { color: var(--np-green); }
+
+form { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: flex-start; }
+form.stack { flex-direction: column; align-items: stretch; }
+label { font-size: 0.9rem; color: var(--np-muted); }
+input[type="text"], input[type="email"], input[type="number"], input[type="date"],
+input[type="search"], select, textarea {
+  flex: 1;
+  min-width: 12rem;
+  padding: 0.55rem 0.75rem;
+  font: inherit;
+  color: var(--np-fg);
+  border: 0.5px solid var(--np-sep);
+  border-radius: 10px;
+  background: var(--np-page);
+}
+input:focus-visible, select:focus-visible, textarea:focus-visible,
+button:focus-visible, a:focus-visible {
+  outline: 2px solid var(--np-accent);
+  outline-offset: 2px;
+}
+button, .button {
+  display: inline-block;
+  padding: 0.55rem 1.1rem;
+  font: inherit;
+  font-weight: 600;
+  border: 0;
+  border-radius: 999px;
+  background: var(--np-fg);
+  color: var(--np-page);
+  cursor: pointer;
+  text-decoration: none;
+}
+button:hover, .button:hover { background: var(--np-accent-strong); color: var(--np-page); }
+button.secondary { background: var(--np-tile); color: var(--np-fg); }
+button:disabled { opacity: 0.6; cursor: wait; }
+
+ul.list { list-style: none; padding: 0; margin: 0; }
+ul.list li { padding: 0.65rem 0; border-bottom: 0.5px solid var(--np-sep); }
+ul.list li:last-child { border-bottom: 0; }
+
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 0.5rem 0.4rem; border-bottom: 0.5px solid var(--np-sep); }
+th { font-size: 0.85rem; color: var(--np-muted); font-weight: 600; }

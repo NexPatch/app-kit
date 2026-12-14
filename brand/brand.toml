@@ -1,0 +1,30 @@
+# The brand the kit falls back to: the values of NexPatch/site-nexpatch
+# site/site.toml [brand] that brand/tokens.css.j2 (a copy of NexPatch/infra
+# ansible/roles/stack/templates/brand/tokens.css.j2) uses. Copied, never
+# invented: refresh both with scripts/gen_tokens.py --from <infra> <site-nexpatch>.
+[brand]
+name = "NexPatch"
+accent = "#932d09"
+accent_strong = "#7d2607"
+accent_dark = "#ffb59e"
+accent_strong_dark = "#ffdbd0"
+page = "#ffffff"
+card = "#f2efec"
+tile = "#eae5e0"
+fg = "#141312"
+muted = "#604d45"
+sep = "rgba(0, 0, 0, 0.22)"
+line = "rgba(0, 0, 0, 0.07)"
+chev = "#9c8478"
+green = "#115e2d"
+red = "#9b1220"
+page_dark = "#131313"
+card_dark = "#201f1f"
+tile_dark = "#2a2a2a"
+fg_dark = "#e5e2e1"
+muted_dark = "#a69288"
+sep_dark = "rgba(255, 255, 255, 0.18)"
+line_dark = "rgba(255, 255, 255, 0.07)"
+chev_dark = "#9c8478"
+green_dark = "#22c55e"
+red_dark = "#ffb4ab"

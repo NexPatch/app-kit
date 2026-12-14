@@ -1,0 +1,15 @@
+<!doctype html>
+<!-- Open this file in a browser where you are signed in to GitHub as an owner
+     of the NexPatch organization, then press the button (review-app/README.md).
+     It sends manifest.json's content to GitHub; nothing else. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>Create the GitHub App "NexPatch Review"</title></head>
+<body>
+  <h1>Create the GitHub App "NexPatch Review"</h1>
+  <p>For the organization NexPatch, from <code>review-app/manifest.json</code>.</p>
+  <form action="https://github.com/organizations/NexPatch/settings/apps/new" method="post">
+    <input type="hidden" name="manifest" value='{"name":"NexPatch Review","url":"https://github.com/NexPatch/app-kit/tree/main/review-app","description":"Posts Grace&#39;s review verdict as the check run \"grace / review\" on pull requests of NexPatch app repositories (infra plan 030, D207). Read-only on code.","public":false,"redirect_url":"https://github.com/NexPatch/app-kit/tree/main/review-app#after-creating","hook_attributes":{"url":"https://github.com/NexPatch/app-kit","active":false},"default_permissions":{"checks":"write","contents":"read","pull_requests":"read","metadata":"read"},"default_events":[]}'>
+    <button type="submit">Create the app on GitHub</button>
+  </form>
+</body>
+</html>

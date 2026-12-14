@@ -1,0 +1,11 @@
+{% extends "nexpatch/base.html" %}
+{% block head %}<link rel="stylesheet" href="/static/style.css">{% endblock %}
+{% block content %}
+  {% if user %}
+    <h1>Hello, {{ user.display }}</h1>
+    <p>You are signed in. This page comes from <code>app/templates/index.html</code>.</p>
+  {% else %}
+    <h1>Hello</h1>
+    <p>Nobody is signed in: this is a public path, or the app runs on your machine.</p>
+  {% endif %}
+{% endblock %}

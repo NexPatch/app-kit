@@ -1,0 +1,56 @@
+{#- The base layout of design nexpatch/1 (NexPatch/app-kit). A page:
+
+      {% extends "nexpatch/base.html" %}
+      {% block title %}Offers{% endblock %}
+      {% block head %}<link rel="stylesheet" href="/static/style.css">{% endblock %}
+      {% block content %}<h1>Offers</h1>{% endblock %}
+      {% block scripts %}<script src="/static/offers.js"></script>{% endblock %}
+
+    The context has app_name (render() sets it) and user (platform.User or None);
+    kit comes from design.templates(). -#}
+<!doctype html>
+<html lang="{% block lang %}en{% endblock %}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  {#- The installation's brand first (apphost serves it; the app's generated
+      copy is the fallback), then the kit's CSS, which only uses var(--np-*). #}
+  <link rel="stylesheet" href="{{ kit.brand }}/tokens.css">
+  <link rel="stylesheet" href="{{ kit.path }}/shell.css">
+  <link rel="stylesheet" href="{{ kit.path }}/app.css">
+  <link rel="icon" href="{{ kit.brand }}/icon.svg" type="image/svg+xml">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <header class="np-bar">
+    <div class="np-wrap">
+      <a class="np-brand" href="{{ kit.shell.home or '/' }}">
+        <img class="np-logo-light" src="{{ kit.brand }}/logo.svg" alt="NexPatch">
+        <img class="np-logo-dark" src="{{ kit.brand }}/logo-dark.svg" alt="NexPatch">
+      </a>
+      <a class="np-app" href="/">{% block app_title %}{{ app_title or app_name }}{% endblock %}</a>
+      <nav class="np-nav" aria-label="Main">
+        {% if kit.shell.home %}<a href="{{ kit.shell.home }}">Home</a>{% endif %}
+        {% if kit.shell.docs %}<a href="{{ kit.shell.docs }}">Docs</a>{% endif %}
+      </nav>
+      <div class="np-me">
+        {% if user %}<span class="np-avatar" title="{{ user.display }}">{{ user.initials }}</span>
+        {% else %}<span class="np-who">not signed in</span>{% endif %}
+      </div>
+    </div>
+  </header>
+  <main{% block main_class %}{% endblock %}>
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="np-foot">
+    <nav class="np-wrap" aria-label="More">
+      {% if kit.shell.home %}<a href="{{ kit.shell.home }}">Home</a>{% endif %}
+      {% if kit.shell.docs %}<a href="{{ kit.shell.docs }}">Docs</a>{% endif %}
+      {% if kit.shell.account %}<a href="{{ kit.shell.account }}">Your account</a>{% endif %}
+      <span class="np-who">{% block footer %}A NexPatch app{% endblock %}</span>
+    </nav>
+  </footer>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
