@@ -1,0 +1,41 @@
+"""The app `nexpatch-app new` writes passes its own lint and tests with this
+kit (app-template is that output and is checked against it)."""
+
+import os
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+from nexpatch_app import cli
+
+
+@pytest.fixture(scope="module")
+def new_app(tmp_path_factory):
+    target = tmp_path_factory.mktemp("apps") / "app-offers"
+    assert cli.main(["new", "offers", "--owner", "fabian", "--into", str(target)]) == 0
+    return target
+
+
+def _run(args, cwd):
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("APP_", "LLM_", "DATABASE"))}
+    env["PYTHONPATH"] = str(cwd)
+    return subprocess.run(args, cwd=cwd, env=env, capture_output=True, text=True, check=False)  # noqa: S603
+
+
+def test_new_app_passes_its_tests(new_app):
+    result = _run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"], new_app)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.skipif(
+    shutil.which("ruff") is None
+    and not os.path.exists(os.path.join(os.path.dirname(sys.executable), "ruff")),
+    reason="ruff is not installed",
+)
+def test_new_app_is_lint_clean(new_app):
+    ruff = shutil.which("ruff") or os.path.join(os.path.dirname(sys.executable), "ruff")
+    for args in (["check", "."], ["format", "--check", "."]):
+        result = _run([ruff, *args], new_app)
+        assert result.returncode == 0, result.stdout + result.stderr

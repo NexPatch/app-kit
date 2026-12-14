@@ -1,0 +1,20 @@
+# The app's one CI entry point (NexPatch/app-kit, infra plan 030, D206):
+# contract, lint, tests with a throwaway Postgres, the PR title and an image
+# build on pull requests; on main also the image push (tag sha-<full commit>)
+# and the check run "image" with its digest. Its checks are "app / checks"
+# and "app / image". Change nothing here: a fix comes from the kit's app.yml@v1.
+name: app
+
+on:
+  pull_request: {}
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+jobs:
+  app:
+    uses: NexPatch/app-kit/.github/workflows/app.yml@v1
+    permissions:
+      contents: read
+      packages: write
+      checks: write

@@ -1,0 +1,43 @@
+# release-please collects the Conventional Commits on main in a release pull
+# request; merging it is the release (tag v<semver>, changelog, GitHub
+# release). The kit's app.yml then adds the version as a tag on the image of
+# that commit (:<version>, the same digest as :sha-<commit>). It stays a file
+# of its own because it needs write access the app's one entry point (app.yml)
+# must not have.
+name: release-please
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-please:
+    runs-on: [self-hosted, build]
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
+        id: release
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          target-branch: main
+
+  image:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    uses: NexPatch/app-kit/.github/workflows/app.yml@v1
+    permissions:
+      contents: read
+      packages: write
+      checks: write
+    with:
+      release: ${{ needs.release-please.outputs.tag_name }}

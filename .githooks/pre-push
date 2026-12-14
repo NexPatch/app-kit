@@ -1,0 +1,30 @@
+#!/bin/sh
+# Refuses a push to main or develop. Nothing reaches those branches except
+# through a merged pull request (docs/way-of-working/branching-and-git.md);
+# GitHub Free has no branch protection for private repositories, so this hook
+# is the only safety net. It runs on your machine, not on GitHub: merges done
+# on GitHub are not affected.
+#
+# Installed once per clone with `git config core.hooksPath .githooks`
+# (CONTRIBUTING.md, Setup).
+
+while read -r _ _ remote_ref _; do
+  case "$remote_ref" in
+    refs/heads/main | refs/heads/develop)
+      branch=${remote_ref#refs/heads/}
+      echo "pre-push: refusing to push to '$branch'." >&2
+      echo "" >&2
+      echo "  main and develop change only through merged pull requests." >&2
+      echo "  Move your work to a branch and open a pull request into develop:" >&2
+      echo "" >&2
+      echo "    git switch -c feat/<slug>" >&2
+      echo "    git push -u origin feat/<slug>" >&2
+      echo "    gh pr create --base develop" >&2
+      echo "" >&2
+      echo "  See CONTRIBUTING.md." >&2
+      exit 1
+      ;;
+  esac
+done
+
+exit 0

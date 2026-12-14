@@ -1,0 +1,48 @@
+# What CONTRIBUTING.md's checks run, on every pull request and on pushes to
+# main and develop. On GitHub's runners: this repository is public, and
+# public repositories never run on our self-hosted build runners.
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        # postgres:17-alpine, by digest. Only for the tests.
+        image: docker.io/library/postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: uv sync --locked --extra web
+      - name: Lint
+        run: |
+          uv run --no-sync ruff check .
+          uv run --no-sync ruff format --check .
+      - name: Shell scripts
+        run: shellcheck .githooks/pre-push src/nexpatch_app/skeleton/container/dot-githooks/pre-push
+      - name: The fallback brand tokens are generated, not edited
+        run: uv run --no-sync python scripts/gen_tokens.py --check
+      - name: Tests
+        run: uv run --no-sync pytest
+      - name: The wheel builds
+        run: uv build --wheel --out-dir dist && ls -l dist

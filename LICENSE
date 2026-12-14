@@ -1,0 +1,13 @@
+Copyright (c) 2026 NexPatch AI UG (haftungsbeschränkt). All rights reserved.
+
+This repository is public so that NexPatch's apps, build runners and
+installations can use it without a token. Publishing it grants no licence:
+no part of it may be copied, modified, distributed or used outside NexPatch's
+own apps and installations without the prior written permission of NexPatch
+AI UG (haftungsbeschränkt).
+
+The font Inter (src/nexpatch_app/kit/inter.woff2) is the work of The Inter
+Project Authors under the SIL Open Font License 1.1
+(src/nexpatch_app/kit/inter-OFL.txt).
+
+SPDX-License-Identifier: LicenseRef-NexPatch-Proprietary

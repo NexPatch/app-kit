@@ -1,0 +1,361 @@
+# The ONE CI entry point of every NexPatch app (infra plan 030, D206, D208).
+# An app calls it from .github/workflows/app.yml:
+#
+#   name: app
+#   on: {pull_request: {}, push: {branches: [main]}, workflow_dispatch: {}}
+#   jobs:
+#     app:
+#       uses: NexPatch/app-kit/.github/workflows/app.yml@v1
+#       permissions: {contents: read, packages: write, checks: write}
+#
+# so its checks are "app / checks" and "app / image". Jobs:
+#
+# - checks (every run but a release): what kind of app it is, then
+#   - container: nexpatch-app check, ruff, shellcheck, pytest with a throwaway
+#     Postgres, an image build without push;
+#   - static (app.toml with kind = "static", or folders of them as in
+#     NexPatch/static-apps): nexpatch-app check (contract, fields.json, the
+#     page), and each page bundles;
+#   - on pull requests also: the title is a Conventional Commit.
+# - image (container apps, push to main, or a release): pushes
+#   ghcr.io/<owner>/<repository>:sha-<full 40-char commit>, never :latest,
+#   never over a tag built from another commit; then posts the check run
+#   "image" on the commit, whose output holds
+#   {"image": ..., "digest": "sha256:...", "revision": ...} as JSON. With
+#   `release: v1.2.3` (the app's release-please.yml), also :1.2.3 on the same
+#   digest.
+#
+# Runs on our build runners ([self-hosted, build]; rootless Docker).
+name: app
+
+on:
+  workflow_call:
+    inputs:
+      release:
+        description: A release tag (v1.2.3) to add as :1.2.3 to this commit's image; empty for a normal run
+        type: string
+        default: ""
+      kit-ref:
+        description: The app-kit ref whose nexpatch-app checks static apps (container apps use the one in their uv.lock)
+        type: string
+        default: v1
+      python-version:
+        type: string
+        default: "3.12"
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: checks
+    if: inputs.release == ''
+    runs-on: [self-hosted, build]
+    permissions:
+      contents: read
+    env:
+      # postgres:17-alpine, by digest. Only for the tests; deleted after the job.
+      PG_IMAGE: docker.io/library/postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: The pull request title is a Conventional Commit
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -euo pipefail
+          RE='^(feat|fix|content|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._/-]+\))?!?: .+'
+          if [[ "$TITLE" =~ $RE ]]; then
+            echo "ok: $TITLE"
+          else
+            echo "::error::The title is not a Conventional Commit: '$TITLE'"
+            echo "Expected: <type>(<scope>): <description>, e.g. feat: track our offers."
+            echo "After editing the title, re-run this job (or push)."
+            exit 1
+          fi
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          python-version: ${{ inputs.python-version }}
+
+      - name: What kind of app
+        id: kind
+        env:
+          KIT_REF: ${{ inputs.kit-ref }}
+        run: |
+          set -euo pipefail
+          # Read app.toml's kind with the standard library: the kit is not installed yet.
+          kind=$(python3 - <<'PY'
+          import glob, sys, tomllib
+          try:
+              with open("app.toml", "rb") as f:
+                  print(tomllib.load(f).get("kind") or "none")
+          except FileNotFoundError:
+              print("folders" if glob.glob("*/app.toml") else "none")
+          PY
+          )
+          case "$kind" in
+            container|static|folders) ;;
+            none)
+              echo "::error::app.toml has no kind = \"container\" or \"static\" (contract v1, NexPatch/app-kit README, 'Migrate')"
+              exit 1 ;;
+            *) echo "::error::unknown kind '$kind'"; exit 1 ;;
+          esac
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          echo "kind: $kind"
+
+      # --- container apps --------------------------------------------------
+      - name: Install
+        if: steps.kind.outputs.kind == 'container'
+        run: uv sync --locked
+      - name: The app contract
+        if: steps.kind.outputs.kind == 'container'
+        run: uv run --no-sync nexpatch-app check
+      - name: Lint
+        if: steps.kind.outputs.kind == 'container'
+        run: |
+          uv run --no-sync ruff check .
+          uv run --no-sync ruff format --check .
+      - name: Shell scripts
+        if: steps.kind.outputs.kind == 'container'
+        run: |
+          set -euo pipefail
+          files=$(git ls-files '.githooks/*' '*.sh')
+          # shellcheck disable=SC2086 # one word per file
+          if [ -n "$files" ]; then shellcheck $files; fi
+      - name: A throwaway Postgres
+        if: steps.kind.outputs.kind == 'container'
+        id: pg
+        run: |
+          set -euo pipefail
+          # The job runs in the runner's container on the host's rootless Docker:
+          # a port published on the host is not this container's 127.0.0.1. So
+          # Postgres joins this container's network namespace (its hostname is
+          # its container ID), on a port of its own.
+          port=$((20000 + RANDOM % 20000))
+          cid=$(docker run -d --rm --network "container:$(hostname)" \
+            -e POSTGRES_HOST_AUTH_METHOD=trust "$PG_IMAGE" -c "port=$port")
+          echo "cid=$cid" >> "$GITHUB_OUTPUT"
+          # Over TCP: the entrypoint's first, temporary server listens on the socket only.
+          for _ in $(seq 60); do
+            pg_ready=0
+            docker exec "$cid" pg_isready -h 127.0.0.1 -p "$port" -U postgres -q && { pg_ready=1; break; }
+            sleep 1
+          done
+          if [ "$pg_ready" != 1 ]; then docker logs "$cid"; exit 1; fi
+          echo "TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:$port/postgres" >> "$GITHUB_ENV"
+      - name: Tests
+        if: steps.kind.outputs.kind == 'container'
+        run: uv run --no-sync pytest
+      - name: Remove the Postgres
+        if: always() && steps.pg.outputs.cid != ''
+        run: docker rm -f "${{ steps.pg.outputs.cid }}"
+      - name: The image builds
+        if: steps.kind.outputs.kind == 'container'
+        run: |
+          set -euo pipefail
+          tag="app-check:${GITHUB_SHA::12}-${GITHUB_RUN_ID}"
+          # shellcheck disable=SC2046 # one word per flag
+          docker build $(uv run --no-sync nexpatch-app labels --docker-args) -t "$tag" .
+          docker image rm "$tag"
+
+      # --- static apps -----------------------------------------------------
+      - name: The app contract, fields and pages
+        if: steps.kind.outputs.kind == 'static' || steps.kind.outputs.kind == 'folders'
+        env:
+          KIT_REF: ${{ inputs.kit-ref }}
+        run: |
+          set -euo pipefail
+          kit="git+https://github.com/NexPatch/app-kit@${KIT_REF}"
+          uvx --from "$kit" nexpatch-app check .
+          for app in $(python3 -c 'import glob, os; print(" ".join(sorted(os.path.dirname(p) or "." for p in glob.glob("app.toml") + glob.glob("*/app.toml"))))'); do
+            uvx --from "$kit" nexpatch-app bundle "$app" -o /dev/null
+            echo "bundles: $app"
+          done
+
+  image:
+    name: image
+    needs: checks
+    # After green checks on a push to main, or for a release (checks skipped).
+    if: >-
+      !cancelled() && needs.checks.result != 'failure' &&
+      (inputs.release != '' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+    runs-on: [self-hosted, build]
+    permissions:
+      contents: read
+      packages: write
+      checks: write
+    # The push to main and the release of the same commit run one after the
+    # other: the second finds the first's image and only adds its tag.
+    concurrency:
+      group: app-image-${{ github.repository }}-${{ github.sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Container app?
+        id: kind
+        run: |
+          set -euo pipefail
+          kind=$(python3 -c 'import tomllib; print(tomllib.load(open("app.toml", "rb")).get("kind", ""))' 2>/dev/null || true)
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          if [ "$kind" != container ]; then echo "Not a container app ($kind): no image."; fi
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        if: steps.kind.outputs.kind == 'container'
+        with:
+          python-version: ${{ inputs.python-version }}
+
+      - name: Names and labels
+        if: steps.kind.outputs.kind == 'container'
+        id: meta
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          set -euo pipefail
+          uv sync --locked --no-dev
+          sha=$(git rev-parse HEAD)
+          if [ "$sha" != "$GITHUB_SHA" ]; then echo "::error::checked out $sha, not $GITHUB_SHA"; exit 1; fi
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          release="${RELEASE#v}"
+          if [ -n "$release" ] && ! [[ "$release" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::release '$RELEASE' is not v<semver>"; exit 1
+          fi
+          {
+            echo "image=ghcr.io/${GITHUB_REPOSITORY,,}"
+            echo "sha_tag=sha-$sha"
+            echo "release=$release"
+            echo "build_args<<EOF"
+            uv run --no-sync nexpatch-app labels --build-args
+            echo "VERSION=$version"
+            echo "REVISION=$sha"
+            echo "SOURCE=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          uv run --no-sync nexpatch-app labels
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.kind.outputs.kind == 'container'
+
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        if: steps.kind.outputs.kind == 'container'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Built already?
+        if: steps.kind.outputs.kind == 'container'
+        id: existing
+        env:
+          REF: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.sha_tag }}
+        run: |
+          set -euo pipefail
+          # A tag is never overwritten: one built from this commit is reused,
+          # one built from another commit stops the job.
+          if ! docker buildx imagetools inspect "$REF" >/dev/null 2>&1; then
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          revision=$(docker buildx imagetools inspect "$REF" --format '{{json .Image}}' | python3 -c '
+          import json, sys
+          image = json.load(sys.stdin)
+          if "config" not in image:  # an index: the linux/amd64 image
+              image = image.get("linux/amd64") or next(iter(image.values()))
+          print((image.get("config", {}).get("Labels") or {}).get("org.opencontainers.image.revision", ""))')
+          if [ "$revision" != "$GITHUB_SHA" ]; then
+            echo "::error::$REF exists and was built from '$revision', not $GITHUB_SHA. Tags are never overwritten."
+            exit 1
+          fi
+          echo "found=true" >> "$GITHUB_OUTPUT"
+          echo "$REF exists, built from this commit: reused"
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        if: steps.kind.outputs.kind == 'container' && steps.existing.outputs.found == 'false'
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64
+          push: true
+          # One plain image manifest: apphost resolves and pulls it by digest.
+          provenance: false
+          sbom: false
+          build-args: ${{ steps.meta.outputs.build_args }}
+          tags: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.sha_tag }}
+
+      - name: Digest
+        if: steps.kind.outputs.kind == 'container'
+        id: digest
+        env:
+          REF: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.sha_tag }}
+        run: |
+          set -euo pipefail
+          digest=$(docker buildx imagetools inspect "$REF" --format '{{json .Manifest.Digest}}' | tr -d '"')
+          if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then echo "::error::no digest for $REF"; exit 1; fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Release tag on the same digest
+        if: steps.kind.outputs.kind == 'container' && steps.meta.outputs.release != ''
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          RELEASE: ${{ steps.meta.outputs.release }}
+          DIGEST: ${{ steps.digest.outputs.digest }}
+        run: |
+          set -euo pipefail
+          existing=$(docker buildx imagetools inspect "$IMAGE:$RELEASE" --format '{{json .Manifest.Digest}}' 2>/dev/null | tr -d '"' || true)
+          if [ -n "$existing" ] && [ "$existing" != "$DIGEST" ]; then
+            echo "::error::$IMAGE:$RELEASE exists with $existing; tags are never overwritten"
+            exit 1
+          fi
+          docker buildx imagetools create --tag "$IMAGE:$RELEASE" "$IMAGE@$DIGEST"
+
+      - name: The check run "image"
+        if: steps.kind.outputs.kind == 'container'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ${{ steps.meta.outputs.image }}
+          SHA_TAG: ${{ steps.meta.outputs.sha_tag }}
+          RELEASE: ${{ steps.meta.outputs.release }}
+          DIGEST: ${{ steps.digest.outputs.digest }}
+        run: |
+          set -euo pipefail
+          # Only CI's token writes it; App ausliefern and Otto read the digest
+          # from here (D208): {"image", "digest", "revision"} as JSON.
+          python3 - > check-run.json <<'PY'
+          import json, os
+          record = {
+              "image": f'{os.environ["IMAGE"]}:{os.environ["SHA_TAG"]}',
+              "digest": os.environ["DIGEST"],
+              "revision": os.environ["GITHUB_SHA"],
+          }
+          if os.environ.get("RELEASE"):
+              record["release"] = f'{os.environ["IMAGE"]}:{os.environ["RELEASE"]}'
+          text = json.dumps(record)
+          print(json.dumps({
+              "name": "image",
+              "head_sha": os.environ["GITHUB_SHA"],
+              "status": "completed",
+              "conclusion": "success",
+              "output": {
+                  "title": f'{record["image"]}@{record["digest"]}',
+                  "summary": text,
+                  "text": text,
+              },
+          }))
+          PY
+          curl -fsS -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/check-runs" \
+            --data @check-run.json -o /dev/null
+          rm -f check-run.json
+          {
+            echo "Pushed \`$IMAGE:$SHA_TAG@$DIGEST\`"
+            if [ -n "$RELEASE" ]; then echo "and \`$IMAGE:$RELEASE\`"; fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"

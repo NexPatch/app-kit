@@ -1,0 +1,59 @@
+/* The installation's brand as fixed tokens (plan 020, D132): rendered by the
+   stack role from site.toml [brand] into config/brand/tokens.css of every
+   stack with `brand_kit: true` (README.md, "The brand kit"). A stack maps
+   these names onto its product's variables; a product's own variables never
+   appear here, and site.toml's keys never appear in a product's CSS.
+
+   Light under :root; dark when the system prefers it (unless the page chose
+   light: class "light" or data-theme="light" on the root), and under the
+   class "dark" or data-theme="dark" (Homepage, Tailwind and Starlight).
+   Nothing but plain site.brand values below, no other Jinja: an
+   installation's own tools (site-nexpatch's tools/platform.py) fill them
+   for static pages. */
+:root {
+  --np-page: {{ site.brand.page }};
+  --np-card: {{ site.brand.card }};
+  --np-tile: {{ site.brand.tile }};
+  --np-fg: {{ site.brand.fg }};
+  --np-muted: {{ site.brand.muted }};
+  --np-sep: {{ site.brand.sep }};
+  --np-line: {{ site.brand.line }};
+  --np-chev: {{ site.brand.chev }};
+  --np-accent: {{ site.brand.accent }};
+  --np-accent-strong: {{ site.brand.accent_strong }};
+  --np-green: {{ site.brand.green }};
+  --np-red: {{ site.brand.red }};
+  --np-radius: 14px;
+  --np-font: -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.light):not([data-theme="light"]) {
+    --np-page: {{ site.brand.page_dark }};
+    --np-card: {{ site.brand.card_dark }};
+    --np-tile: {{ site.brand.tile_dark }};
+    --np-fg: {{ site.brand.fg_dark }};
+    --np-muted: {{ site.brand.muted_dark }};
+    --np-sep: {{ site.brand.sep_dark }};
+    --np-line: {{ site.brand.line_dark }};
+    --np-chev: {{ site.brand.chev_dark }};
+    --np-accent: {{ site.brand.accent_dark }};
+    --np-accent-strong: {{ site.brand.accent_strong_dark }};
+    --np-green: {{ site.brand.green_dark }};
+    --np-red: {{ site.brand.red_dark }};
+  }
+}
+.dark,
+:root[data-theme="dark"] {
+  --np-page: {{ site.brand.page_dark }};
+  --np-card: {{ site.brand.card_dark }};
+  --np-tile: {{ site.brand.tile_dark }};
+  --np-fg: {{ site.brand.fg_dark }};
+  --np-muted: {{ site.brand.muted_dark }};
+  --np-sep: {{ site.brand.sep_dark }};
+  --np-line: {{ site.brand.line_dark }};
+  --np-chev: {{ site.brand.chev_dark }};
+  --np-accent: {{ site.brand.accent_dark }};
+  --np-accent-strong: {{ site.brand.accent_strong_dark }};
+  --np-green: {{ site.brand.green_dark }};
+  --np-red: {{ site.brand.red_dark }};
+}

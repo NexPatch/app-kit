@@ -1,0 +1,39 @@
+#!/bin/sh
+# Refuses a push to main or develop, and a push that breaks the app contract
+# (when the kit is installed in .venv). Nothing reaches those branches except
+# through a merged pull request; GitHub Free has no branch protection for
+# private repositories, so this hook is the only safety net. It runs on your
+# machine, not on GitHub: merges done on GitHub (and the pull requests the
+# app bridge opens through the API) are not affected.
+#
+# Installed once per clone with `git config core.hooksPath .githooks`
+# (CONTRIBUTING.md, Setup).
+
+while read -r _ _ remote_ref _; do
+  case "$remote_ref" in
+    refs/heads/main | refs/heads/develop)
+      branch=${remote_ref#refs/heads/}
+      echo "pre-push: refusing to push to '$branch'." >&2
+      echo "" >&2
+      echo "  main changes only through merged pull requests." >&2
+      echo "  Move your work to a branch and open a pull request into main:" >&2
+      echo "" >&2
+      echo "    git switch -c feat/<slug>" >&2
+      echo "    git push -u origin feat/<slug>" >&2
+      echo "    gh pr create --base main" >&2
+      echo "" >&2
+      echo "  See CONTRIBUTING.md." >&2
+      exit 1
+      ;;
+  esac
+done
+
+# The contract check CI runs (NexPatch/app-kit), with the kit in .venv (uv sync).
+if [ -x .venv/bin/nexpatch-app ]; then
+  if ! .venv/bin/nexpatch-app check >/dev/null; then
+    echo "pre-push: app.toml breaks the app contract; run: uv run nexpatch-app check" >&2
+    exit 1
+  fi
+fi
+
+exit 0

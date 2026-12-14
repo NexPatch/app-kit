@@ -1,0 +1,126 @@
+/* The shell (NexPatch/infra plan 020, D133; a copy of the brand kit's
+   shell.css): the top bar and the footer of nexpatch/base.html, after home's.
+   Only --np-* from tokens.css, so a page includes tokens.css, then this,
+   then app.css and its own CSS. */
+.np-bar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: color-mix(in srgb, var(--np-page) 80%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 0.5px solid var(--np-sep);
+  font-family: var(--np-font);
+}
+.np-bar .np-wrap,
+.np-foot .np-wrap {
+  box-sizing: border-box;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.np-bar .np-wrap {
+  height: 52px;
+}
+.np-brand {
+  display: flex;
+  align-items: center;
+}
+/* The full logo and nothing next to it; a third of its height clear above
+   and below in the bar's 52 px. */
+.np-brand img {
+  width: auto;
+  height: 31px;
+  max-width: 180px;
+  object-fit: contain;
+  object-position: left center;
+}
+.np-logo-dark {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.light):not([data-theme="light"]) .np-logo-light { display: none; }
+  :root:not(.light):not([data-theme="light"]) .np-logo-dark { display: block; }
+}
+.dark .np-logo-light,
+:root[data-theme="dark"] .np-logo-light {
+  display: none;
+}
+.dark .np-logo-dark,
+:root[data-theme="dark"] .np-logo-dark {
+  display: block;
+}
+.np-nav,
+.np-lang {
+  display: flex;
+  gap: 20px;
+}
+.np-nav a,
+.np-lang a {
+  color: var(--np-muted);
+  text-decoration: none;
+  font-size: 15px;
+}
+.np-nav a:hover,
+.np-lang a:hover,
+.np-nav a[aria-current],
+.np-lang a[aria-current] {
+  color: var(--np-fg);
+}
+/* The page puts the person's initials (and its menu) here. */
+.np-me,
+.np-lang {
+  margin-left: auto;
+}
+.np-avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--np-tile);
+  color: var(--np-fg);
+  font: 600 13px/1 var(--np-font);
+}
+.np-foot {
+  margin-top: 56px;
+  padding-bottom: 32px;
+  font-family: var(--np-font);
+}
+.np-foot .np-wrap {
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  /* The hairline as wide as the content, not the padding. */
+  background: linear-gradient(var(--np-sep), var(--np-sep)) 24px 0 / calc(100% - 48px) 0.5px no-repeat;
+  padding-top: 20px;
+}
+.np-foot a {
+  color: var(--np-accent);
+  text-decoration: none;
+  font-size: 13px;
+}
+.np-foot a:hover {
+  color: var(--np-accent-strong);
+}
+/* Not the page's links: only the shell's. */
+.np-bar a:focus-visible,
+.np-foot a:focus-visible {
+  outline: 2px solid var(--np-accent);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+@media (max-width: 640px) {
+  .np-bar .np-wrap,
+  .np-foot .np-wrap {
+    padding-left: 16px;
+    padding-right: 16px;
+    gap: 16px;
+  }
+  .np-foot .np-wrap {
+    background-position: 16px 0;
+    background-size: calc(100% - 32px) 0.5px;
+  }
+}

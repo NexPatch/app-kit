@@ -1,0 +1,20 @@
+"""nexpatch-app: the contract, bootstrap package and design kit of every
+NexPatch app (NexPatch/app-kit, infra plan 030).
+
+| Module | What | Needs |
+|---|---|---|
+| ``config`` | read and check app.toml (contract v1), the image's labels | standard library |
+| ``platform`` | the signed-in person, database, volume, model, forms; ``setup(app)`` | ``[web]`` |
+| ``db`` | the app's SQL migrations | psycopg (the app's) |
+| ``design`` | base layout, tokens and CSS (``nexpatch/1``); ``bundle`` for static pages | ``[web]`` for templates |
+| ``send`` | the send button of static apps | standard library |
+| ``testing`` | pytest fixtures | pytest |
+| ``cli`` | ``nexpatch-app new / id / check / labels / bundle`` | standard library |
+"""
+
+from importlib.metadata import PackageNotFoundError, version
+
+try:
+    __version__ = version("nexpatch-app")
+except PackageNotFoundError:  # pragma: no cover - not installed
+    __version__ = "0.0.0"
