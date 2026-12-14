@@ -16,9 +16,9 @@
     <h1>@@TITLE@@</h1>
     <p class="muted">@@DESCRIPTION@@</p>
 
-    <!-- The send button: data-app is this app's id. On a public page, add
-         data-form-url="<the app's Form trigger link>". The fields' names are
-         the properties of fields.json. -->
+    <!-- The send button: data-app is this app's id. On a public page
+         (audience = "public"), add data-audience="public". The fields' names
+         are the properties of fields.json. -->
     <form class="stack card" data-np-send data-app="@@ID@@">
       <label for="name">Name</label>
       <input type="text" id="name" name="name" required maxlength="100">
