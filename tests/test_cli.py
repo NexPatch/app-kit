@@ -113,6 +113,32 @@ def test_check_folders_of_static_apps(tmp_path, capsys):
     assert cli.main(["check", str(tmp_path)]) == 1
 
 
+def test_check_a_list_of_folders(tmp_path, capsys):
+    """NexPatch/static-apps keeps its apps in apps/<name>/: app.yml's input
+    `folders` passes "apps" to check, and an id is unique across all folders."""
+    _static(tmp_path / "apps", "one")
+    _static(tmp_path / "more", "two")
+    capsys.readouterr()
+    assert cli.main(["check", str(tmp_path / "apps"), str(tmp_path / "more")]) == 0
+    two = tmp_path / "more" / "two" / "app.toml"
+    one_id = appconfig.load(tmp_path / "apps" / "one" / "app.toml").id
+    two_id = appconfig.load(two).id
+    two.write_text(two.read_text().replace(two_id, one_id))
+    page = tmp_path / "more" / "two" / "index.html"
+    page.write_text(page.read_text().replace(two_id, one_id))
+    capsys.readouterr()
+    assert cli.main(["check", str(tmp_path / "apps"), str(tmp_path / "more")]) == 1
+    assert "is also" in capsys.readouterr().err
+
+
+def test_app_yml_takes_folders():
+    from pathlib import Path
+
+    text = (Path(__file__).parent.parent / ".github/workflows/app.yml").read_text()
+    assert "      folders:\n" in text
+    assert 'nexpatch-app check "${tops[@]}"' in text
+
+
 def test_check_nothing_there(tmp_path, capsys):
     assert cli.main(["check", str(tmp_path)]) == 1
     assert "no app.toml" in capsys.readouterr().err
