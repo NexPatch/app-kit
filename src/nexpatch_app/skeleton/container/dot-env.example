@@ -1,0 +1,23 @@
+# Every variable the app reads, placeholders only. apphost sets them on the
+# apps host (NexPatch/infra plan 023); you set them only to run the app on your
+# machine. The secrets are FILES: the variable names the file, never the value.
+
+# Always set by apphost. PORT and APP_NAME default to app.toml's port and name.
+PORT=8000
+APP_NAME=@@NAME@@
+APP_BASE_URL=https://@@NAME@@.apps.nexpatch.ai
+
+# needs = ["database"]: a file holding postgresql://user:password@host:5432/db
+DATABASE_URL_FILE=./secrets/database_url
+
+# needs = ["volume"]: the app's persistent folder (/data on the host)
+DATA_DIR=./data
+
+# needs = ["model"]: the company model through the platform's relay; the key
+# file holds the app's own relay token.
+LLM_BASE_URL=http://relay:8080/v1
+LLM_API_KEY_FILE=./secrets/llm_key
+LLM_MODEL=nexpatch-chat
+
+# Tests only: a throwaway Postgres for the database tests (skipped without it).
+TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/postgres

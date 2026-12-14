@@ -1,0 +1,62 @@
+[project]
+name = "nexpatch-app"
+version = "0.0.0"
+description = "Contract, bootstrap package and design kit of every NexPatch app (infra plan 030)"
+readme = "README.md"
+license = "LicenseRef-NexPatch-Proprietary"
+license-files = ["LICENSE", "src/nexpatch_app/kit/inter-OFL.txt"]
+requires-python = ">=3.12"
+# The contract check and the CLI need nothing but the standard library: CI and
+# Dockerfiles run them with a bare Python.
+dependencies = []
+
+[project.optional-dependencies]
+# platform and design.templates(): what a container app's pages and routes use.
+web = [
+    "fastapi>=0.168.0",
+    "httpx>=0.29.0",
+    "jinja2>=3.1.6",
+]
+
+[project.scripts]
+nexpatch-app = "nexpatch_app.cli:main"
+
+[project.urls]
+Repository = "https://github.com/NexPatch/app-kit"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/nexpatch_app"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/nexpatch_app", "contract", "README.md", "LICENSE"]
+
+[dependency-groups]
+dev = [
+    "jsonschema>=4.25.0",
+    "psycopg[binary]>=3.3.10",
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+    "uvicorn>=0.56.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore:Using .httpx. with .starlette.testclient."]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+# The skeleton is an app's code (package "app"), checked in app-template's CI.
+extend-exclude = ["src/nexpatch_app/skeleton"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+# The formatter keeps code at 100 columns; docstrings hold Markdown tables.
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]

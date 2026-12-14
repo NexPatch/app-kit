@@ -1,0 +1,51 @@
+# Contributing
+
+The process (branches, pull requests, commits, releases, secrets) is the one
+every NexPatch repository follows:
+[NexPatch/infra docs/way-of-working](https://github.com/NexPatch/infra/tree/develop/docs/way-of-working).
+Work branches start from `develop`; pull requests go into `develop`.
+
+## Setup
+
+```bash
+git config core.hooksPath .githooks   # refuses pushes to main and develop
+uv sync --extra web                   # Python 3.12, the web extra and the dev tools
+```
+
+## Checks
+
+What CI runs (`.github/workflows/checks.yml`):
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+shellcheck .githooks/pre-push src/nexpatch_app/skeleton/container/dot-githooks/pre-push
+uv run python scripts/gen_tokens.py --check   # the fallback tokens are current
+uv run pytest                                 # database tests skipped without TEST_DATABASE_URL
+uv build --wheel
+```
+
+`tests/test_skeleton.py` writes a new app with `nexpatch-app new` and runs its
+own tests and lint against this checkout of the kit.
+
+## The brand tokens
+
+The kit has no colour values (D213). The fallback `/_brand/tokens.css` is
+generated: `brand/tokens.css.j2` is a copy of NexPatch/infra's
+`ansible/roles/stack/templates/brand/tokens.css.j2`, `brand/brand.toml` holds
+site-nexpatch's `site/site.toml` `[brand]` values. To take a new brand or
+template, with fresh clones of both repositories:
+
+```bash
+uv run python scripts/gen_tokens.py --from ../infra ../site-nexpatch
+```
+
+It copies the template, the values and the three logos, then writes
+`src/nexpatch_app/brand/tokens.css`. Commit all of them in one pull request.
+
+## Releases
+
+release-please releases from `main` (`develop` → `main` with a merge commit
+titled `chore: release develop to main`, then the release pull request). The
+release workflow attaches the wheel and moves the major tag `v1` to the
+release (README.md, "Versions").

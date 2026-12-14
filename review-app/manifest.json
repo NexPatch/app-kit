@@ -1,0 +1,18 @@
+{
+  "name": "NexPatch Review",
+  "url": "https://github.com/NexPatch/app-kit/tree/main/review-app",
+  "description": "Posts Grace's review verdict as the check run \"grace / review\" on pull requests of NexPatch app repositories (infra plan 030, D207). Read-only on code.",
+  "public": false,
+  "redirect_url": "https://github.com/NexPatch/app-kit/tree/main/review-app#after-creating",
+  "hook_attributes": {
+    "url": "https://github.com/NexPatch/app-kit",
+    "active": false
+  },
+  "default_permissions": {
+    "checks": "write",
+    "contents": "read",
+    "pull_requests": "read",
+    "metadata": "read"
+  },
+  "default_events": []
+}

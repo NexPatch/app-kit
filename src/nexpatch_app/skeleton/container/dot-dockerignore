@@ -1,0 +1,10 @@
+# Only what the image needs: pyproject.toml, uv.lock, app.toml, app/, migrations/.
+*
+!pyproject.toml
+!uv.lock
+!app.toml
+!app/
+!migrations/
+**/__pycache__
+**/*.py[cod]
+**/.env*

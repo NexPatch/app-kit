@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- @@TITLE@@ (@@ID@@): a static NexPatch app, design nexpatch/1.
+     Build the page here; `nexpatch-app bundle .` inlines the brand tokens
+     (/_brand/tokens.css) and the kit's files (/_kit/...) into one HTML file
+     for an AgenticOS page. No colour values here: use var(--np-*). -->
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>@@TITLE@@</title>
+  <link rel="stylesheet" href="/_brand/tokens.css">
+  <link rel="stylesheet" href="/_kit/app.css">
+</head>
+<body>
+  <main>
+    <h1>@@TITLE@@</h1>
+    <p class="muted">@@DESCRIPTION@@</p>
+
+    <!-- The send button: data-app is this app's id. On a public page, add
+         data-form-url="<the app's Form trigger link>". The fields' names are
+         the properties of fields.json. -->
+    <form class="stack card" data-np-send data-app="@@ID@@">
+      <label for="name">Name</label>
+      <input type="text" id="name" name="name" required maxlength="100">
+      <label for="nachricht">Nachricht</label>
+      <textarea id="nachricht" name="nachricht" rows="4" maxlength="2000"></textarea>
+      <button type="submit">Senden</button>
+      <p data-np-send-status role="status"></p>
+    </form>
+  </main>
+  <script src="/_kit/send.js"></script>
+</body>
+</html>
