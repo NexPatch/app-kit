@@ -31,7 +31,8 @@ jobs:
           manifest-file: .release-please-manifest.json
           target-branch: main
 
-  image:
+  # Not "image": that name belongs to the check run with the digest (D208).
+  release-image:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
     uses: NexPatch/app-kit/.github/workflows/app.yml@v1
