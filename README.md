@@ -210,7 +210,17 @@ title check moved into `app / checks`; after editing a title, re-run the job.
 
 Links are limited to 4000 characters. The workflow and the table are built
 on the AgenticOS side. Static apps' sources live in `NexPatch/static-apps`, one
-folder per app; `app.yml` checks every `*/app.toml` there.
+folder per app under `apps/`. `app.yml` checks every `*/app.toml` at the
+root, or in the folders its input `folders` names (one id per app across
+all of them), and bundles each page:
+
+```yaml
+jobs:
+  app:
+    uses: NexPatch/app-kit/.github/workflows/app.yml@v1
+    with: {folders: apps}
+    permissions: {contents: read, packages: write, checks: write}
+```
 
 ## Migrate an app (contract v0 → v1)
 

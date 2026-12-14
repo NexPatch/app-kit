@@ -15,7 +15,9 @@
 #     Postgres, an image build without push;
 #   - static (app.toml with kind = "static", or folders of them as in
 #     NexPatch/static-apps): nexpatch-app check (contract, fields.json, the
-#     page), and each page bundles;
+#     page, one id per app across all folders), and each page bundles. The
+#     input `folders` names where the apps are ("apps" for apps/<name>/);
+#     without it, app.toml at the root or */app.toml;
 #   - on pull requests also: the title is a Conventional Commit.
 # - image (container apps, push to main, or a release): pushes
 #   ghcr.io/<owner>/<repository>:sha-<full 40-char commit>, never :latest,
@@ -33,6 +35,12 @@ on:
     inputs:
       release:
         description: A release tag (v1.2.3) to add as :1.2.3 to this commit's image; empty for a normal run
+        type: string
+        default: ""
+      folders:
+        description: >-
+          Static apps only: the folders (space-separated, e.g. "apps") whose */app.toml are
+          static apps. Empty: app.toml at the root, or */app.toml.
         type: string
         default: ""
       kit-ref:
@@ -84,12 +92,19 @@ jobs:
       - name: What kind of app
         id: kind
         env:
-          KIT_REF: ${{ inputs.kit-ref }}
+          FOLDERS: ${{ inputs.folders }}
         run: |
           set -euo pipefail
           # Read app.toml's kind with the standard library: the kit is not installed yet.
           kind=$(python3 - <<'PY'
-          import glob, sys, tomllib
+          import glob, os, sys, tomllib
+          folders = os.environ.get("FOLDERS", "").split()
+          if folders:
+              missing = [d for d in folders if not glob.glob(os.path.join(d, "*", "app.toml"))]
+              if missing:
+                  sys.exit(f"::error::no */app.toml in {missing} (input folders)")
+              print("folders")
+              sys.exit()
           try:
               with open("app.toml", "rb") as f:
                   print(tomllib.load(f).get("kind") or "none")
@@ -167,11 +182,22 @@ jobs:
         if: steps.kind.outputs.kind == 'static' || steps.kind.outputs.kind == 'folders'
         env:
           KIT_REF: ${{ inputs.kit-ref }}
+          FOLDERS: ${{ inputs.folders }}
         run: |
           set -euo pipefail
           kit="git+https://github.com/NexPatch/app-kit@${KIT_REF}"
-          uvx --from "$kit" nexpatch-app check .
-          for app in $(python3 -c 'import glob, os; print(" ".join(sorted(os.path.dirname(p) or "." for p in glob.glob("app.toml") + glob.glob("*/app.toml"))))'); do
+          read -r -a tops <<< "${FOLDERS:-.}"
+          uvx --from "$kit" nexpatch-app check "${tops[@]}"
+          for app in $(python3 - "${tops[@]}" <<'PY'
+          import glob, os, sys
+          apps = []
+          for top in sys.argv[1:]:
+              here = os.path.join(top, "app.toml")
+              apps += [top] if os.path.isfile(here) else sorted(
+                  os.path.dirname(p) for p in glob.glob(os.path.join(top, "*", "app.toml")))
+          print(" ".join(apps))
+          PY
+          ); do
             uvx --from "$kit" nexpatch-app bundle "$app" -o /dev/null
             echo "bundles: $app"
           done
