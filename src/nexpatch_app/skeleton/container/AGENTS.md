@@ -57,6 +57,7 @@ packages. The Python standard library is fine. Some things that follow:
    | `"database"` | a Postgres database of its own | `platform.connect()` |
    | `"volume"` | a persistent folder `/data` | `platform.data_dir()` |
    | `"model"` | the company model through the platform's relay | `await platform.llm_chat(messages)` |
+   | `"agents"` | AgenticOS agents a person named in site.toml (`agents = [...]`), through the relay | `await platform.run_agent(name, prompt)` |
 
    **A person must grant each need** in the installation's `site.toml`
    before the app can be deployed. An app an agent built starts narrow:
@@ -90,12 +91,20 @@ already gives the app `/healthz`, `/.well-known/nexpatch-app` and `/_kit/`.
 - **The model:** `await platform.llm_chat([{"role": "user", "content": "..."}])`
   returns the answer as text, or raises `platform.ModelError`; show a short
   message to the person then. Keep prompts short; the model is shared.
+- **Agents:** `await platform.run_agent("Nora", question, user=user.display)`
+  asks an AgenticOS agent and waits for its answer (`answer.output`), with
+  the agent's own knowledge and tools; it raises `platform.AgentError`
+  (`.status` 403: that agent is not granted to this app). Pass `user` from
+  `platform.current_user`, and `conversation=answer.conversation` to go on
+  in the same chat. Use an agent when the app needs what the agent knows or
+  can do; use the model for plain text work.
 - **Files:** the root file system is read-only. Write only to `/tmp`
   (lost on restart) and, with `volume`, to `platform.data_dir()`.
 
 ## Rules
 
-- **No network at run time** except the model through `LLM_BASE_URL`. The app
+- **No network at run time** except the model and the agents through the
+  platform's relay (`LLM_BASE_URL`, `AGENTS_URL`). The app
   has no internet: no outside APIs, no downloads, no links to scripts,
   styles or fonts elsewhere.
 - **No secrets in code**, tests, templates or log lines. The database
@@ -108,7 +117,9 @@ already gives the app `/healthz`, `/.well-known/nexpatch-app` and `/_kit/`.
 - **Write tests** for every route and every rule you add (`tests/`). Use the
   `client` fixture in `tests/conftest.py` and the kit's `signed_in`; fake the
   model with `httpx.MockTransport` and the kit's `model_env` fixture (pass
-  `transport=` to `platform.llm_chat`); database tests take the kit's
+  `transport=` to `platform.llm_chat`), and the agents with the kit's
+  `agents_env` fixture and `FakeAgents` (pass its `transport` to
+  `platform.run_agent`); database tests take the kit's
   `database_url` fixture (they are skipped where no test database
   exists, as in your sandbox, so keep the logic you can test without one in
   plain functions).

@@ -27,6 +27,16 @@ paths, the needs, limits) is in the installation's `site.toml`
 uv run nexpatch-app check     # app.toml and the files the contract asks for
 ```
 
+`needs` are any of `database`, `volume`, `model` and `agents`. With
+`agents`, the app asks AgenticOS agents through the platform's relay, with
+their knowledge and tools and without a key of its own. The agents must be
+named in the app's `[[apps.app]] agents = ["Nora"]` in site.toml:
+
+```python
+answer = await platform.run_agent("Nora", question, user=user.display)
+return answer.output  # answer.conversation continues the chat
+```
+
 ## Run it locally
 
 ```bash

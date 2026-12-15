@@ -11,6 +11,7 @@ Use these helpers instead of reading either directly.
 | ``database_url()``, ``connect()`` | ``database`` | the file ``DATABASE_URL_FILE`` names |
 | ``data_dir()`` | ``volume`` | ``DATA_DIR`` |
 | ``llm_chat(messages)`` | ``model`` | ``LLM_BASE_URL``, ``LLM_API_KEY_FILE``, ``LLM_MODEL`` |
+| ``run_agent(name, prompt)``, ``answer_agent(...)``, ``list_agents()`` | ``agents`` | ``AGENTS_URL``, ``AGENTS_API_KEY_FILE`` |
 | ``read_form(request)`` | – | a posted HTML form (no python-multipart needed) |
 
 Needs the ``web`` extra: ``nexpatch-app[web]``.
@@ -18,11 +19,13 @@ Needs the ``web`` extra: ``nexpatch-app[web]``.
 
 from __future__ import annotations
 
+import asyncio
 import os
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
-from urllib.parse import parse_qs, urlsplit
+from typing import TYPE_CHECKING, Any
+from urllib.parse import parse_qs, quote, urlsplit
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
@@ -40,6 +43,7 @@ NEED_VARIABLES = {
     "database": ("DATABASE_URL_FILE",),
     "volume": ("DATA_DIR",),
     "model": ("LLM_BASE_URL", "LLM_API_KEY_FILE", "LLM_MODEL"),
+    "agents": ("AGENTS_URL", "AGENTS_API_KEY_FILE"),
 }
 
 FORM_LIMIT = 64 * 1024
@@ -295,6 +299,209 @@ async def llm_chat(
     except (ValueError, KeyError, IndexError, TypeError):
         raise ModelError("the model's answer had an unexpected shape") from None
     return (content or "").strip()
+
+
+# --- agents ------------------------------------------------------------------
+
+
+class AgentError(RuntimeError):
+    """An agent could not be asked, failed, or did not finish in time.
+
+    ``status`` is the relay's HTTP status when it refused (403: the agent is not
+    granted to this app, 429: too many runs), 0 when it could not be reached,
+    otherwise None.
+    """
+
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
+
+
+# A request is done in one of these; queued and running are not.
+_FINISHED = ("completed", "failed", "cancelled", "steered")
+# Asked again while waiting: unreachable (0) or the relay/AgenticOS restarting.
+_AGENTS_RETRY = {0, 502, 503, 504}
+
+
+@dataclass(frozen=True)
+class AgentAnswer:
+    """What an AgenticOS agent answered, through the platform's relay.
+
+    ``conversation`` continues the same chat (pass it to the next
+    ``run_agent``); ``run`` is what ``answer_agent`` needs when the agent asked
+    something back (``questions`` is then not empty and ``status`` says so).
+    Both are opaque handles that only this app can use.
+    """
+
+    output: str
+    status: str
+    conversation: str | None
+    run: str | None
+    structured: dict[str, Any] | None = None
+    questions: list[dict[str, Any]] = field(default_factory=list)
+
+    @property
+    def awaiting_answer(self) -> bool:
+        return bool(self.questions) or self.status == "awaiting_answer"
+
+
+def _agents_base() -> tuple[str, str]:
+    return (
+        _env("AGENTS_URL", "agents").rstrip("/"),
+        _secret_file("AGENTS_API_KEY_FILE", "agents"),
+    )
+
+
+def _agent_answer(result: object, conversation: str | None) -> AgentAnswer:
+    if not isinstance(result, dict):
+        raise AgentError("the agent's answer had an unexpected shape")
+    questions = result.get("questions") or []
+    structured = result.get("structured")
+    return AgentAnswer(
+        output=str(result.get("output") or "").strip(),
+        status=str(result.get("status") or "completed"),
+        conversation=conversation,
+        run=result.get("run") if isinstance(result.get("run"), str) else None,
+        structured=structured if isinstance(structured, dict) else None,
+        questions=[q for q in questions if isinstance(q, dict)]
+        if isinstance(questions, list)
+        else [],
+    )
+
+
+async def _agents_call(
+    client: httpx.AsyncClient,
+    method: str,
+    url: str,
+    key: str,
+    body: dict | None = None,
+    headers: dict[str, str] | None = None,
+) -> dict:
+    try:
+        response = await client.request(
+            method, url, json=body, headers={"Authorization": f"Bearer {key}", **(headers or {})}
+        )
+    except httpx.HTTPError as e:
+        raise AgentError(f"the agents could not be reached: {type(e).__name__}", 0) from None
+    try:
+        data = response.json()
+    except ValueError:
+        data = None
+    if response.status_code >= 400:
+        message = ""
+        if isinstance(data, dict) and isinstance(data.get("error"), dict):
+            message = str(data["error"].get("message") or "")[:200]
+        raise AgentError(
+            f"the relay answered {response.status_code}" + (f": {message}" if message else ""),
+            response.status_code,
+        )
+    if not isinstance(data, dict):
+        raise AgentError("the relay's answer had an unexpected shape")
+    return data
+
+
+async def list_agents(*, transport: httpx.AsyncBaseTransport | None = None) -> list[str]:
+    """The agents a person granted this app in site.toml (``agents = [...]``)."""
+    base, key = _agents_base()
+    async with httpx.AsyncClient(transport=transport, timeout=30, trust_env=False) as client:
+        data = await _agents_call(client, "GET", base, key)
+    agents = data.get("agents")
+    if not isinstance(agents, list):
+        raise AgentError("the relay's answer had an unexpected shape")
+    return [a["name"] for a in agents if isinstance(a, dict) and isinstance(a.get("name"), str)]
+
+
+async def _wait(
+    client: httpx.AsyncClient, base: str, key: str, started: dict, timeout: float, poll: float
+) -> AgentAnswer:
+    handle = started.get("request")
+    if not isinstance(handle, str):
+        raise AgentError("the relay's answer had an unexpected shape")
+    conversation = started.get("conversation")
+    state = started
+    deadline = time.monotonic() + timeout
+    while state.get("status") not in _FINISHED:
+        if time.monotonic() >= deadline:
+            raise AgentError(f"the agent did not finish within {timeout:.0f} s")
+        await asyncio.sleep(poll)
+        try:
+            state = await _agents_call(client, "GET", f"{base}/requests/{handle}", key)
+        except AgentError as e:
+            if e.status in _AGENTS_RETRY:
+                continue  # the relay or AgenticOS restarting: ask again
+            raise
+    if isinstance(state.get("conversation"), str):
+        conversation = state["conversation"]
+    if state.get("status") != "completed":
+        reason = str(state.get("error") or state.get("status"))[:200]
+        raise AgentError(f"the agent's run {state.get('status')}: {reason}")
+    return _agent_answer(state.get("result"), conversation)
+
+
+async def run_agent(
+    name: str,
+    prompt: str,
+    *,
+    conversation: str | None = None,
+    user: str | None = None,
+    idempotency_key: str | None = None,
+    timeout: float = 300.0,
+    poll: float = 2.0,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> AgentAnswer:
+    """Ask an AgenticOS agent a person granted this app, and wait for its answer.
+
+        answer = await platform.run_agent(
+            "Nora", question, user=platform.require_user(request).display
+        )
+        return answer.output
+
+    The agent answers with its own knowledge, tools and approvals, through the
+    platform's relay (``AGENTS_URL``); the app holds no AgenticOS key. ``user``
+    tells the agent who asked (the relay adds it to the prompt; take it from
+    ``current_user``, never from a form). ``conversation`` (from an earlier
+    answer) continues that chat. Raises ``AgentError`` when the relay refuses,
+    the run fails, or it takes longer than ``timeout`` seconds; a run that
+    waits for a tool approval takes as long as the approval. ``transport`` is
+    for tests.
+    """
+    base, key = _agents_base()
+    body: dict[str, Any] = {"prompt": prompt}
+    if conversation:
+        body["conversation"] = conversation
+    if user:
+        body["user"] = user
+    headers = {"Idempotency-Key": idempotency_key} if idempotency_key else None
+    async with httpx.AsyncClient(transport=transport, timeout=60, trust_env=False) as client:
+        started = await _agents_call(
+            client, "POST", f"{base}/{quote(name, safe='')}/run", key, body, headers
+        )
+        return await _wait(client, base, key, started, timeout, poll)
+
+
+async def answer_agent(
+    run: str,
+    responses: dict[str, Any],
+    *,
+    conversation: str | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> AgentAnswer:
+    """Answer the questions an agent asked back (``AgentAnswer.questions``).
+
+    ``responses`` maps each question's ``tool_call_id`` to its answers, as
+    AgenticOS takes them: ``{"<tool_call_id>": [{"selected": ["Yes"]}]}``, or
+    ``[{"answer": "free text"}]``, or ``[{"skipped": true}]``.
+    """
+    base, key = _agents_base()
+    async with httpx.AsyncClient(transport=transport, timeout=300, trust_env=False) as client:
+        data = await _agents_call(
+            client,
+            "POST",
+            f"{base}/runs/{quote(run, safe='')}/answers",
+            key,
+            {"responses": responses},
+        )
+    return _agent_answer(data, conversation)
 
 
 # --- forms -------------------------------------------------------------------

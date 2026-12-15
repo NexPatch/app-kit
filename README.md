@@ -35,7 +35,7 @@ description = "Track offers"
 design = "nexpatch/1"             # version 1 of the --np-* token contract
 port = 8000                       # container only
 health = "/healthz"               # container only
-needs = ["database"]              # container only: database, volume, model
+needs = ["database"]              # container only: database, volume, model, agents
 ```
 
 | Key | Kind | Rule |
@@ -47,7 +47,7 @@ needs = ["database"]              # container only: database, volume, model
 | `owner` | all | `^[a-z][a-z0-9._-]{1,62}$`, a person, never a group |
 | `title`, `description` | all | one line, up to 60 and 200 characters |
 | `design` | all | `nexpatch/1` |
-| `port`, `health`, `needs` | container | 1024–65535 (8000); a path (`/healthz`); any of `database`, `volume`, `model` |
+| `port`, `health`, `needs` | container | 1024–65535 (8000); a path (`/healthz`); any of `database`, `volume`, `model`, `agents` |
 | `audience` | static | `members` or `public` |
 | `recipient` | static | `mail:<address>`, `matrix:#<room>` or `nexana:<project>` |
 | `fields` | static | the path of a JSON Schema of what the send button delivers |
@@ -125,7 +125,7 @@ uv pip install --system "nexpatch-app[web] @ https://github.com/NexPatch/app-kit
 | Module | What | Needs |
 |---|---|---|
 | `config` | read and check app.toml, the labels | standard library |
-| `platform` | `setup(app)` (health path, `/.well-known/nexpatch-app`, `/_kit/`, `/_brand/`, security headers); the signed-in person from the gate; database, volume, model relay; forms | `[web]` |
+| `platform` | `setup(app)` (health path, `/.well-known/nexpatch-app`, `/_kit/`, `/_brand/`, security headers); the signed-in person from the gate; database, volume, model relay, AgenticOS agents through the relay; forms | `[web]` |
 | `db` | the app's SQL migrations, in order, once each | psycopg (the app's) |
 | `design` | `templates(dir)` with `nexpatch/base.html`; `bundle()` for static pages | `[web]` for `templates` |
 | `send` | the send button's link format (`send.js` is the button) | standard library |
