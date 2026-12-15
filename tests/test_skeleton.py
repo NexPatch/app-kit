@@ -18,6 +18,14 @@ def new_app(tmp_path_factory):
     return target
 
 
+@pytest.fixture(scope="module")
+def new_briefing_app(tmp_path_factory):
+    target = tmp_path_factory.mktemp("apps") / "app-briefing-dev"
+    args = ["new", "briefing-dev", "--owner", "fabian", "--briefing", "--into", str(target)]
+    assert cli.main(args) == 0
+    return target
+
+
 def _run(args, cwd):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("APP_", "LLM_", "DATABASE"))}
     env["PYTHONPATH"] = str(cwd)
@@ -29,16 +37,25 @@ def test_new_app_passes_its_tests(new_app):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def test_new_briefing_app_passes_its_tests(new_briefing_app):
+    """A briefing app (infra plan 031) from ``new --briefing``."""
+    result = _run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"], new_briefing_app
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 @pytest.mark.skipif(
     shutil.which("ruff") is None
     and not os.path.exists(os.path.join(os.path.dirname(sys.executable), "ruff")),
     reason="ruff is not installed",
 )
-def test_new_app_is_lint_clean(new_app):
+def test_new_app_is_lint_clean(new_app, new_briefing_app):
     ruff = shutil.which("ruff") or os.path.join(os.path.dirname(sys.executable), "ruff")
-    for args in (["check", "."], ["format", "--check", "."]):
-        result = _run([ruff, *args], new_app)
-        assert result.returncode == 0, result.stdout + result.stderr
+    for folder in (new_app, new_briefing_app):
+        for args in (["check", "."], ["format", "--check", "."]):
+            result = _run([ruff, *args], folder)
+            assert result.returncode == 0, folder.name + result.stdout + result.stderr
 
 
 def test_no_job_is_named_like_the_image_check_run():

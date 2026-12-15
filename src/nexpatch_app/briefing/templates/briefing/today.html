@@ -1,0 +1,159 @@
+{#- The Today page of a briefing app (NexPatch/app-kit, nexpatch_app.briefing;
+    infra plan 031). No script: every button is a small form. An app may
+    override it with its own templates/briefing/today.html. -#}
+{% extends "nexpatch/base.html" %}
+{% block lang %}de{% endblock %}
+{% block title %}Heute · {{ app_title or app_name }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ kit.path }}/briefing.css">{% endblock %}
+
+{% macro toggle(action, slot, on, label, cls="secondary") -%}
+<form method="post" action="/me/{{ action }}" class="bf-inline">
+  <input type="hidden" name="slot" value="{{ slot }}">
+  <input type="hidden" name="on" value="{{ '1' if on else '0' }}">
+  <button class="{{ cls }} bf-small" type="submit">{{ label }}</button>
+</form>
+{%- endmacro %}
+
+{% macro tick(slot, day, item, ticked) -%}
+<form method="post" action="/me/tick" class="bf-inline">
+  <input type="hidden" name="slot" value="{{ slot }}">
+  <input type="hidden" name="day" value="{{ day }}">
+  <input type="hidden" name="item" value="{{ item }}">
+  <input type="hidden" name="on" value="{{ '0' if ticked else '1' }}">
+  <button class="secondary bf-tick" type="submit"
+    aria-label="{{ 'Wieder offen' if ticked else 'Gesehen' }}">{{ '✓' if ticked else '○' }}</button>
+</form>
+{%- endmacro %}
+
+{% macro items_list(slot_id, day, items, ticked) -%}
+<ul class="list bf-items">
+  {% for item in items %}
+  {% set done = loop.index0 in ticked %}
+  <li class="{{ 'bf-done' if done }}{{ ' bf-todo' if item.todo }}">
+    {{ tick(slot_id, day, loop.index0, done) }}
+    <span>{% if item.url %}<a href="{{ item.url }}" rel="noopener noreferrer">{{ item.text }}</a>{% else %}{{ item.text }}{% endif %}
+      {% if item.todo %}<span class="bf-badge">To-do</span>{% endif %}</span>
+  </li>
+  {% endfor %}
+</ul>
+{%- endmacro %}
+
+{% block content %}
+{% if not user %}
+  <h1>Heute</h1>
+  <p class="muted">Niemand ist angemeldet. Die Tagesseite zeigt jeder Person ihre Karten, nach der Anmeldung.</p>
+{% else %}
+  <h1>Heute</h1>
+  <p class="muted">{{ view.date_label }} · {{ week.department }}</p>
+
+  {% if not view.entries and not view.own and not view.hidden %}
+    <div class="card"><p class="muted">Heute steht für dich nichts im festen Wochenplan.</p></div>
+  {% endif %}
+
+  {% for e in view.entries %}
+  <section class="card bf-card bf-{{ e.state }}" id="slot-{{ e.slot.id }}">
+    <header class="bf-head">
+      <div>
+        <h2>{% if e.pref.pinned %}<span class="bf-pin" aria-label="Angeheftet">📌</span> {% endif %}{{ e.card.title if e.card else e.slot.title }}</h2>
+        <p class="small muted">{{ e.slot.time }} · {{ e.slot.agent }}
+          {%- if e.state == "waiting" %} · kommt um {{ e.slot.time }}{% endif %}
+          {%- if e.state == "missing" %} · <span class="error">nicht geliefert</span>{% endif %}</p>
+      </div>
+      <div class="bf-actions">
+        {{ toggle("pin", e.slot.id, not e.pref.pinned, "Lösen" if e.pref.pinned else "Anheften") }}
+        <form method="post" action="/me/move" class="bf-inline">
+          <input type="hidden" name="slot" value="{{ e.slot.id }}"><input type="hidden" name="dir" value="up">
+          <button class="secondary bf-small" type="submit" aria-label="Nach oben"{% if loop.first %} disabled{% endif %}>↑</button>
+        </form>
+        <form method="post" action="/me/move" class="bf-inline">
+          <input type="hidden" name="slot" value="{{ e.slot.id }}"><input type="hidden" name="dir" value="down">
+          <button class="secondary bf-small" type="submit" aria-label="Nach unten"{% if loop.last %} disabled{% endif %}>↓</button>
+        </form>
+        {{ toggle("hide", e.slot.id, true, "Ausblenden") }}
+      </div>
+    </header>
+    {% if e.card %}
+      <div class="bf-summary">{{ e.summary_html }}</div>
+      {% if e.card["items"] %}{{ items_list(e.slot.id, e.day, e.card["items"], e.ticked) }}{% endif %}
+      {% if e.card.sources %}
+      <details class="small muted bf-sources"><summary>Quellen ({{ e.card.sources|length }})</summary>
+        <ul>{% for s in e.card.sources %}<li>{{ s }}</li>{% endfor %}</ul>
+      </details>
+      {% endif %}
+    {% elif e.state == "missing" %}
+      <p class="muted">Die Karte ist noch nicht da. Sie wird bis 20:00 Uhr erneut versucht.</p>
+    {% else %}
+      <p class="muted">{{ e.slot.agent }} liefert diese Karte um {{ e.slot.time }} Uhr.</p>
+    {% endif %}
+  </section>
+  {% endfor %}
+
+  {% if view.own %}
+  <section class="card bf-card">
+    <h2>Meine Punkte</h2>
+    <ul class="list bf-items">
+      {% for o in view.own %}
+      <li class="{{ 'bf-done' if o.ticked }}">
+        {{ tick("own:" ~ o.id, view.day, 0, o.ticked) }}<span>{{ o.text }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if view.earlier %}
+  <details class="card bf-earlier">
+    <summary>Von gestern noch offen ({{ view.earlier|length }})</summary>
+    {% for e in view.earlier %}
+      <h3>{{ e.card.title }}</h3>
+      <ul class="list bf-items">
+        {% for i, item in e["items"] %}
+        <li class="bf-todo">{{ tick(e.slot.id, e.day, i, false) }}
+          <span>{% if item.url %}<a href="{{ item.url }}" rel="noopener noreferrer">{{ item.text }}</a>{% else %}{{ item.text }}{% endif %}</span></li>
+        {% endfor %}
+      </ul>
+    {% endfor %}
+  </details>
+  {% endif %}
+
+  {% if view.hidden %}
+  <details class="card bf-hidden">
+    <summary>Ausgeblendet ({{ view.hidden|length }})</summary>
+    <ul class="list">
+      {% for e in view.hidden %}
+      <li class="bf-row"><span>{{ e.slot.title }} <span class="small muted">{{ e.slot.time }}</span></span>
+        {{ toggle("hide", e.slot.id, false, "Einblenden") }}</li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+
+  <details class="card bf-own">
+    <summary>Eigene wiederkehrende Punkte</summary>
+    {% if view.own_all %}
+    <ul class="list">
+      {% for o in view.own_all %}
+      <li class="bf-row"><span>{{ o.text }} <span class="small muted">{% for d in o.days %}{{ day_names[d] }}{% if not loop.last %}, {% endif %}{% endfor %}</span></span>
+        <form method="post" action="/me/own/delete" class="bf-inline">
+          <input type="hidden" name="id" value="{{ o.id }}">
+          <button class="secondary bf-small" type="submit">Löschen</button>
+        </form></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <form method="post" action="/me/own" class="stack bf-add">
+      <label for="own-text">Neuer Punkt</label>
+      <input type="text" id="own-text" name="text" maxlength="300" required>
+      <fieldset class="bf-days"><legend class="small muted">An diesen Tagen</legend>
+        {% for d, short in day_names.items() %}
+        <label><input type="checkbox" name="day_{{ d }}" value="1"{% if d not in ("sat", "sun") %} checked{% endif %}> {{ short }}</label>
+        {% endfor %}
+      </fieldset>
+      <button type="submit">Hinzufügen</button>
+    </form>
+  </details>
+
+  <p class="small muted">Der feste Wochenplan steht in <code>week.toml</code> des App-Repositorys; ändern per Pull Request. Aufgaben werden in Nexana verfolgt, ein Haken hier gilt nur für diese Seite.</p>
+{% endif %}
+{% endblock %}
+{% block footer %}Wochenplan · NexPatch{% endblock %}

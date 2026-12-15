@@ -1,0 +1,35 @@
+/* The Today page of a briefing app (nexpatch_app.briefing, infra plan 031),
+   after app.css. Only the brand's --np-* tokens (D213). */
+.bf-card h2 { margin: 0 0 0.25rem; }
+.bf-head { display: flex; gap: 1rem; justify-content: space-between; align-items: flex-start; }
+.bf-actions { display: flex; gap: 0.25rem; flex-wrap: wrap; justify-content: flex-end; }
+.bf-inline { display: inline-flex; margin: 0; }
+button.bf-small { padding: 0.25rem 0.7rem; font-size: 0.8rem; font-weight: 500; }
+button.bf-tick {
+  padding: 0;
+  width: 1.75rem;
+  height: 1.75rem;
+  line-height: 1.75rem;
+  text-align: center;
+  font-size: 0.95rem;
+}
+.bf-items li { display: flex; gap: 0.6rem; align-items: flex-start; }
+.bf-items li.bf-done > span { color: var(--np-muted); text-decoration: line-through; }
+.bf-badge {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  background: var(--np-tile);
+  color: var(--np-fg);
+}
+.bf-summary ul, .bf-summary ol { padding-left: 1.25rem; }
+.bf-missing { border: 0.5px solid var(--np-red); }
+.bf-waiting { opacity: 0.75; }
+.bf-sources { margin-top: 0.5rem; }
+details > summary { cursor: pointer; font-weight: 600; }
+.bf-row { display: flex; gap: 1rem; justify-content: space-between; align-items: center; }
+.bf-days { border: 0; padding: 0; margin: 0; display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.bf-days legend { padding: 0; margin-bottom: 0.25rem; }
+.bf-add { margin-top: 0.75rem; }

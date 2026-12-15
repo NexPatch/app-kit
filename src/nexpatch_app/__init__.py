@@ -8,6 +8,7 @@ NexPatch app (NexPatch/app-kit, infra plan 030).
 | ``db`` | the app's SQL migrations | psycopg (the app's) |
 | ``design`` | base layout, tokens and CSS (``nexpatch/1``); ``bundle`` for static pages | ``[web]`` for templates |
 | ``send`` | the send button of static apps | standard library |
+| ``briefing`` | briefing apps: week.toml, cards, the Today page (infra plan 031) | ``[web]`` |
 | ``testing`` | pytest fixtures | pytest |
 | ``cli`` | ``nexpatch-app new / id / check / labels / bundle`` | standard library |
 """
