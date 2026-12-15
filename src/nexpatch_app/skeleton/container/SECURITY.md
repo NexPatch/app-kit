@@ -10,7 +10,7 @@ it and which paths are public is set in the installation's `site.toml`, not
 here.
 
 **Secrets:** the app has none of its own in this repository. apphost gives it
-its database address (with password) and its model key as files under
+its database address (with password) and its relay key (model, agents) as files under
 `/run/apphost/`, generated on the host; they are never in git, an issue, a
 test, a log line or the image. The app reads them only through
 `app/platform.py` and never prints them.

@@ -43,7 +43,7 @@ TITLE_MAX = 60
 DESCRIPTION_MAX = 200
 
 HEALTH_RE = re.compile(r"^/[A-Za-z0-9._~/-]*$")
-NEEDS = ("database", "volume", "model")
+NEEDS = ("database", "volume", "model", "agents")
 DEFAULT_PORT = 8000
 DEFAULT_HEALTH = "/healthz"
 
