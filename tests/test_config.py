@@ -179,3 +179,9 @@ def _toml(value):
     if isinstance(value, list):
         return "[" + ", ".join(f'"{v}"' for v in value) + "]"
     return str(value)
+
+
+def test_agents_is_a_need_in_a_fixed_order():
+    cfg = appconfig.parse(CONTAINER | {"needs": ["agents", "database"]})
+    assert cfg.needs == ("database", "agents")
+    assert cfg.labels()["ai.nexpatch.app.needs"] == "database,agents"

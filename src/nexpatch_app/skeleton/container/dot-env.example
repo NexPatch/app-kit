@@ -19,5 +19,10 @@ LLM_BASE_URL=http://relay:8080/v1
 LLM_API_KEY_FILE=./secrets/llm_key
 LLM_MODEL=nexpatch-chat
 
+# needs = ["agents"]: the AgenticOS agents site.toml grants the app, through the
+# same relay; the key file holds the same relay token.
+AGENTS_URL=http://relay:8080/agents
+AGENTS_API_KEY_FILE=./secrets/llm_key
+
 # Tests only: a throwaway Postgres for the database tests (skipped without it).
 TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/postgres

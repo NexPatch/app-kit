@@ -68,7 +68,7 @@
     "needs": {
       "description": "Container only: what the platform must give the app. A person grants each one in site.toml.",
       "type": "array",
-      "items": { "enum": ["database", "volume", "model"] },
+      "items": { "enum": ["database", "volume", "model", "agents"] },
       "uniqueItems": true,
       "default": []
     },

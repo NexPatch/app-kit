@@ -49,7 +49,7 @@ reads every change before merging, agent-written or not. In particular:
 
 - no new package (`pyproject.toml`, `uv.lock`): an app uses the fixed stack;
 - no outside address in the code or the pages (no CDN, no fonts, no API but
-  the model through `LLM_BASE_URL`);
+  the model and the agents through the relay, `LLM_BASE_URL` and `AGENTS_URL`);
 - SQL only with parameters (`%s`), never with values pasted into the string;
 - no `|safe` on anything a person typed;
 - nobody's identity from anything but `platform.current_user`;

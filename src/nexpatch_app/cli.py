@@ -65,7 +65,7 @@ def app_toml(cfg: appconfig.AppConfig) -> str:
             "# Inside the container: the port (1024 or higher) and a path that answers 200.",
             f"port = {cfg.port}",
             f"health = {_toml_string(cfg.health)}",
-            '# Any of "database", "volume", "model"; a person grants each in site.toml.',
+            '# Any of "database", "volume", "model", "agents"; a person grants each in site.toml.',
             "needs = [" + ", ".join(_toml_string(n) for n in cfg.needs) + "]",
         ]
     else:

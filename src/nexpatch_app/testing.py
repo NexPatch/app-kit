@@ -9,6 +9,8 @@
 | ``signed_in`` | the headers the gate adds for a signed-in person |
 | ``database_url`` | ``TEST_DATABASE_URL`` as the app's database, or skip |
 | ``model_env`` | a fake relay address and key for ``platform.llm_chat`` |
+| ``agents_env`` | a fake relay address and key for ``platform.run_agent`` |
+| ``FakeAgents`` | a stand-in for the relay's agents: pass ``.transport`` to ``run_agent`` |
 
 No test reaches a real host, model or database, except the database tests
 when ``TEST_DATABASE_URL`` names a throwaway Postgres (CI starts one).
@@ -16,8 +18,12 @@ when ``TEST_DATABASE_URL`` names a throwaway Postgres (CI starts one).
 
 from __future__ import annotations
 
+import json
 import os
+from collections.abc import Callable
+from typing import Any
 
+import httpx
 import pytest
 
 from nexpatch_app.platform import NEED_VARIABLES
@@ -65,3 +71,67 @@ def model_env(tmp_path, monkeypatch):
     monkeypatch.setenv("LLM_BASE_URL", "http://relay:8080/v1/")
     monkeypatch.setenv("LLM_API_KEY_FILE", str(key))
     monkeypatch.setenv("LLM_MODEL", "nexpatch-chat")
+
+
+@pytest.fixture
+def agents_env(tmp_path, monkeypatch):
+    key = tmp_path / "agents_key"
+    key.write_text("relay-token\n")
+    monkeypatch.setenv("AGENTS_URL", "http://relay:8080/agents/")
+    monkeypatch.setenv("AGENTS_API_KEY_FILE", str(key))
+
+
+class FakeAgents:
+    """The relay's agent routes, in memory, for an app's tests:
+
+        agents = FakeAgents({"Nora": lambda prompt: "It is in the guide."})
+        answer = await platform.run_agent("Nora", "Where?", poll=0, transport=agents.transport)
+
+    Each agent is a function from the prompt to its output (a string) or to a
+    whole result (a dict with ``output``, ``structured``, ``questions``). An
+    agent not listed answers 403, as the relay does for one not granted.
+    ``prompts`` records what each agent was asked, with the ``user`` sent.
+    """
+
+    def __init__(self, agents: dict[str, Callable[[str], Any]]):
+        self.agents = agents
+        self.prompts: list[tuple[str, str, str | None]] = []
+        self.transport = httpx.MockTransport(self._handle)
+        self._done: dict[str, dict] = {}
+
+    def _handle(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path.removeprefix("/agents").strip("/")
+        if request.method == "GET" and path == "":
+            return httpx.Response(200, json={"agents": [{"name": n} for n in self.agents]})
+        if request.method == "GET" and path.startswith("requests/"):
+            found = self._done.get(path.removeprefix("requests/"))
+            if found is None:
+                return httpx.Response(404, json={"error": {"message": "not found"}})
+            return httpx.Response(200, json=found)
+        if request.method == "POST" and path.endswith("/run"):
+            name = httpx.URL("http://x/" + path.removesuffix("/run")).path[1:]
+            agent = self.agents.get(name)
+            if agent is None:
+                return httpx.Response(403, json={"error": {"message": "not granted"}})
+            body = json.loads(request.content)
+            self.prompts.append((name, body["prompt"], body.get("user")))
+            answer = agent(body["prompt"])
+            result = answer if isinstance(answer, dict) else {"output": answer}
+            number = str(len(self.prompts))
+            conversation = body.get("conversation") or f"conversation-{number}"
+            self._done[f"request-{number}"] = {
+                "request": f"request-{number}",
+                "status": "completed",
+                "conversation": conversation,
+                "error": None,
+                "result": {"run": f"run-{number}", "status": "completed", **result},
+            }
+            return httpx.Response(
+                202,
+                json={
+                    "request": f"request-{number}",
+                    "status": "queued",
+                    "conversation": conversation,
+                },
+            )
+        return httpx.Response(404, json={"error": {"message": "not found"}})

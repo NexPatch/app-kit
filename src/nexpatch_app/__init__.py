@@ -4,7 +4,7 @@ NexPatch app (NexPatch/app-kit, infra plan 030).
 | Module | What | Needs |
 |---|---|---|
 | ``config`` | read and check app.toml (contract v1), the image's labels | standard library |
-| ``platform`` | the signed-in person, database, volume, model, forms; ``setup(app)`` | ``[web]`` |
+| ``platform`` | the signed-in person, database, volume, model, agents, forms; ``setup(app)`` | ``[web]`` |
 | ``db`` | the app's SQL migrations | psycopg (the app's) |
 | ``design`` | base layout, tokens and CSS (``nexpatch/1``); ``bundle`` for static pages | ``[web]`` for templates |
 | ``send`` | the send button of static apps | standard library |
