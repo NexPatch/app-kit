@@ -1,0 +1,46 @@
+# The department's fixed week (NexPatch/infra plan 031, D215). The owner in
+# app.toml changes it by pull request; the briefings stack reads it from
+# GET /_briefing/schedule and runs each slot's agent at its time, Europe/Berlin,
+# then delivers the answer here as the day's card. `nexpatch-app check`
+# refuses a file that breaks the rules below.
+
+# The Keycloak group whose members see this app's cards (a slot's `for`
+# defaults to it).
+department = "dev"
+
+[delivery]
+# The briefings stack's token for this app, as its SHA-256 (no secret; the
+# stack's `brief check` prints it). Empty: every /_briefing/ call is refused.
+# A new token: add its fingerprint here, deploy, then drop the old one.
+token_sha256 = []
+
+# A slot: id (a-z, 0-9, -; the card's key), title, days (mon … sun), time
+# (HH:MM, default 08:00), agent (its name in AgenticOS), for (groups, default
+# the department) and prompt. The engine appends the answer format to every
+# prompt. Keep morning slots at least 15 minutes apart across all departments
+# (D221): they share one model.
+
+[[slot]]
+id = "security-review"
+title = "Wöchentlicher Sicherheits-Check"
+days = ["mon"]
+time = "07:30"
+agent = "Otto"
+prompt = """
+Wöchentlicher Sicherheits-Check für das Dev-Team. Sieh dir an: das
+Sammel-Issue der CVE-Prüfung, offene Dependabot-Hinweise, fail2ban und neue
+Fehler in GlitchTip seit letztem Montag. Nenne, was diese Woche zu tun ist,
+das Dringendste zuerst. Antworte auf Deutsch.
+"""
+
+[[slot]]
+id = "prs-and-deploys"
+title = "Offene Pull Requests und Deploys"
+days = ["mon", "tue", "wed", "thu", "fri"]
+time = "07:45"
+agent = "Otto"
+prompt = """
+Tagesüberblick für das Dev-Team: offene Pull Requests, die auf ein Review
+warten (die ältesten zuerst), fehlgeschlagene Deploys und Checks seit gestern
+und offene Alarme. Nur was heute Aufmerksamkeit braucht. Antworte auf Deutsch.
+"""
