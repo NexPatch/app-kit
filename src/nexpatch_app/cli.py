@@ -1,6 +1,6 @@
 """``nexpatch-app``: start, check and label NexPatch apps. Standard library only.
 
-    nexpatch-app new <name> --owner <user> [--kind container|static]
+    nexpatch-app new <name> --owner <user> [--kind container|static] [--briefing]
                      [--title T] [--description D] [--into DIR]
     nexpatch-app id                       a fresh app id
     nexpatch-app check [DIR ...] [--site site.toml]
@@ -10,7 +10,8 @@
 
 ``check`` takes app folders (default: the current one). A folder without
 app.toml but with ``*/app.toml`` inside (NexPatch/static-apps) is checked app
-by app.
+by app. A folder with ``week.toml`` (a briefing app, infra plan 031) also has
+that file checked.
 """
 
 from __future__ import annotations
@@ -85,17 +86,19 @@ def _target(rel: Path) -> str:
     return "/".join("." + p[4:] if p.startswith("dot-") else p for p in rel.parts)
 
 
-def skeleton_files(cfg: appconfig.AppConfig) -> dict[str, bytes]:
-    """Every file ``new`` writes for this app, by path (app.toml included)."""
-    values = {
-        "@@NAME@@": cfg.name,
-        "@@ID@@": cfg.id,
-        "@@OWNER@@": cfg.owner,
-        "@@TITLE@@": cfg.title,
-        "@@DESCRIPTION@@": cfg.description,
-        "@@KIT_VERSION@@": __version__,
-    }
-    base = SKELETON / cfg.kind
+# A briefing app (infra plan 031) is the container skeleton with the files of
+# skeleton/briefing over it, these left out, and week.toml in its image.
+BRIEFING_DROP = ("app/templates/index.html",)
+BRIEFING_DOCKERFILE = (
+    ("COPY app.toml ./\n", "COPY app.toml week.toml ./\n"),
+    (
+        "COPY --from=build /src/app.toml ./app.toml\n",
+        "COPY --from=build /src/app.toml ./app.toml\nCOPY --from=build /src/week.toml ./week.toml\n",
+    ),
+)
+
+
+def _skeleton_dir(base: Path, values: dict[str, str]) -> dict[str, bytes]:
     files: dict[str, bytes] = {}
     for path in sorted(base.rglob("*")):
         if not path.is_file() or "__pycache__" in path.parts:
@@ -107,6 +110,33 @@ def skeleton_files(cfg: appconfig.AppConfig) -> dict[str, bytes]:
                 text = text.replace(key, value)
             data = text.encode("utf-8")
         files[_target(path.relative_to(base))] = data
+    return files
+
+
+def skeleton_files(cfg: appconfig.AppConfig, briefing: bool = False) -> dict[str, bytes]:
+    """Every file ``new`` writes for this app, by path (app.toml included).
+    ``briefing``: a briefing app (container only)."""
+    values = {
+        "@@NAME@@": cfg.name,
+        "@@ID@@": cfg.id,
+        "@@OWNER@@": cfg.owner,
+        "@@TITLE@@": cfg.title,
+        "@@DESCRIPTION@@": cfg.description,
+        "@@KIT_VERSION@@": __version__,
+    }
+    files = _skeleton_dir(SKELETON / cfg.kind, values)
+    if briefing:
+        if cfg.kind != "container":
+            raise appconfig.AppTomlError("a briefing app is a container app")
+        for rel in BRIEFING_DROP:
+            files.pop(rel, None)
+        files |= _skeleton_dir(SKELETON / "briefing", values)
+        dockerfile = files["Dockerfile"].decode("utf-8")
+        for old, new in BRIEFING_DOCKERFILE:
+            if dockerfile.count(old) != 1:
+                raise RuntimeError(f"the container Dockerfile changed: {old.strip()!r}")
+            dockerfile = dockerfile.replace(old, new)
+        files["Dockerfile"] = dockerfile.encode("utf-8")
     files["app.toml"] = app_toml(cfg).encode("utf-8")
     return files
 
@@ -118,6 +148,7 @@ def new_config(
     title: str | None = None,
     description: str | None = None,
     app_id: str | None = None,
+    needs: list[str] | None = None,
 ) -> appconfig.AppConfig:
     title = title or name.replace("-", " ").capitalize()
     data: dict = {
@@ -131,7 +162,11 @@ def new_config(
         "design": appconfig.DESIGNS[0],
     }
     if kind == "container":
-        data |= {"port": appconfig.DEFAULT_PORT, "health": appconfig.DEFAULT_HEALTH, "needs": []}
+        data |= {
+            "port": appconfig.DEFAULT_PORT,
+            "health": appconfig.DEFAULT_HEALTH,
+            "needs": needs or [],
+        }
     else:
         data |= {
             "audience": "members",
@@ -142,18 +177,24 @@ def new_config(
 
 
 def cmd_new(args: argparse.Namespace) -> int:
-    cfg = new_config(args.name, args.owner, args.kind, args.title, args.description)
+    if args.briefing and args.kind != "container":
+        raise appconfig.AppTomlError("--briefing makes a container app")
+    needs = ["database"] if args.briefing else None
+    cfg = new_config(args.name, args.owner, args.kind, args.title, args.description, needs=needs)
     into = Path(args.into or (f"app-{cfg.name}" if cfg.kind == "container" else cfg.name))
     if into.exists() and any(into.iterdir()):
         raise appconfig.AppTomlError(f"{into} exists and is not empty")
-    for rel, data in skeleton_files(cfg).items():
+    for rel, data in skeleton_files(cfg, briefing=args.briefing).items():
         path = into / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         if rel.startswith(".githooks/"):
             path.chmod(0o755)
-    print(f"{into}: {cfg.kind} app {cfg.name} ({cfg.id}), owner {cfg.owner}")
-    if cfg.kind == "container":
+    kind = "briefing app" if args.briefing else f"{cfg.kind} app"
+    print(f"{into}: {kind} {cfg.name} ({cfg.id}), owner {cfg.owner}")
+    if args.briefing:
+        print("Next: cd into it, `uv lock`, `git init`, write week.toml, then see its README.md.")
+    elif cfg.kind == "container":
         print("Next: cd into it, `uv lock`, `git init`, then see its README.md.")
     else:
         print("Next: edit index.html and fields.json, set recipient in app.toml.")
@@ -204,6 +245,15 @@ def _check_container(folder: Path, cfg: appconfig.AppConfig) -> list[str]:
             re.match(r"^nexpatch-app\b", d.replace("_", "-")) for d in deps.get("dependencies", [])
         ):
             problems.append("pyproject.toml does not depend on nexpatch-app")
+    if (folder / "week.toml").is_file():
+        from nexpatch_app.briefing import week as briefing_week
+
+        try:
+            briefing_week.load(folder / "week.toml")
+        except briefing_week.WeekError as e:
+            problems.append(str(e))
+        if dockerfile.is_file() and "week.toml" not in dockerfile.read_text(encoding="utf-8"):
+            problems.append("Dockerfile does not copy week.toml into the image")
     return problems
 
 
@@ -373,6 +423,11 @@ def parser() -> argparse.ArgumentParser:
     n.add_argument("--kind", choices=appconfig.KINDS, default="container")
     n.add_argument("--title")
     n.add_argument("--description")
+    n.add_argument(
+        "--briefing",
+        action="store_true",
+        help="a briefing app: a department's week and a Today page (infra plan 031)",
+    )
     n.add_argument("--into", help="the folder (default app-<name>, or <name> for static)")
     n.set_defaults(func=cmd_new)
 

@@ -26,4 +26,6 @@ What is true of this repository alone:
 - **Third-party actions are pinned by commit** in every workflow.
 - **The skeleton** (`src/nexpatch_app/skeleton/`) is what `nexpatch-app new`
   writes and what NexPatch/app-template is; a change there is followed by the
-  same change in app-template.
+  same change in app-template. Not the briefing variant
+  (`skeleton/briefing/`, laid over `container/` by `new --briefing`,
+  infra plan 031): no template repository follows it.
