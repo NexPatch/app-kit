@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.2.0](https://github.com/NexPatch/app-kit/compare/v1.1.1...v1.2.0) (2026-12-15)
+
+
+### Neue Funktionen
+
+* **briefing:** engine for briefing apps (infra plan 031) ([#19](https://github.com/NexPatch/app-kit/issues/19)) ([be6aed2](https://github.com/NexPatch/app-kit/commit/be6aed27a27baabbf8683b5ffbcf51dc2c05e02c))
+
+
+### Fehlerbehebungen
+
+* **review-app:** redirect_url without anchor ([#17](https://github.com/NexPatch/app-kit/issues/17)) ([1ecddca](https://github.com/NexPatch/app-kit/commit/1ecddca7e11143558ca66d129c027bf19f65f6ef))
+
 ## [1.1.1](https://github.com/NexPatch/app-kit/compare/v1.1.0...v1.1.1) (2026-12-14)
 
 
