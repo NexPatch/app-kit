@@ -87,15 +87,22 @@ def _target(rel: Path) -> str:
 
 
 # A briefing app (infra plan 031) is the container skeleton with the files of
-# skeleton/briefing over it, these left out, and week.toml in its image.
+# skeleton/briefing over it, these left out, and week.toml in its image: in
+# the build context (.dockerignore lets in only what it names) and copied.
 BRIEFING_DROP = ("app/templates/index.html",)
-BRIEFING_DOCKERFILE = (
-    ("COPY app.toml ./\n", "COPY app.toml week.toml ./\n"),
-    (
-        "COPY --from=build /src/app.toml ./app.toml\n",
-        "COPY --from=build /src/app.toml ./app.toml\nCOPY --from=build /src/week.toml ./week.toml\n",
+BRIEFING_REWRITES = {
+    ".dockerignore": (
+        ("app.toml, app/", "app.toml, week.toml, app/"),
+        ("!app.toml\n", "!app.toml\n!week.toml\n"),
     ),
-)
+    "Dockerfile": (
+        ("COPY app.toml ./\n", "COPY app.toml week.toml ./\n"),
+        (
+            "COPY --from=build /src/app.toml ./app.toml\n",
+            "COPY --from=build /src/app.toml ./app.toml\nCOPY --from=build /src/week.toml ./week.toml\n",
+        ),
+    ),
+}
 
 
 def _skeleton_dir(base: Path, values: dict[str, str]) -> dict[str, bytes]:
@@ -131,12 +138,13 @@ def skeleton_files(cfg: appconfig.AppConfig, briefing: bool = False) -> dict[str
         for rel in BRIEFING_DROP:
             files.pop(rel, None)
         files |= _skeleton_dir(SKELETON / "briefing", values)
-        dockerfile = files["Dockerfile"].decode("utf-8")
-        for old, new in BRIEFING_DOCKERFILE:
-            if dockerfile.count(old) != 1:
-                raise RuntimeError(f"the container Dockerfile changed: {old.strip()!r}")
-            dockerfile = dockerfile.replace(old, new)
-        files["Dockerfile"] = dockerfile.encode("utf-8")
+        for rel, rewrites in BRIEFING_REWRITES.items():
+            text = files[rel].decode("utf-8")
+            for old, new in rewrites:
+                if text.count(old) != 1:
+                    raise RuntimeError(f"the container {rel} changed: {old.strip()!r}")
+                text = text.replace(old, new)
+            files[rel] = text.encode("utf-8")
     files["app.toml"] = app_toml(cfg).encode("utf-8")
     return files
 
@@ -254,6 +262,13 @@ def _check_container(folder: Path, cfg: appconfig.AppConfig) -> list[str]:
             problems.append(str(e))
         if dockerfile.is_file() and "week.toml" not in dockerfile.read_text(encoding="utf-8"):
             problems.append("Dockerfile does not copy week.toml into the image")
+        dockerignore = folder / ".dockerignore"
+        if dockerignore.is_file():
+            lines = [line.strip() for line in dockerignore.read_text(encoding="utf-8").splitlines()]
+            if "*" in lines and "!week.toml" not in lines:
+                problems.append(
+                    ".dockerignore keeps week.toml out of the image build (add !week.toml)"
+                )
     return problems
 
 

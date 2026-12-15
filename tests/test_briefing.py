@@ -532,6 +532,8 @@ def test_briefing_skeleton_files():
     dockerfile = files["Dockerfile"].decode()
     assert "COPY app.toml week.toml ./" in dockerfile
     assert "COPY --from=build /src/week.toml ./week.toml" in dockerfile
+    # .dockerignore lets in only what it names: without this the build fails.
+    assert "!week.toml" in files[".dockerignore"].decode().splitlines()
     assert 'needs = ["database"]' in files["app.toml"].decode()
 
 
@@ -564,3 +566,14 @@ def test_check_reads_week_toml(tmp_path):
     (target / "week.toml").write_text('department = "dev"\n[[slot]]\nid = "BAD"\n')
     problems = cli.check_folder(target)[0]
     assert any("id must be" in p for p in problems)
+
+
+def test_check_refuses_dockerignore_without_week_toml(tmp_path):
+    target = tmp_path / "app-briefing-dev"
+    args = ["new", "briefing-dev", "--owner", "fabian", "--briefing", "--into", str(target)]
+    assert cli.main(args) == 0
+    (target / "uv.lock").write_text("")
+    ignore = target / ".dockerignore"
+    ignore.write_text(ignore.read_text().replace("!week.toml\n", ""))
+    problems = cli.check_folder(target)[0]
+    assert any(".dockerignore" in p for p in problems)
