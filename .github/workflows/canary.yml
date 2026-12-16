@@ -213,9 +213,13 @@ jobs:
         working-directory: ${{ env.APP }}
         run: |
           set -euo pipefail
+          # The app's own release version when it has one (release-please), as its
+          # release build sets it: an app may answer its well-known from its own
+          # version file. Generated apps have none.
+          version=$(jq -r '."." // empty' .release-please-manifest.json 2>/dev/null || true)
           # shellcheck disable=SC2046 # one word per flag
           docker build $(uv run --no-sync nexpatch-app labels --docker-args) \
-            --build-arg VERSION=0.0.0-canary --build-arg REVISION="$GITHUB_SHA" -t canary-app:base .
+            --build-arg VERSION="${version:-0.0.0-canary}" --build-arg REVISION="$GITHUB_SHA" -t canary-app:base .
           # The app's own image, then the candidate kit over its locked one.
           ctx="$RUNNER_TEMP/kit-layer"; mkdir -p "$ctx"; cp "$WHEEL" "$ctx/"
           cat > "$ctx/Dockerfile" <<EOF
