@@ -466,9 +466,11 @@ def cmd_new(args: argparse.Namespace) -> int:
         f" (app-template{version} from {origin})"
     )
     if args.briefing:
-        print("Next: cd into it, `uv lock`, `git init`, write week.toml, then see its README.md.")
+        print(
+            "Next: cd into it, `git init`, write week.toml, then see its README.md (uv.lock is included)."
+        )
     elif cfg.kind == "container":
-        print("Next: cd into it, `uv lock`, `git init`, then see its README.md.")
+        print("Next: cd into it, `git init`, then see its README.md (uv.lock is included).")
     else:
         print("Next: edit index.html and fields.json, set recipient in app.toml.")
     return 0
