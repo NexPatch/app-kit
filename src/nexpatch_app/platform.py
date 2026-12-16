@@ -13,6 +13,7 @@ Use these helpers instead of reading either directly.
 | ``current_user(request)`` | – | ``X-Auth-Request-User``, ``-Email``, ``-Groups`` |
 | ``database_url()``, ``connect()`` | ``database`` | the file ``DATABASE_URL_FILE`` names |
 | ``data_dir()`` | ``volume`` | ``DATA_DIR`` |
+| ``encrypt(data)``, ``decrypt(token)``, ``write_encrypted(path, data)``, ``read_encrypted(path)`` | ``volume``, the ``crypto`` extra | ``DATA_KEY_FILE`` (``nexpatch_app.crypto``) |
 | ``llm_chat(messages)`` | ``model`` | ``LLM_BASE_URL``, ``LLM_API_KEY_FILE``, ``LLM_MODEL`` |
 | ``run_agent(name, prompt)``, ``answer_agent(...)``, ``list_agents()`` | ``agents`` | ``AGENTS_URL``, ``AGENTS_API_KEY_FILE`` |
 | ``read_form(request)`` | – | a posted HTML form (no python-multipart needed) |
@@ -42,6 +43,17 @@ from fastapi.staticfiles import StaticFiles
 from nexpatch_app import config as appconfig
 from nexpatch_app import telemetry
 from nexpatch_app import tools as _tools
+from nexpatch_app.crypto import (
+    CryptoError,
+    DecryptError,
+    check_data_key,
+    decrypt,
+    encrypt,
+    has_data_key,
+    is_encrypted,
+    read_encrypted,
+    write_encrypted,
+)
 from nexpatch_app.design import BRAND_DIR, BRAND_PATH, KIT_DIR, KIT_PATH
 from nexpatch_app.telemetry import (
     JobMetrics,
@@ -62,14 +74,23 @@ from nexpatch_app.tools import (
 )
 
 __all__ = [
+    "CryptoError",
+    "DecryptError",
     "JobMetrics",
     "Metrics",
     "ToolCall",
     "ToolError",
     "add_check",
     "call_tool",
+    "check_data_key",
     "data_delete",
     "data_export",
+    "decrypt",
+    "encrypt",
+    "has_data_key",
+    "is_encrypted",
+    "read_encrypted",
+    "write_encrypted",
     "heartbeat_check",
     "metrics",
     "remove_check",
