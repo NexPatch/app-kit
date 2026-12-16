@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.7.0](https://github.com/NexPatch/app-kit/compare/v1.6.1...v1.7.0) (2026-12-16)
+
+
+### Neue Funktionen
+
+* apps agree to the style kit; company style and skins ([ad68fc1](https://github.com/NexPatch/app-kit/commit/ad68fc1c256cf36492625eb4a911916b645f447e))
+* apps agree to the style kit; company style and skins ([8a581be](https://github.com/NexPatch/app-kit/commit/8a581beda047d30b784c0b3d826694008d195d62)), closes [#31](https://github.com/NexPatch/app-kit/issues/31)
+* one header and one navigation for every app ([40eb72d](https://github.com/NexPatch/app-kit/commit/40eb72d66dba131173804c7fc8fd9008cc29486b))
+* one header and one navigation for every app ([984bfd2](https://github.com/NexPatch/app-kit/commit/984bfd2b006f36f46fae4da6b77f1f3af158d33b))
+
+
+### Fehlerbehebungen
+
+* style inputs without a type (the default text input) ([4061ec6](https://github.com/NexPatch/app-kit/commit/4061ec6f73fd1dcf64aa635441e45bb1f9f03e95))
+
 ## [1.6.1](https://github.com/NexPatch/app-kit/compare/v1.6.0...v1.6.1) (2026-12-16)
 
 
