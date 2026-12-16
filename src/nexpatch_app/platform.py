@@ -6,7 +6,10 @@ Use these helpers instead of reading either directly.
 
 | Helper | Needs (app.toml) | Reads |
 |---|---|---|
-| ``setup(app)`` | – | adds ``/healthz``, ``/.well-known/nexpatch-app``, ``/_kit/``, ``/_brand/`` and the security headers |
+| ``setup(app)`` | – | adds ``/_app/health/live``, ``/_app/health/ready``, ``/_app/metrics``, ``/.well-known/nexpatch-app``, ``/_kit/``, ``/_brand/``, the security headers, the request metrics and JSON logs |
+| ``add_check(name, fn, critical=True)`` | – | one more readiness check (``heartbeat_check`` for a worker) |
+| ``metrics.counter/gauge/histogram(...)``, ``metrics.jobs()`` | – | the app's own ``app_*`` metrics; the jobs template's |
+| ``request_id()`` | – | the current request's ``X-Request-Id`` |
 | ``current_user(request)`` | – | ``X-Auth-Request-User``, ``-Email``, ``-Groups`` |
 | ``database_url()``, ``connect()`` | ``database`` | the file ``DATABASE_URL_FILE`` names |
 | ``data_dir()`` | ``volume`` | ``DATA_DIR`` |
@@ -21,6 +24,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,11 +33,31 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from nexpatch_app import config as appconfig
+from nexpatch_app import telemetry
 from nexpatch_app.design import BRAND_DIR, BRAND_PATH, KIT_DIR, KIT_PATH
+from nexpatch_app.telemetry import (
+    JobMetrics,
+    Metrics,
+    add_check,
+    heartbeat_check,
+    metrics,
+    remove_check,
+    request_id,
+)
+
+__all__ = [
+    "JobMetrics",
+    "Metrics",
+    "add_check",
+    "heartbeat_check",
+    "metrics",
+    "remove_check",
+    "request_id",
+]
 
 if TYPE_CHECKING:
     import psycopg
@@ -48,6 +72,13 @@ NEED_VARIABLES = {
 
 FORM_LIMIT = 64 * 1024
 WELL_KNOWN = "/.well-known/nexpatch-app"
+LIVE_PATH = appconfig.LIVE_PATH
+READY_PATH = appconfig.READY_PATH
+METRICS_PATH = appconfig.METRICS_PATH
+# The need checks' limit (seconds); the model and agents ones are not critical.
+NEED_CHECK_TIMEOUT = 2.0
+# For tests: the transport the model and agents checks use.
+CHECK_TRANSPORT: httpx.AsyncBaseTransport | None = None
 
 # Everything a page loads comes from the app itself: no CDN, no outside fonts.
 SECURITY_HEADERS = {
@@ -73,29 +104,61 @@ def setup(
     *,
     config: appconfig.AppConfig | None = None,
     security_headers: bool = True,
+    log_json: bool = True,
 ) -> None:
-    """Give a FastAPI app what every NexPatch app has:
+    """Give a FastAPI app what every NexPatch app has (contract v2, D249):
 
-    - the health path from app.toml (``/healthz``), answering ``{"status": "ok"}``;
-    - ``/.well-known/nexpatch-app``: contract, id, name, owner, kind, version, revision;
+    - ``/_app/health/live``: ``{"status": "ok"}``, calls nothing;
+    - ``/_app/health/ready``: a check per need in the environment (database,
+      volume, model, agents) and the app's own (``add_check``); 200 when ok or
+      degraded, 503 when down;
+    - ``/_app/metrics``: Prometheus text, the contract's metrics and the
+      app's own (``metrics``); every request outside ``/_app/``, ``/_kit/``,
+      ``/_brand/`` and ``/static/`` is counted by route pattern;
+    - a contract 1 app also keeps its health path from app.toml (``/healthz``);
+    - ``/.well-known/nexpatch-app``: contract, id, name, owner, kind, template,
+      version, revision;
     - the design kit's files under ``/_kit/`` (``design.templates()`` links them);
     - the fallback brand under ``/_brand/`` (tokens.css, logos), generated from
       NexPatch's brand: in production apphost answers ``/_brand/`` with the
       installation's brand kit before a request reaches the app;
-    - the security headers above on every answer (unless the app sets its own).
+    - the security headers above on every answer (unless the app sets its own);
+    - the request id (``X-Request-Id``, taken or made, sent back) and JSON log
+      lines on stdout (``log_json=False`` leaves logging alone). Start uvicorn
+      with ``log_config=None`` so it keeps them.
 
     Call it once, right after ``app = FastAPI(...)``; ``config`` defaults to app.toml.
     """
     config = config or appconfig.load()
+    info = about(config)
+    metrics.set_info(info["version"], info["revision"], config.contract, config.template)
+    readiness = telemetry.Readiness(lambda: about(config), need_checks, metrics)
+    app.state.nexpatch_readiness = readiness
+
+    async def live() -> dict[str, str]:
+        """The process answers; the image's HEALTHCHECK asks this."""
+        return {"status": "ok"}
+
+    async def ready() -> JSONResponse:
+        """apphost switches traffic to a new version once this answers 200."""
+        body = await readiness.answer()
+        return JSONResponse(body, status_code=503 if body["status"] == "down" else 200)
+
+    async def metrics_text() -> Response:
+        return Response(metrics.exposition(), media_type=telemetry.METRICS_CONTENT_TYPE)
 
     async def healthz() -> dict[str, str]:
-        """apphost switches traffic to a new version once this answers 200."""
+        """Contract 1's health path, as before: apphost switches on its 200."""
         return {"status": "ok"}
 
     async def well_known() -> JSONResponse:
         return JSONResponse(about(config))
 
-    app.add_api_route(config.health, healthz, methods=["GET"], include_in_schema=False)
+    app.add_api_route(LIVE_PATH, live, methods=["GET"], include_in_schema=False)
+    app.add_api_route(READY_PATH, ready, methods=["GET"], include_in_schema=False)
+    app.add_api_route(METRICS_PATH, metrics_text, methods=["GET"], include_in_schema=False)
+    if config.kind == "container" and config.health not in (LIVE_PATH, READY_PATH, METRICS_PATH):
+        app.add_api_route(config.health, healthz, methods=["GET"], include_in_schema=False)
     app.add_api_route(WELL_KNOWN, well_known, methods=["GET"], include_in_schema=False)
     app.mount(KIT_PATH, StaticFiles(directory=KIT_DIR), name="nexpatch-kit")
     app.mount(BRAND_PATH, StaticFiles(directory=BRAND_DIR), name="nexpatch-brand")
@@ -109,10 +172,16 @@ def setup(
                 response.headers.setdefault(key, value)
             return response
 
+    # Added last, so it is outermost: it sees every answer, also a 500.
+    app.add_middleware(telemetry.TelemetryMiddleware, registry=metrics)
+    if log_json:
+        telemetry.configure_logging()
+
 
 def about(config: appconfig.AppConfig | None = None) -> dict[str, object]:
     """What ``/.well-known/nexpatch-app`` answers. Version and revision come from
-    the image (``APP_VERSION``, ``APP_REVISION``, set by the Dockerfile)."""
+    the image (``APP_VERSION``, ``APP_REVISION``, set by the Dockerfile);
+    ``template`` is None in a contract 1 app."""
     config = config or appconfig.load()
     return {
         "contract": config.contract,
@@ -120,9 +189,77 @@ def about(config: appconfig.AppConfig | None = None) -> dict[str, object]:
         "name": config.name,
         "owner": config.owner,
         "kind": config.kind,
+        "template": config.template or None,
         "design": config.design,
         "version": os.environ.get("APP_VERSION") or "0.0.0",
         "revision": os.environ.get("APP_REVISION") or "unknown",
+    }
+
+
+# --- readiness of the needs --------------------------------------------------
+
+
+def _check_database() -> str | None:
+    """SELECT 1 within 2 s."""
+    try:
+        import psycopg
+    except ImportError:
+        return "psycopg is not installed"
+    seconds = int(NEED_CHECK_TIMEOUT)
+    with psycopg.connect(
+        database_url(), connect_timeout=seconds, options=f"-c statement_timeout={seconds * 1000}"
+    ) as conn:
+        conn.execute("SELECT 1")
+    return None
+
+
+def _check_volume() -> str | None:
+    """DATA_DIR is a folder the app can write to."""
+    path = data_dir()
+    if not path.is_dir():
+        return "DATA_DIR is not a folder"
+    try:
+        with tempfile.TemporaryFile(dir=path):
+            pass
+    except OSError as e:
+        return f"DATA_DIR is not writable: {e.strerror}"
+    return None
+
+
+async def _check_model() -> str | None:
+    """The relay lists the models (GET {LLM_BASE_URL}/models) within 2 s."""
+    base = _env("LLM_BASE_URL", "model").rstrip("/")
+    key = _secret_file("LLM_API_KEY_FILE", "model")
+    async with httpx.AsyncClient(
+        transport=CHECK_TRANSPORT, timeout=NEED_CHECK_TIMEOUT, trust_env=False
+    ) as client:
+        response = await client.get(f"{base}/models", headers={"Authorization": f"Bearer {key}"})
+    if response.status_code != 200:
+        return f"the model relay answered {response.status_code}"
+    return None
+
+
+async def _check_agents() -> str | None:
+    """The relay lists the granted agents (as ``list_agents``) within 2 s."""
+    await asyncio.wait_for(list_agents(transport=CHECK_TRANSPORT), NEED_CHECK_TIMEOUT)
+    return None
+
+
+# need: (check, critical)
+NEED_CHECKS = {
+    "database": (_check_database, True),
+    "volume": (_check_volume, True),
+    "model": (_check_model, False),
+    "agents": (_check_agents, False),
+}
+
+
+def need_checks() -> dict[str, tuple]:
+    """The need checks of the needs present in the environment (their first variable set)."""
+    return {
+        need: check
+        for need, check in NEED_CHECKS.items()
+        if os.environ.get(NEED_VARIABLES[need][0], "").strip()
     }
 
 

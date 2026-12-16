@@ -4,11 +4,14 @@ The **contract**, the **bootstrap package**, the **design kit** and the **one
 CI workflow** of every NexPatch app, hosted (a container apphost runs) or
 static (a page with a send button). Why:
 [NexPatch/infra plan 030](https://github.com/NexPatch/infra/blob/develop/planning/030-app-contract-and-static-apps.md)
-(D203, D205, D206, D213), building on plan 023 (hosted apps).
+(D203, D205, D206, D213), building on plan 023 (hosted apps). Contract 2,
+the health and metrics endpoints and the templates:
+[plan 036](https://github.com/NexPatch/infra/blob/develop/planning/036-app-templates.md)
+(D248–D252).
 
 | Part | Where | Replaces (before plan 030, copied into every app) |
 |---|---|---|
-| The contract v1 of `app.toml` | [contract/app.schema.json](contract/app.schema.json) | the rules inside each `app/appconfig.py` |
+| The contract (v2, and v1 until 2027-03-31) of `app.toml` | [contract/app.schema.json](contract/app.schema.json) | the rules inside each `app/appconfig.py` |
 | Python package `nexpatch-app` | [src/nexpatch_app/](src/nexpatch_app/) | `app/appconfig.py`, `app/platform.py`, `app/db.py`, `templates/base.html`, `static/style.css` |
 | CLI `nexpatch-app` | `new`, `id`, `check`, `labels`, `kind`, `bundle` | `python -m app.appconfig`, the manual "Use this template" steps |
 | Reusable workflow | [.github/workflows/app.yml](.github/workflows/app.yml) | `checks.yml`, `image.yml`, `pr-title.yml` |
@@ -25,29 +28,31 @@ for ours): who may open it, public paths, its needs, limits. Neither replaces
 the other.
 
 ```toml
-contract = 1                      # contract version, checked by every tool
+contract = 2                      # contract version, checked by every tool
 id = "app_7kq2m9x4tc"             # set once at creation, never changes
 name = "angebote"                 # address and repository; may be renamed
 kind = "container"                # or "static"
+template = "web"                  # page (static), web or jobs (container)
 owner = "fabian"                  # a person's Keycloak username, accountable
 title = "Angebote"
 description = "Track offers"
 design = "nexpatch/1"             # version 1 of the --np-* token contract
 port = 8000                       # container only
-health = "/healthz"               # container only
 needs = ["database"]              # container only: database, volume, model, agents
 ```
 
 | Key | Kind | Rule |
 |---|---|---|
-| `contract` | all | `1` |
+| `contract` | all | `2`; `1` is still accepted (until every live app is on 2, at the latest 2027-03-31) |
+| `template` | all, contract 2 only (required there) | `page` for `kind = "static"`; `web` or `jobs` for `kind = "container"`. `jobs` needs `"database"` and `"volume"` in `needs` |
 | `id` | all | `app_` and 10 characters of Crockford's base32 (`0-9 a-z` without `i l o u`); `nexpatch-app id` makes one. Unique in the installation. app-template's own id (`app_284zmvtnxm`) is refused for any other name |
 | `name` | all | `^[a-z][a-z0-9-]{1,29}$`; not `www`, `api`, `mcp`, `oauth2`, `admin`, `apps`, `bridge`, `preview` |
 | `kind` | all | `container` or `static` |
 | `owner` | all | `^[a-z][a-z0-9._-]{1,62}$`, a person, never a group |
 | `title`, `description` | all | one line, up to 60 and 200 characters |
 | `design` | all | `nexpatch/1` |
-| `port`, `health`, `needs` | container | 1024–65535 (8000); a path (`/healthz`); any of `database`, `volume`, `model`, `agents` |
+| `port`, `needs` | container | 1024–65535 (8000); any of `database`, `volume`, `model`, `agents` |
+| `health` | container, contract 1 only | a path (`/healthz`). Contract 2 refuses it: its endpoints are fixed ([Health and metrics](#health-and-metrics-contract-2)) |
 | `audience` | static | `members` or `public` |
 | `recipient` | static | `mail:<address>`, `matrix:#<room>` or `nexana:<project>` |
 | `fields` | static | the path of a JSON Schema of what the send button delivers |
@@ -61,13 +66,88 @@ A container app's image carries app.toml as labels; apphost reads them.
 
 | Label | From |
 |---|---|
-| `ai.nexpatch.app.name`, `.port`, `.health`, `.needs` | as before plan 030 (`needs` comma-separated, fixed order) |
-| `ai.nexpatch.app.contract`, `.id`, `.owner`, `.kind`, `.design` | contract v1 |
+| `ai.nexpatch.app.name`, `.port`, `.health`, `.needs` | as before plan 030 (`needs` comma-separated, fixed order); contract 2: `.health` is `/_app/health/ready`, for readers that only know the label |
+| `ai.nexpatch.app.contract`, `.id`, `.owner`, `.kind`, `.design` | contract v1 and v2 (`.contract` is `"1"` or `"2"`) |
+| `ai.nexpatch.app.template` | contract 2 only: `web` or `jobs` (build argument `APP_TEMPLATE`) |
 | `org.opencontainers.image.revision` | the full commit the image was built from |
 
 `nexpatch-app labels` prints them; `--build-args` and `--docker-args` give the
 Dockerfile's `APP_*` arguments, and `python -m nexpatch_app.config --check` in
-the Dockerfile fails the build when an argument differs from app.toml.
+the Dockerfile fails the build when an argument differs from app.toml (a
+contract 2 Dockerfile without `ARG APP_TEMPLATE` fails it too).
+
+## Health and metrics (contract 2)
+
+Fixed endpoints under the reserved prefix `/_app/`, answered by
+`platform.setup(app)` for every container app (contract 1 apps get them too,
+and keep their own `health` path). They are **never public**: apphost's
+Traefik rules send them to apphost, which answers 404; apphost reads them on
+the app network.
+
+| Endpoint | Answer |
+|---|---|
+| `GET /_app/health/live` | `200 {"status": "ok"}`; calls nothing (the image's `HEALTHCHECK`) |
+| `GET /_app/health/ready` | `{"status": "ok\|degraded\|down", "checks": {"<name>": {"status", "ms", "detail"?}}, "version", "revision", "contract", "template"}`; 200 for `ok` and `degraded`, 503 for `down` (apphost's deploy switch) |
+| `GET /_app/metrics` | Prometheus text (`text/plain; version=0.0.4`) from the app's own registry |
+| `GET /.well-known/nexpatch-app` | as before, plus `template` (null in a contract 1 app) |
+
+**Readiness**: one check per need present in the environment, run
+concurrently (each up to 2.5 s), the answer cached 5 s. A failing
+**critical** check makes the app `down`, any other `degraded`.
+
+| Check | When | What | Critical |
+|---|---|---|---|
+| `database` | `DATABASE_URL_FILE` set | `SELECT 1`, 2 s | yes |
+| `volume` | `DATA_DIR` set | the folder exists and a file can be made in it | yes |
+| `model` | `LLM_BASE_URL` set | `GET {LLM_BASE_URL}/models` with the key, 2 s | no |
+| `agents` | `AGENTS_URL` set | the relay's list of granted agents (as `list_agents`), 2 s | no |
+| `jobs` | the jobs template adds it | the worker's heartbeat is younger than 60 s | yes |
+
+An app adds its own: `platform.add_check(name, fn, critical=True)`; `fn` is
+sync or async, passes by returning None or True, fails by raising or by
+returning a string (the `detail`, up to 200 characters, no secrets). A check
+named like a need replaces the kit's; `platform.remove_check(name)` takes one
+away. For a worker loop: `platform.add_check("jobs",
+platform.heartbeat_check(last_beat))`, where `last_beat()` returns the last
+heartbeat's `time.time()` or None.
+
+**Metrics**: the contract's own, with fixed label sets:
+
+| Metric | Type | Labels |
+|---|---|---|
+| `app_info` | gauge, always 1 | `version`, `revision`, `contract`, `template` |
+| `app_http_requests_total` | counter | `method`, `route` (the route's pattern, `/items/{id}`; `<unmatched>` for a 404 without a route), `status` (`2xx` … `5xx`) |
+| `app_http_request_duration_seconds` | histogram (.005 … 10 s) | `method`, `route` |
+| `app_ready` | gauge, the last readiness answer (1 ok or degraded, 0 down) | – |
+| `app_jobs` | gauge (jobs template) | `state` |
+| `app_job_duration_seconds` | histogram, 1 s … 1 h (jobs template) | `kind`, `result` |
+
+Requests under `/_app/`, `/_kit/`, `/_brand/` and `/static/` are not counted.
+An app's own metrics come from `platform.metrics.counter(name, doc,
+labels=())`, `.gauge(...)` and `.histogram(..., buckets=None)`: names start
+with `app_` and never take one of the contract's; asking again for the same
+name returns the same metric. The jobs template's two metrics come from
+`jobs = platform.metrics.jobs()`: `jobs.set_counts({"queued": 2, ...})`
+(every state not given is 0) and `jobs.observe(kind, result, seconds)`.
+
+**Logs**: JSON lines on stdout, `{"ts", "level", "logger", "msg",
+"request_id"}` (`log_json=False` leaves logging alone). The request id comes
+from `X-Request-Id` or is made, and is sent back in that header;
+`platform.request_id()` returns it. One access line per counted request
+holds the method, the route's pattern, the status and the duration: no
+paths with values, no query strings, no bodies. uvicorn's own access log is
+off; start uvicorn with `log_config=None` so it keeps the JSON lines.
+
+**Check a running app** (any language) against all of this:
+
+```bash
+nexpatch-app check --live http://127.0.0.1:8000
+```
+
+It GETs live, ready, well-known and metrics and fails (exit 1, one line per
+problem) when a status or shape differs, a required metric is missing (the
+jobs ones only for `template = "jobs"`), or `app_info`'s labels disagree with
+well-known. app-template's CI runs it against every template's image.
 
 ## Enforced in five places
 
@@ -75,7 +155,7 @@ No single place has to hold (plan 030, B4):
 
 | Where | What it refuses | State |
 |---|---|---|
-| `nexpatch-app check` (locally, pre-push hook, sandbox, CI) | an app.toml that breaks the schema; missing files; a Dockerfile without the labels; with `--site`, an id or owner that differs from `[[apps.app]]` or an id another app has | this repository |
+| `nexpatch-app check` (locally, pre-push hook, sandbox, CI; `--live` against a running app) | an app.toml that breaks the schema; missing files; a Dockerfile without the labels; with `--site`, an id or owner that differs from `[[apps.app]]` or an id another app has | this repository |
 | Org ruleset on `app-*` | a merge without `app / checks`, `grace / review` and a person's approval | plan 030 step 3 |
 | apphost `deploy_app` | an image without the contract labels, a digest not from the `image` check run, an app not in `[[apps.app]]`, an id that differs from the listed one | apphost, plan 030 step 3 |
 | site-nexpatch CI | an `[[apps.app]]` without a repository, or whose app.toml has another id or owner (`nexpatch-app check --site`) | plan 030 step 5 |
@@ -88,14 +168,42 @@ uvx --from git+https://github.com/NexPatch/app-kit@v1 nexpatch-app new offers --
 cd app-offers && uv lock && git init
 ```
 
-`new` writes the whole repository (the skeleton in
-[src/nexpatch_app/skeleton/](src/nexpatch_app/skeleton/)) with a fresh id,
-except `uv.lock`. `--kind static` writes a static app instead, `--briefing` a
-briefing app ([Briefing apps](#briefing-apps)). NexPatch/app-template
-is exactly this output (name `template`), plus its `uv.lock`, and checks
-itself against it. An agent works from app-template in its sandbox and hands
-the folder to the app bridge (app-template's AGENTS.md); it must set a new
-`id` with `nexpatch-app id` first, which `check` enforces.
+```
+nexpatch-app new <name> --owner <user> [--template page|web|jobs] [--frontend] [--briefing]
+                 [--title T] [--description D] [--into DIR] [--source DIR_OR_TARBALL] [--ref vX.Y.Z]
+```
+
+`new` writes the whole repository (a fresh id, a contract 2 `app.toml`,
+everything but `uv.lock`) from a release of
+[NexPatch/app-template](https://github.com/NexPatch/app-template) (D248):
+
+| Template | For | Kind, needs |
+|---|---|---|
+| `page` | forms, landing and info pages | static (an AgenticOS page, never apphost) |
+| `web` (the default) | internal tools, records, lists, dashboards | container, `database` |
+| `jobs` | slow and multi-step work: files, pipelines | container, `database` and `volume`; a job queue in Postgres and a worker |
+
+`--frontend` adds a Vite + React front end to `web` or `jobs`; `--briefing`
+makes a web briefing app ([Briefing apps](#briefing-apps)). `--kind static`
+still means `--template page`, `--kind container` means `web`.
+
+**Where the templates come from**, the first found: `--source` (an
+app-template folder or a release tarball); `$NEXPATCH_APP_TEMPLATES` (the
+same); `/opt/nexpatch/app-template` (the AgenticOS `appdev` sandbox, which is
+offline); else the release `--ref` (default: the newest, from GitHub's
+`releases/latest`) downloaded from
+`https://github.com/NexPatch/app-template/releases/download/<ref>/app-template-<version>.tar.gz`
+and checked against its `.sha256`, without a token.
+
+app-template's `template.toml` (format 1) names each template's layers and
+the overlays; `new` lays `base/`, then the template's folders, then the
+overlays (in `template.toml`'s order), a later file replacing an earlier one
+of the same path. A part `dot-x` becomes `.x`; `@@NAME@@`, `@@ID@@`,
+`@@OWNER@@`, `@@TITLE@@`, `@@DESCRIPTION@@`, `@@KIT_VERSION@@` and
+`@@TEMPLATE@@` are filled in. `app.toml` is always written by `new`, never
+taken from a layer. An agent works the same way in its sandbox and hands the
+folder to the app bridge (app-template's AGENTS.md); a copy of another app
+must get a new `id` with `nexpatch-app id`, which `check` enforces.
 
 ## Install
 
@@ -110,8 +218,9 @@ dependencies = [
 `uv lock` records its hash in `uv.lock`; `uv sync --locked` in CI and in the
 Docker build fetches it without a token and without git (a `git+https` URL
 would need git in the image). The `web` extra brings FastAPI, Jinja2 and
-httpx for `platform` and `design`; `config`, `send` and the CLI need only the
-standard library.
+httpx for `platform` and `design`, and prometheus-client for `/_app/metrics`;
+`config`, `send` and the CLI need only the standard library (`new` downloads
+with httpx when it is there).
 
 **The AgenticOS `appdev` sandbox is offline**, so its image must have the kit
 installed (NexPatch/infra `stacks/agenticos`, done there):
@@ -125,7 +234,8 @@ uv pip install --system "nexpatch-app[web] @ https://github.com/NexPatch/app-kit
 | Module | What | Needs |
 |---|---|---|
 | `config` | read and check app.toml, the labels | standard library |
-| `platform` | `setup(app)` (health path, `/.well-known/nexpatch-app`, `/_kit/`, `/_brand/`, security headers); the signed-in person from the gate; database, volume, model relay, AgenticOS agents through the relay; forms | `[web]` |
+| `platform` | `setup(app)` (`/_app/health/live`, `/_app/health/ready`, `/_app/metrics`, a contract 1 app's health path, `/.well-known/nexpatch-app`, `/_kit/`, `/_brand/`, security headers, request metrics, request id, JSON logs); `add_check`, `metrics`; the signed-in person from the gate; database, volume, model relay, AgenticOS agents through the relay; forms | `[web]` |
+| `telemetry` | what `platform` re-exports for health, metrics and logs | `[web]` |
 | `db` | the app's SQL migrations, in order, once each | psycopg (the app's) |
 | `design` | `templates(dir)` with `nexpatch/base.html`; `bundle()` for static pages | `[web]` for `templates` |
 | `send` | the send button's link format (`send.js` is the button) | standard library |
@@ -134,8 +244,9 @@ uv pip install --system "nexpatch-app[web] @ https://github.com/NexPatch/app-kit
 | `cli` | `nexpatch-app` | standard library |
 
 `/.well-known/nexpatch-app` answers `{"contract", "id", "name", "owner",
-"kind", "design", "version", "revision"}`; version and revision come from the
-image (`APP_VERSION`, `APP_REVISION`, set by the Dockerfile).
+"kind", "template", "design", "version", "revision"}`; version and revision
+come from the image (`APP_VERSION`, `APP_REVISION`, set by the Dockerfile);
+`template` is null in a contract 1 app.
 
 ## Design: the brand's tokens, no colours of its own (D213)
 
@@ -201,7 +312,7 @@ title check moved into `app / checks`; after editing a title, re-run the job.
 
 ## Static apps and the send button
 
-`nexpatch-app new <name> --owner <user> --kind static` writes `app.toml`,
+`nexpatch-app new <name> --owner <user> --template page` writes `app.toml`,
 `index.html` and `fields.json`. The page's form carries `data-np-send` and
 `data-app="<id>"`; `send.js`:
 
@@ -236,9 +347,9 @@ with:
 nexpatch-app new briefing-dev --owner fabian --briefing --title "Dev-Briefing"
 ```
 
-That is the container skeleton with `needs = ["database"]`, an example
-`week.toml`, an `app/main.py` that calls `briefing.mount` and a Dockerfile
-that copies `week.toml` into the image. The engine is
+That is the `web` template with app-template's overlay `briefing` over it:
+`needs = ["database"]`, an example `week.toml`, an `app/main.py` that calls
+`briefing.mount` and a Dockerfile that copies `week.toml` into the image. The engine is
 `nexpatch_app.briefing`; the app holds only its week and, if wanted, its own
 `app/templates/briefing/today.html`.
 
@@ -291,6 +402,21 @@ another origin is refused) that redirects back. The page is German.
 (`DATABASE_URL_FILE` unset) `mount` keeps everything in memory, for tests
 and a laptop.
 
+## Migrate an app (contract 1 → 2)
+
+1. **app.toml:** `contract = 2`, add `template = "web"` (or `"jobs"`, with
+   `"database"` and `"volume"` in `needs`; `"page"` for a static app), remove
+   `health`.
+2. **pyproject.toml:** the kit's wheel of this release or newer, `uv lock`.
+3. **Dockerfile:** add `APP_TEMPLATE` to both `ARG` lines and the label
+   `ai.nexpatch.app.template="$APP_TEMPLATE"`; the `HEALTHCHECK` asks
+   `/_app/health/live`; drop `APP_HEALTH` from `ENV` (copy from a new app's
+   Dockerfile).
+4. **Start:** `uvicorn.run(..., log_config=None, access_log=False)` keeps the
+   JSON log lines. Tests that asked `CONFIG.health` ask `/_app/health/live`.
+5. `uv run nexpatch-app check`, `uv run pytest`, then run the app and
+   `nexpatch-app check --live http://127.0.0.1:8000`.
+
 ## Migrate an app (contract v0 → v1)
 
 1. **app.toml:** add `contract = 1`, `id = "<nexpatch-app id>"`, `kind =
@@ -334,8 +460,9 @@ and move it in a pull request.
 
 | Path | What |
 |---|---|
-| `contract/app.schema.json` | the contract v1, the published definition |
-| `src/nexpatch_app/` | the package; `kit/` the kit's files, `brand/` the generated fallback brand, `templates/nexpatch/` the base layout, `skeleton/` what `new` writes |
+| `contract/app.schema.json` | the contract (v2 and v1), the published definition |
+| `src/nexpatch_app/` | the package; `kit/` the kit's files, `brand/` the generated fallback brand, `templates/nexpatch/` the base layout |
+| `tests/fixtures/app-template/` | a small tree in app-template's layout (`template.toml` format 1) the tests build apps from |
 | `brand/`, `scripts/gen_tokens.py` | the sources of the fallback tokens and their generator |
 | `.github/workflows/app.yml` | the apps' one CI entry point |
 | `review-app/` | the GitHub App "NexPatch Review" |

@@ -1,12 +1,21 @@
-"""``nexpatch-app``: start, check and label NexPatch apps. Standard library only.
+"""``nexpatch-app``: start, check and label NexPatch apps. Standard library only
+(``new`` downloads with httpx when it is installed).
 
-    nexpatch-app new <name> --owner <user> [--kind container|static] [--briefing]
-                     [--title T] [--description D] [--into DIR]
+    nexpatch-app new <name> --owner <user> [--template page|web|jobs] [--frontend]
+                     [--briefing] [--title T] [--description D] [--into DIR]
+                     [--source DIR_OR_TARBALL] [--ref vX.Y.Z]
     nexpatch-app id                       a fresh app id
     nexpatch-app check [DIR ...] [--site site.toml]
+    nexpatch-app check --live BASE_URL    a running app against contract v2's endpoints
     nexpatch-app labels [--build-args | --docker-args | --check | --json]
     nexpatch-app kind [DIR]               container, static or folders (for CI)
     nexpatch-app bundle DIR [-o FILE]     a static app's page as one HTML file
+
+``new`` builds the app from a release of NexPatch/app-template (infra plan
+036, D248): its ``template.toml`` names the layers of each template and the
+overlays. The templates come from, first found: ``--source``,
+``$NEXPATCH_APP_TEMPLATES``, ``/opt/nexpatch/app-template``, else the release
+``--ref`` (default: the newest) downloaded from GitHub with its sha256.
 
 ``check`` takes app folders (default: the current one). A folder without
 app.toml but with ``*/app.toml`` inside (NexPatch/static-apps) is checked app
@@ -17,21 +26,40 @@ that file checked.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import re
 import sys
+import tarfile
+import tempfile
 import tomllib
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 
 from nexpatch_app import __version__, design
 from nexpatch_app import config as appconfig
 
-SKELETON = Path(__file__).resolve().parent / "skeleton"
-BINARY_SUFFIXES = {".woff2", ".png", ".ico"}
+BINARY_SUFFIXES = {".woff2", ".woff", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".pdf"}
 
 CONTAINER_FILES = ("Dockerfile", "pyproject.toml", "uv.lock")
 DOCKERFILE_MUST = ("nexpatch_app.config --check",)
+
+# Where `new` finds app-template (D248).
+TEMPLATES_ENV = "NEXPATCH_APP_TEMPLATES"
+TEMPLATES_DIR = Path("/opt/nexpatch/app-template")
+TEMPLATE_REPO = "NexPatch/app-template"
+RELEASES_API = f"https://api.github.com/repos/{TEMPLATE_REPO}/releases/latest"
+RELEASE_ASSET = (
+    f"https://github.com/{TEMPLATE_REPO}/releases/download/{{ref}}/app-template-{{version}}.tar.gz"
+)
+REF_RE = re.compile(r"^v(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)$")
+MANIFEST = "template.toml"
+MANIFEST_FORMAT = 1
+DOWNLOAD_LIMIT = 50 * 1024 * 1024
 
 
 # --- new -----------------------------------------------------------------------
@@ -44,16 +72,23 @@ def _toml_string(value: str) -> str:
 def app_toml(cfg: appconfig.AppConfig) -> str:
     """app.toml for a new app, with a short comment on each key."""
     lines = [
-        "# What this app is (NexPatch app contract v1, NexPatch/app-kit). Checked by",
+        f"# What this app is (NexPatch app contract v{cfg.contract}, NexPatch/app-kit). Checked by",
         "# `nexpatch-app check`; a container image's labels come from this file.",
         "# What a person grants (who may open it, public paths, needs, limits) is in",
         "# the installation's site.toml [[apps.app]], not here.",
-        "contract = 1",
+        f"contract = {cfg.contract}",
         "# Set once, never changed (also when the app is renamed).",
         f"id = {_toml_string(cfg.id)}",
         "# The address <name>.apps.nexpatch.ai and the repository NexPatch/app-<name>.",
         f"name = {_toml_string(cfg.name)}",
         f"kind = {_toml_string(cfg.kind)}",
+    ]
+    if cfg.template:
+        lines += [
+            '# The template it was made from: "page" (static), "web" or "jobs" (container).',
+            f"template = {_toml_string(cfg.template)}",
+        ]
+    lines += [
         "# The accountable person's Keycloak username (a person, not a group).",
         f"owner = {_toml_string(cfg.owner)}",
         f"title = {_toml_string(cfg.title)}",
@@ -61,10 +96,19 @@ def app_toml(cfg: appconfig.AppConfig) -> str:
         f"design = {_toml_string(cfg.design)}",
     ]
     if cfg.kind == "container":
+        if cfg.contract == 1:
+            lines += [
+                "# Inside the container: the port (1024 or higher) and a path that answers 200.",
+                f"port = {cfg.port}",
+                f"health = {_toml_string(cfg.health)}",
+            ]
+        else:
+            lines += [
+                "# Inside the container: the port (1024 or higher). Health and metrics are the",
+                "# contract's fixed endpoints under /_app/ (platform.setup adds them).",
+                f"port = {cfg.port}",
+            ]
         lines += [
-            "# Inside the container: the port (1024 or higher) and a path that answers 200.",
-            f"port = {cfg.port}",
-            f"health = {_toml_string(cfg.health)}",
             '# Any of "database", "volume", "model", "agents"; a person grants each in site.toml.',
             "needs = [" + ", ".join(_toml_string(n) for n in cfg.needs) + "]",
         ]
@@ -82,47 +126,134 @@ def app_toml(cfg: appconfig.AppConfig) -> str:
 
 
 def _target(rel: Path) -> str:
-    """skeleton path -> app path: a part ``dot-x`` becomes ``.x``."""
+    """template path -> app path: a part ``dot-x`` becomes ``.x``."""
     return "/".join("." + p[4:] if p.startswith("dot-") else p for p in rel.parts)
 
 
-# A briefing app (infra plan 031) is the container skeleton with the files of
-# skeleton/briefing over it, these left out, and week.toml in its image: in
-# the build context (.dockerignore lets in only what it names) and copied.
-BRIEFING_DROP = ("app/templates/index.html",)
-BRIEFING_REWRITES = {
-    ".dockerignore": (
-        ("app.toml, app/", "app.toml, week.toml, app/"),
-        ("!app.toml\n", "!app.toml\n!week.toml\n"),
-    ),
-    "Dockerfile": (
-        ("COPY app.toml ./\n", "COPY app.toml week.toml ./\n"),
-        (
-            "COPY --from=build /src/app.toml ./app.toml\n",
-            "COPY --from=build /src/app.toml ./app.toml\nCOPY --from=build /src/week.toml ./week.toml\n",
-        ),
-    ),
-}
+@dataclass(frozen=True)
+class Template:
+    """One template of template.toml: its kind, layers (in order) and needs."""
+
+    name: str
+    kind: str
+    layers: tuple[str, ...]
+    needs: tuple[str, ...]
 
 
-def _skeleton_dir(base: Path, values: dict[str, str]) -> dict[str, bytes]:
-    files: dict[str, bytes] = {}
+@dataclass(frozen=True)
+class Overlay:
+    name: str
+    path: str
+    templates: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Manifest:
+    """app-template's template.toml (format 1)."""
+
+    root: Path
+    version: str
+    templates: dict[str, Template]
+    overlays: dict[str, Overlay]
+
+
+def _rel_dir(root: Path, rel: object, what: str) -> str:
+    if not isinstance(rel, str) or not rel or rel.startswith("/") or ".." in rel.split("/"):
+        raise appconfig.AppTomlError(f"{MANIFEST}: {what} {rel!r} is not a folder in it")
+    if not (root / rel).is_dir():
+        raise appconfig.AppTomlError(f"{MANIFEST}: {what} {rel} is missing")
+    return rel
+
+
+def _strings(value: object, what: str) -> tuple[str, ...]:
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise appconfig.AppTomlError(f"{MANIFEST}: {what} must be a list of strings")
+    return tuple(value)
+
+
+def load_manifest(root: Path) -> Manifest:
+    """Read and check ``template.toml`` in an app-template folder."""
+    path = root / MANIFEST
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise appconfig.AppTomlError(f"{root}: no {MANIFEST} (not app-template)") from None
+    except tomllib.TOMLDecodeError as e:
+        raise appconfig.AppTomlError(f"{path} is not valid TOML: {e}") from None
+    if data.get("format") != MANIFEST_FORMAT:
+        raise appconfig.AppTomlError(
+            f"{MANIFEST}: format {data.get('format')!r}; this kit reads format {MANIFEST_FORMAT}"
+            " (update nexpatch-app)"
+        )
+    templates: dict[str, Template] = {}
+    for name, entry in (data.get("templates") or {}).items():
+        if name not in appconfig.TEMPLATES or not isinstance(entry, dict):
+            raise appconfig.AppTomlError(f"{MANIFEST}: unknown template {name!r}")
+        kind = entry.get("kind")
+        if name not in appconfig.KIND_TEMPLATES.get(kind, ()):
+            raise appconfig.AppTomlError(f"{MANIFEST}: template {name} has kind {kind!r}")
+        layers = _strings(entry.get("layers"), f"templates.{name}.layers")
+        if not layers:
+            raise appconfig.AppTomlError(f"{MANIFEST}: templates.{name}.layers is empty")
+        needs = _strings(entry.get("needs", []), f"templates.{name}.needs")
+        wrong = [n for n in needs if n not in appconfig.NEEDS]
+        if wrong:
+            raise appconfig.AppTomlError(f"{MANIFEST}: templates.{name}.needs {wrong}")
+        templates[name] = Template(
+            name, kind, tuple(_rel_dir(root, la, "layer") for la in layers), needs
+        )
+    overlays: dict[str, Overlay] = {}
+    for name, entry in (data.get("overlays") or {}).items():
+        if not isinstance(entry, dict):
+            raise appconfig.AppTomlError(f"{MANIFEST}: overlays.{name} is not a table")
+        overlays[name] = Overlay(
+            name,
+            _rel_dir(root, entry.get("path"), f"overlay {name}"),
+            _strings(entry.get("templates", []), f"overlays.{name}.templates"),
+        )
+    return Manifest(root, str(data.get("version") or ""), templates, overlays)
+
+
+def _layer_files(base: Path, values: dict[str, str]) -> dict[str, tuple[bytes, bool]]:
+    """{app path: (content, executable)} of one layer, placeholders filled."""
+    files: dict[str, tuple[bytes, bool]] = {}
     for path in sorted(base.rglob("*")):
-        if not path.is_file() or "__pycache__" in path.parts:
+        if not path.is_file() or "__pycache__" in path.parts or path.name == ".DS_Store":
             continue
+        rel = _target(path.relative_to(base))
+        if rel == "app.toml":
+            continue  # the CLI writes app.toml, never a layer
         data = path.read_bytes()
-        if path.suffix not in BINARY_SUFFIXES:
-            text = data.decode("utf-8")
-            for key, value in values.items():
-                text = text.replace(key, value)
-            data = text.encode("utf-8")
-        files[_target(path.relative_to(base))] = data
+        if path.suffix.lower() not in BINARY_SUFFIXES:
+            try:
+                text = data.decode("utf-8")
+            except UnicodeDecodeError:
+                pass
+            else:
+                for key, value in values.items():
+                    text = text.replace(key, value)
+                data = text.encode("utf-8")
+        files[rel] = (data, bool(path.stat().st_mode & 0o111))
     return files
 
 
-def skeleton_files(cfg: appconfig.AppConfig, briefing: bool = False) -> dict[str, bytes]:
-    """Every file ``new`` writes for this app, by path (app.toml included).
-    ``briefing``: a briefing app (container only)."""
+def template_files(
+    cfg: appconfig.AppConfig, manifest: Manifest, overlays: tuple[str, ...] | list[str] = ()
+) -> dict[str, tuple[bytes, bool]]:
+    """Every file ``new`` writes for this app, by path, with its executable bit
+    (app.toml included): the template's layers in order, then the overlays in
+    template.toml's order; a later layer's file replaces an earlier one."""
+    template = manifest.templates.get(cfg.template)
+    if template is None:
+        raise appconfig.AppTomlError(f"app-template {manifest.version} has no {cfg.template!r}")
+    for name in overlays:
+        overlay = manifest.overlays.get(name)
+        if overlay is None:
+            raise appconfig.AppTomlError(f"app-template {manifest.version} has no overlay {name!r}")
+        if cfg.template not in overlay.templates:
+            raise appconfig.AppTomlError(
+                f"--{name} is for the templates {list(overlay.templates)}, not {cfg.template!r}"
+            )
     values = {
         "@@NAME@@": cfg.name,
         "@@ID@@": cfg.id,
@@ -130,51 +261,144 @@ def skeleton_files(cfg: appconfig.AppConfig, briefing: bool = False) -> dict[str
         "@@TITLE@@": cfg.title,
         "@@DESCRIPTION@@": cfg.description,
         "@@KIT_VERSION@@": __version__,
+        "@@TEMPLATE@@": cfg.template,
     }
-    files = _skeleton_dir(SKELETON / cfg.kind, values)
-    if briefing:
-        if cfg.kind != "container":
-            raise appconfig.AppTomlError("a briefing app is a container app")
-        for rel in BRIEFING_DROP:
-            files.pop(rel, None)
-        files |= _skeleton_dir(SKELETON / "briefing", values)
-        for rel, rewrites in BRIEFING_REWRITES.items():
-            text = files[rel].decode("utf-8")
-            for old, new in rewrites:
-                if text.count(old) != 1:
-                    raise RuntimeError(f"the container {rel} changed: {old.strip()!r}")
-                text = text.replace(old, new)
-            files[rel] = text.encode("utf-8")
-    files["app.toml"] = app_toml(cfg).encode("utf-8")
+    files: dict[str, tuple[bytes, bool]] = {}
+    for layer in template.layers:
+        files |= _layer_files(manifest.root / layer, values)
+    for name, overlay in manifest.overlays.items():
+        if name in overlays:
+            files |= _layer_files(manifest.root / overlay.path, values)
+    files["app.toml"] = (app_toml(cfg).encode("utf-8"), False)
     return files
+
+
+# --- where the templates come from ---------------------------------------------
+
+
+def _http_get(url: str, accept: str = "*/*") -> bytes:
+    """GET a public URL (GitHub), following redirects; httpx if installed."""
+    headers = {"Accept": accept, "User-Agent": f"nexpatch-app/{__version__}"}
+    try:
+        import httpx
+    except ImportError:
+        httpx = None
+    if httpx is not None:
+        try:
+            response = httpx.get(url, headers=headers, follow_redirects=True, timeout=60)
+        except httpx.HTTPError as e:
+            raise appconfig.AppTomlError(f"{url}: {type(e).__name__}") from None
+        if response.status_code != 200:
+            raise appconfig.AppTomlError(f"{url} answered {response.status_code}")
+        return response.content
+    if not url.startswith("https://"):
+        raise appconfig.AppTomlError(f"{url}: only https")
+    request = urllib.request.Request(url, headers=headers)  # noqa: S310 - https only, above
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:  # noqa: S310
+            return response.read(DOWNLOAD_LIMIT + 1)
+    except urllib.error.HTTPError as e:
+        raise appconfig.AppTomlError(f"{url} answered {e.code}") from None
+    except OSError as e:
+        raise appconfig.AppTomlError(f"{url}: {type(e).__name__}") from None
+
+
+def latest_ref() -> str:
+    """The tag of app-template's newest release (GitHub API, no token)."""
+    data = json.loads(_http_get(RELEASES_API, "application/vnd.github+json"))
+    tag = data.get("tag_name") if isinstance(data, dict) else None
+    if not isinstance(tag, str) or not REF_RE.match(tag):
+        raise appconfig.AppTomlError(f"{TEMPLATE_REPO}'s newest release has no tag vX.Y.Z")
+    return tag
+
+
+def download_release(ref: str, into: Path) -> Path:
+    """app-template's release asset of ``ref``, checked against its .sha256."""
+    match = REF_RE.match(ref)
+    if not match:
+        raise appconfig.AppTomlError(f"--ref {ref!r}: a release tag such as v1.0.0")
+    url = RELEASE_ASSET.format(ref=ref, version=match.group(1))
+    data = _http_get(url)
+    if len(data) > DOWNLOAD_LIMIT:
+        raise appconfig.AppTomlError(f"{url} is larger than {DOWNLOAD_LIMIT} bytes")
+    sums = _http_get(url + ".sha256").decode("utf-8", errors="replace").split()
+    want = sums[0].lower() if sums else ""
+    if not re.fullmatch(r"[0-9a-f]{64}", want):
+        raise appconfig.AppTomlError(f"{url}.sha256 holds no sha256")
+    got = hashlib.sha256(data).hexdigest()
+    if got != want:
+        raise appconfig.AppTomlError(f"{url}: sha256 {got}, its .sha256 says {want}")
+    path = into / url.rsplit("/", 1)[1]
+    path.write_bytes(data)
+    return path
+
+
+def _unpack(tarball: Path, into: Path) -> Path:
+    """Unpack a release tarball; return the folder holding template.toml."""
+    try:
+        with tarfile.open(tarball, "r:gz") as tar:
+            tar.extractall(into, filter="data")
+    except (tarfile.TarError, OSError) as e:
+        raise appconfig.AppTomlError(f"{tarball}: not an app-template tarball ({e})") from None
+    if (into / MANIFEST).is_file():
+        return into
+    found = [p.parent for p in into.glob(f"*/{MANIFEST}")]
+    if len(found) != 1:
+        raise appconfig.AppTomlError(f"{tarball}: no app-template-<version>/{MANIFEST} in it")
+    return found[0]
+
+
+def _local_source(source: Path, work: Path) -> Path:
+    if source.is_dir():
+        return source
+    if source.is_file():
+        return _unpack(source, work)
+    raise appconfig.AppTomlError(f"{source}: no such folder or tarball")
+
+
+def template_source(source: str | None, ref: str | None, work: Path) -> tuple[Path, str]:
+    """(the app-template folder, where it came from), first found: ``source``,
+    $NEXPATCH_APP_TEMPLATES, /opt/nexpatch/app-template, else the release
+    ``ref`` (default: the newest) from GitHub. ``work`` holds what is unpacked."""
+    if source:
+        return _local_source(Path(source), work), source
+    env = os.environ.get(TEMPLATES_ENV, "").strip()
+    if env:
+        return _local_source(Path(env), work), f"${TEMPLATES_ENV} ({env})"
+    if TEMPLATES_DIR.is_dir():
+        return TEMPLATES_DIR, str(TEMPLATES_DIR)
+    ref = ref or latest_ref()
+    return _unpack(download_release(ref, work), work / "unpacked"), f"{TEMPLATE_REPO} {ref}"
 
 
 def new_config(
     name: str,
     owner: str,
-    kind: str = "container",
+    template: str = "web",
     title: str | None = None,
     description: str | None = None,
     app_id: str | None = None,
-    needs: list[str] | None = None,
+    needs: list[str] | tuple[str, ...] | None = None,
 ) -> appconfig.AppConfig:
+    """A contract 2 app.toml for a new app of ``template``."""
+    if template not in appconfig.TEMPLATES:
+        raise appconfig.AppTomlError(f"template {template!r}: one of {list(appconfig.TEMPLATES)}")
+    kind = "static" if template == "page" else "container"
     title = title or name.replace("-", " ").capitalize()
     data: dict = {
         "contract": appconfig.CONTRACT,
         "id": app_id or appconfig.new_id(),
         "name": name,
         "kind": kind,
+        "template": template,
         "owner": owner,
         "title": title,
         "description": description or f"{title}, a NexPatch app",
         "design": appconfig.DESIGNS[0],
     }
     if kind == "container":
-        data |= {
-            "port": appconfig.DEFAULT_PORT,
-            "health": appconfig.DEFAULT_HEALTH,
-            "needs": needs or [],
-        }
+        wanted = [*(needs or ()), *appconfig.TEMPLATE_NEEDS.get(template, ())]
+        data |= {"port": appconfig.DEFAULT_PORT, "needs": list(dict.fromkeys(wanted))}
     else:
         data |= {
             "audience": "members",
@@ -184,22 +408,63 @@ def new_config(
     return appconfig.parse(data)
 
 
+def _chosen_template(args: argparse.Namespace) -> str:
+    """--template, or its aliases --kind and --briefing (default web)."""
+    template = args.template
+    if args.kind:
+        fits = appconfig.KIND_TEMPLATES[args.kind]
+        if template and template not in fits:
+            raise appconfig.AppTomlError(f"--kind {args.kind} and --template {template} disagree")
+        template = template or fits[0]
+    if args.briefing:
+        if template not in (None, "web"):
+            raise appconfig.AppTomlError(
+                "--briefing is a web app (a container app): --template web"
+            )
+        template = "web"
+    return template or "web"
+
+
 def cmd_new(args: argparse.Namespace) -> int:
-    if args.briefing and args.kind != "container":
-        raise appconfig.AppTomlError("--briefing makes a container app")
-    needs = ["database"] if args.briefing else None
-    cfg = new_config(args.name, args.owner, args.kind, args.title, args.description, needs=needs)
-    into = Path(args.into or (f"app-{cfg.name}" if cfg.kind == "container" else cfg.name))
-    if into.exists() and any(into.iterdir()):
-        raise appconfig.AppTomlError(f"{into} exists and is not empty")
-    for rel, data in skeleton_files(cfg, briefing=args.briefing).items():
+    template = _chosen_template(args)
+    overlays = tuple(
+        o for o, on in (("frontend", args.frontend), ("briefing", args.briefing)) if on
+    )
+    if args.ref and not REF_RE.match(args.ref):
+        raise appconfig.AppTomlError(f"--ref {args.ref!r}: a release tag such as v1.0.0")
+    with tempfile.TemporaryDirectory(prefix="nexpatch-app-") as work:
+        root, origin = template_source(args.source, args.ref, Path(work))
+        if args.ref and not origin.startswith(TEMPLATE_REPO):
+            print(
+                f"nexpatch-app: --ref {args.ref} not used: templates from {origin}", file=sys.stderr
+            )
+        manifest = load_manifest(root)
+        if template not in manifest.templates:
+            raise appconfig.AppTomlError(f"{origin} has no template {template!r}")
+        cfg = new_config(
+            args.name,
+            args.owner,
+            template,
+            args.title,
+            args.description,
+            needs=manifest.templates[template].needs,
+        )
+        into = Path(args.into or (f"app-{cfg.name}" if cfg.kind == "container" else cfg.name))
+        if into.exists() and any(into.iterdir()):
+            raise appconfig.AppTomlError(f"{into} exists and is not empty")
+        files = template_files(cfg, manifest, overlays)
+    for rel, (data, executable) in files.items():
         path = into / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
-        if rel.startswith(".githooks/"):
+        if executable or rel.startswith(".githooks/"):
             path.chmod(0o755)
-    kind = "briefing app" if args.briefing else f"{cfg.kind} app"
-    print(f"{into}: {kind} {cfg.name} ({cfg.id}), owner {cfg.owner}")
+    extra = "".join(f" + {o}" for o in overlays)
+    version = f" {manifest.version}" if manifest.version else ""
+    print(
+        f"{into}: {template}{extra} app {cfg.name} ({cfg.id}), owner {cfg.owner}"
+        f" (app-template{version} from {origin})"
+    )
     if args.briefing:
         print("Next: cd into it, `uv lock`, `git init`, write week.toml, then see its README.md.")
     elif cfg.kind == "container":
@@ -361,7 +626,202 @@ def check_folder(folder: Path, site_apps: list[dict] | None = None) -> tuple[lis
     return problems, notes
 
 
+# --- check --live ------------------------------------------------------------
+
+LIVE_TIMEOUT = 5.0
+READY_STATUSES = ("ok", "degraded", "down")
+CHECK_STATUSES = ("ok", "degraded", "down")
+REQUIRED_METRICS = {
+    "app_info": "gauge",
+    "app_http_requests_total": "counter",
+    "app_http_request_duration_seconds": "histogram",
+    "app_ready": "gauge",
+}
+JOBS_METRICS = {"app_jobs": "gauge", "app_job_duration_seconds": "histogram"}
+WELL_KNOWN_KEYS = ("contract", "id", "name", "owner", "kind", "version", "revision")
+_SAMPLE_RE = re.compile(r"^([a-zA-Z_:][a-zA-Z0-9_:]*)(\{(.*)\})?\s+(\S+)")
+_LABEL_RE = re.compile(r'([a-zA-Z_][a-zA-Z0-9_]*)="((?:[^"\\]|\\.)*)"')
+
+
+def _live_get(url: str) -> tuple[int, str, bytes]:
+    """(status, content type, body) of a GET; status 0 when unreachable."""
+    request = urllib.request.Request(url, headers={"User-Agent": f"nexpatch-app/{__version__}"})  # noqa: S310 - http(s) checked by the caller
+    try:
+        with urllib.request.urlopen(request, timeout=LIVE_TIMEOUT) as response:  # noqa: S310
+            return response.status, response.headers.get("Content-Type", ""), response.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers.get("Content-Type", ""), e.read()
+    except (OSError, ValueError) as e:
+        return 0, "", type(e).__name__.encode()
+
+
+def _json_of(problems: list[str], path: str, body: bytes) -> object:
+    try:
+        return json.loads(body)
+    except ValueError:
+        problems.append(f"{path}: not JSON")
+        return None
+
+
+def parse_metrics(text: str) -> tuple[dict[str, str], list[tuple[str, dict[str, str]]]]:
+    """({family: type} from the # TYPE lines, [(sample name, labels)])."""
+    types: dict[str, str] = {}
+    samples: list[tuple[str, dict[str, str]]] = []
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("# TYPE "):
+            parts = line.split()
+            if len(parts) >= 4:
+                types[parts[2]] = parts[3]
+        elif line and not line.startswith("#"):
+            match = _SAMPLE_RE.match(line)
+            if match:
+                labels = {
+                    k: v.replace('\\"', '"').replace("\\\\", "\\")
+                    for k, v in _LABEL_RE.findall(match.group(3) or "")
+                }
+                samples.append((match.group(1), labels))
+    return types, samples
+
+
+def check_live(base_url: str) -> list[str]:
+    """The problems of a running app against contract v2's endpoints."""
+    base = base_url.rstrip("/")
+    if not re.match(r"^https?://[^/\s]+", base):
+        return [f"{base_url}: an http:// or https:// address"]
+    problems: list[str] = []
+
+    status, _, body = _live_get(base + appconfig.LIVE_PATH)
+    if status != 200:
+        problems.append(f"{appconfig.LIVE_PATH}: answered {status or body.decode()}, not 200")
+    elif _json_of(problems, appconfig.LIVE_PATH, body) not in ({"status": "ok"}, None):
+        problems.append(f'{appconfig.LIVE_PATH}: the answer is not {{"status": "ok"}}')
+
+    status, _, body = _live_get(base + appconfig.READY_PATH)
+    ready = None
+    if status not in (200, 503):
+        problems.append(
+            f"{appconfig.READY_PATH}: answered {status or body.decode()}, not 200 or 503"
+        )
+    else:
+        ready = _json_of(problems, appconfig.READY_PATH, body)
+    if ready is not None:
+        problems += _ready_problems(ready, status)
+
+    status, _, body = _live_get(base + "/.well-known/nexpatch-app")
+    about = None
+    if status != 200:
+        problems.append(f"/.well-known/nexpatch-app: answered {status or body.decode()}, not 200")
+    else:
+        about = _json_of(problems, "/.well-known/nexpatch-app", body)
+        if not isinstance(about, dict):
+            problems.append("/.well-known/nexpatch-app: not a JSON object")
+            about = None
+        else:
+            missing = [k for k in (*WELL_KNOWN_KEYS, "template") if k not in about]
+            if missing:
+                problems.append(f"/.well-known/nexpatch-app: {missing} missing")
+            if about.get("contract") not in appconfig.CONTRACTS:
+                problems.append(f"/.well-known/nexpatch-app: contract {about.get('contract')!r}")
+            elif about.get("contract") == 2 and about.get("template") not in appconfig.TEMPLATES:
+                problems.append(
+                    f"/.well-known/nexpatch-app: template {about.get('template')!r} "
+                    f"(contract 2: one of {list(appconfig.TEMPLATES)})"
+                )
+
+    status, content_type, body = _live_get(base + appconfig.METRICS_PATH)
+    if status != 200:
+        problems.append(f"{appconfig.METRICS_PATH}: answered {status or body.decode()}, not 200")
+    else:
+        if not content_type.startswith("text/plain"):
+            problems.append(
+                f"{appconfig.METRICS_PATH}: content type {content_type!r}, not text/plain"
+            )
+        problems += _metrics_problems(body.decode("utf-8", errors="replace"), about)
+    if isinstance(ready, dict) and about is not None:
+        for key in ("version", "revision", "contract", "template"):
+            if key in ready and ready[key] != about.get(key):
+                problems.append(
+                    f"{appconfig.READY_PATH}: {key} {ready[key]!r}, well-known says {about.get(key)!r}"
+                )
+    return problems
+
+
+def _ready_problems(ready: object, status: int) -> list[str]:
+    path = appconfig.READY_PATH
+    if not isinstance(ready, dict):
+        return [f"{path}: not a JSON object"]
+    problems = []
+    state = ready.get("status")
+    if state not in READY_STATUSES:
+        problems.append(f"{path}: status {state!r}, not one of {list(READY_STATUSES)}")
+    elif (status == 503) != (state == "down"):
+        problems.append(f"{path}: status {state!r} with HTTP {status} (503 only for down)")
+    checks = ready.get("checks")
+    if not isinstance(checks, dict):
+        problems.append(f"{path}: checks is not an object")
+    else:
+        for name, check in checks.items():
+            if not isinstance(check, dict) or check.get("status") not in CHECK_STATUSES:
+                problems.append(f"{path}: check {name}: status not one of {list(CHECK_STATUSES)}")
+                continue
+            ms = check.get("ms")
+            if isinstance(ms, bool) or not isinstance(ms, int | float) or ms < 0:
+                problems.append(f"{path}: check {name}: ms {ms!r} is not a duration")
+            detail = check.get("detail")
+            if detail is not None and (not isinstance(detail, str) or len(detail) > 200):
+                problems.append(f"{path}: check {name}: detail is not a text of up to 200")
+    for key in ("version", "revision"):
+        if not isinstance(ready.get(key), str):
+            problems.append(f"{path}: {key} missing")
+    if ready.get("contract") not in appconfig.CONTRACTS:
+        problems.append(f"{path}: contract {ready.get('contract')!r}")
+    if "template" not in ready:
+        problems.append(f"{path}: template missing")
+    return problems
+
+
+def _metrics_problems(text: str, about: dict | None) -> list[str]:
+    path = appconfig.METRICS_PATH
+    types, samples = parse_metrics(text)
+    required = dict(REQUIRED_METRICS)
+    if about is not None and about.get("template") == "jobs":
+        required |= JOBS_METRICS
+    problems = []
+    for name, kind in required.items():
+        if name not in types:
+            problems.append(f"{path}: {name} ({kind}) is missing")
+        elif types[name] != kind:
+            problems.append(f"{path}: {name} is a {types[name]}, not a {kind}")
+    infos = [labels for name, labels in samples if name == "app_info"]
+    if "app_info" in types and len(infos) != 1:
+        problems.append(f"{path}: app_info has {len(infos)} samples, not 1")
+    elif infos and about is not None:
+        info = infos[0]
+        want = {
+            "version": str(about.get("version")),
+            "revision": str(about.get("revision")),
+            "contract": str(about.get("contract")),
+            "template": about.get("template") or "",
+        }
+        for key, value in want.items():
+            if info.get(key) != value:
+                problems.append(
+                    f"{path}: app_info {key}={info.get(key)!r}, well-known says {value!r}"
+                )
+    return problems
+
+
 def cmd_check(args: argparse.Namespace) -> int:
+    if args.live:
+        if args.dirs or args.site:
+            raise appconfig.AppTomlError("check --live takes only the app's address")
+        problems = check_live(args.live)
+        for problem in problems:
+            print(problem, file=sys.stderr)
+        if not problems:
+            print(f"ok: {args.live.rstrip('/')} follows contract v2's endpoints")
+        return 1 if problems else 0
     site_apps = _site_apps(Path(args.site)) if args.site else None
     failed = False
     folders = [Path(d) for d in args.dirs or ["."]]
@@ -435,15 +895,33 @@ def parser() -> argparse.ArgumentParser:
     n = sub.add_parser("new", help="start an app from the kit's files")
     n.add_argument("name")
     n.add_argument("--owner", required=True, help="the accountable person's Keycloak username")
-    n.add_argument("--kind", choices=appconfig.KINDS, default="container")
-    n.add_argument("--title")
-    n.add_argument("--description")
+    n.add_argument(
+        "--template",
+        choices=appconfig.TEMPLATES,
+        help="page (static), web (the default) or jobs (web with a job queue)",
+    )
+    n.add_argument(
+        "--kind",
+        choices=appconfig.KINDS,
+        help="the old way to say it: static = --template page, container = --template web",
+    )
+    n.add_argument(
+        "--frontend", action="store_true", help="web or jobs with a Vite + React front end"
+    )
     n.add_argument(
         "--briefing",
         action="store_true",
-        help="a briefing app: a department's week and a Today page (infra plan 031)",
+        help="a briefing app: web with a department's week and a Today page (infra plan 031)",
     )
-    n.add_argument("--into", help="the folder (default app-<name>, or <name> for static)")
+    n.add_argument("--title")
+    n.add_argument("--description")
+    n.add_argument("--into", help="the folder (default app-<name>, or <name> for page)")
+    n.add_argument(
+        "--source",
+        help=f"an app-template folder or release tarball (else ${TEMPLATES_ENV}, "
+        f"{TEMPLATES_DIR}, or the GitHub release)",
+    )
+    n.add_argument("--ref", help="the app-template release to download, vX.Y.Z (default: newest)")
     n.set_defaults(func=cmd_new)
 
     i = sub.add_parser("id", help="print a fresh app id")
@@ -452,6 +930,11 @@ def parser() -> argparse.ArgumentParser:
     c = sub.add_parser("check", help="check app folders against the contract")
     c.add_argument("dirs", nargs="*")
     c.add_argument("--site", help="site.toml: also check id and owner against [[apps.app]]")
+    c.add_argument(
+        "--live",
+        metavar="BASE_URL",
+        help="check a running app's /_app/ endpoints, metrics and well-known (contract v2)",
+    )
     c.set_defaults(func=cmd_check)
 
     labels = sub.add_parser("labels", help="the image's labels from app.toml")

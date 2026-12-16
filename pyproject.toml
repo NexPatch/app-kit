@@ -16,6 +16,7 @@ web = [
     "fastapi>=0.168.0",
     "httpx>=0.29.0",
     "jinja2>=3.1.6",
+    "prometheus-client>=0.27.0",
 ]
 
 [project.scripts]
@@ -45,13 +46,16 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# The fixture template's own tests run in the apps made from it (test_skeleton.py).
+addopts = ["--ignore=tests/fixtures"]
 filterwarnings = ["ignore:Using .httpx. with .starlette.testclient."]
 
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-# The skeleton is an app's code (package "app"), checked in app-template's CI.
-extend-exclude = ["src/nexpatch_app/skeleton"]
+# The test fixture template is an app's code (package "app"): tests/test_skeleton.py
+# lints the apps made from it.
+extend-exclude = ["tests/fixtures/app-template"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S"]

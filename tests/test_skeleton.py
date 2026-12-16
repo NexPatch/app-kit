@@ -1,5 +1,5 @@
-"""The app `nexpatch-app new` writes passes its own lint and tests with this
-kit (app-template is that output and is checked against it)."""
+"""The apps `nexpatch-app new` writes from the fixture template tree (the
+layout of NexPatch/app-template) pass their own lint and tests with this kit."""
 
 import os
 import shutil
@@ -9,12 +9,25 @@ import sys
 import pytest
 
 from nexpatch_app import cli
+from tests.conftest import FIXTURE_TEMPLATES
 
 
 @pytest.fixture(scope="module")
 def new_app(tmp_path_factory):
     target = tmp_path_factory.mktemp("apps") / "app-offers"
-    assert cli.main(["new", "offers", "--owner", "fabian", "--into", str(target)]) == 0
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("NEXPATCH_APP_TEMPLATES", str(FIXTURE_TEMPLATES))
+        assert cli.main(["new", "offers", "--owner", "fabian", "--into", str(target)]) == 0
+    return target
+
+
+@pytest.fixture(scope="module")
+def new_jobs_app(tmp_path_factory):
+    target = tmp_path_factory.mktemp("apps") / "app-studio"
+    args = ["new", "studio", "--owner", "fabian", "--template", "jobs", "--into", str(target)]
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("NEXPATCH_APP_TEMPLATES", str(FIXTURE_TEMPLATES))
+        assert cli.main(args) == 0
     return target
 
 
@@ -22,7 +35,9 @@ def new_app(tmp_path_factory):
 def new_briefing_app(tmp_path_factory):
     target = tmp_path_factory.mktemp("apps") / "app-briefing-dev"
     args = ["new", "briefing-dev", "--owner", "fabian", "--briefing", "--into", str(target)]
-    assert cli.main(args) == 0
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("NEXPATCH_APP_TEMPLATES", str(FIXTURE_TEMPLATES))
+        assert cli.main(args) == 0
     return target
 
 
@@ -34,6 +49,12 @@ def _run(args, cwd):
 
 def test_new_app_passes_its_tests(new_app):
     result = _run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"], new_app)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_new_jobs_app_passes_its_tests(new_jobs_app):
+    """The jobs template's hooks: platform.metrics.jobs() and the check "jobs"."""
+    result = _run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"], new_jobs_app)
     assert result.returncode == 0, result.stdout + result.stderr
 
 
@@ -50,9 +71,9 @@ def test_new_briefing_app_passes_its_tests(new_briefing_app):
     and not os.path.exists(os.path.join(os.path.dirname(sys.executable), "ruff")),
     reason="ruff is not installed",
 )
-def test_new_app_is_lint_clean(new_app, new_briefing_app):
+def test_new_app_is_lint_clean(new_app, new_jobs_app, new_briefing_app):
     ruff = shutil.which("ruff") or os.path.join(os.path.dirname(sys.executable), "ruff")
-    for folder in (new_app, new_briefing_app):
+    for folder in (new_app, new_jobs_app, new_briefing_app):
         for args in (["check", "."], ["format", "--check", "."]):
             result = _run([ruff, *args], folder)
             assert result.returncode == 0, folder.name + result.stdout + result.stderr
@@ -61,6 +82,6 @@ def test_new_app_is_lint_clean(new_app, new_briefing_app):
 def test_no_job_is_named_like_the_image_check_run():
     """The check run "image" holds the digest (D208); a job of the same name in
     an app's workflows would post a second check "image" on the commit."""
-    for path in (cli.SKELETON / "container" / "dot-github" / "workflows").glob("*.yml"):
+    for path in (FIXTURE_TEMPLATES / "base" / "dot-github" / "workflows").glob("*.yml"):
         text = path.read_text()
         assert "\n  image:" not in text, path.name

@@ -115,7 +115,7 @@ jobs:
           case "$kind" in
             container|static|folders) ;;
             none)
-              echo "::error::app.toml has no kind = \"container\" or \"static\" (contract v1, NexPatch/app-kit README, 'Migrate')"
+              echo "::error::app.toml has no kind = \"container\" or \"static\" (NexPatch/app-kit README, 'The contract')"
               exit 1 ;;
             *) echo "::error::unknown kind '$kind'"; exit 1 ;;
           esac

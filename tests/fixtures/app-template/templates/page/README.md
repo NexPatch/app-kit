@@ -2,7 +2,7 @@
 
 **@@TITLE@@**: @@DESCRIPTION@@
 
-A **static** NexPatch app (contract v1, `kind = "static"`; infra plan 030,
+A **static** NexPatch app (contract v2, `kind = "static"`, `template = "page"`; infra plan 030,
 part C): one page with a send button, no container. Owner `@@OWNER@@`, id
 `@@ID@@`.
 
