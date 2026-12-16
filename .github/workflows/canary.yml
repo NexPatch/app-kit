@@ -179,6 +179,26 @@ jobs:
             uv run --no-sync pytest -rs
           fi
 
+      # Docker Hub refused GitHub's runners on 2026-12-16 ("429 too many failed
+      # login attempts for username or IP"), for the Dockerfile frontend and the
+      # base images. mirror.gcr.io serves Docker Hub's images (the digests pin the
+      # bytes). registry-mirrors is reloaded on SIGHUP, so the running postgres
+      # service container is not restarted.
+      - name: Docker Hub through mirror.gcr.io
+        if: steps.kind.outputs.kind == 'container'
+        run: |
+          set -euo pipefail
+          cfg=/etc/docker/daemon.json
+          sudo test -f "$cfg" || echo '{}' | sudo tee "$cfg" >/dev/null
+          sudo jq '."registry-mirrors" = ["https://mirror.gcr.io"]' "$cfg" > "$RUNNER_TEMP/daemon.json"
+          sudo cp "$RUNNER_TEMP/daemon.json" "$cfg"
+          sudo kill -HUP "$(pidof dockerd)"
+          for _ in $(seq 1 20); do
+            docker info --format '{{json .RegistryConfig.Mirrors}}' | grep -q mirror.gcr.io && exit 0
+            sleep 1
+          done
+          echo "::error::dockerd did not take the registry mirror"; exit 1
+
       - name: The image, with the candidate kit in it
         if: steps.kind.outputs.kind == 'container'
         working-directory: ${{ env.APP }}
