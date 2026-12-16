@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.4.0](https://github.com/NexPatch/app-kit/compare/v1.3.0...v1.4.0) (2026-12-16)
+
+
+### Neue Funktionen
+
+* app contract v2 with health and metrics endpoints, templates from app-template (plan 036) ([#26](https://github.com/NexPatch/app-kit/issues/26)) ([d78cd3a](https://github.com/NexPatch/app-kit/commit/d78cd3a1bdc91876e0a6b7297ce995098e8731ec))
+
+## [1.3.0](https://github.com/NexPatch/app-kit/compare/v1.2.0...v1.3.0) (2026-12-15)
+
+
+### Neue Funktionen
+
+* the agents need and run_agent ([#23](https://github.com/NexPatch/app-kit/issues/23)) ([6ae0432](https://github.com/NexPatch/app-kit/commit/6ae0432fe051e441314bfd1b5e962c179ebe33c2))
+
+
+### Fehlerbehebungen
+
+* **briefing:** let week.toml through .dockerignore in new briefing apps ([#22](https://github.com/NexPatch/app-kit/issues/22)) ([7d9213f](https://github.com/NexPatch/app-kit/commit/7d9213f864c6d0ec5c5603646a18577bc0d642d8))
+
 ## [1.2.0](https://github.com/NexPatch/app-kit/compare/v1.1.1...v1.2.0) (2026-12-15)
 
 
