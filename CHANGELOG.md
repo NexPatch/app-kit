@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/NexPatch/app-kit/compare/v1.3.0...v1.4.0) (2026-12-16)
+
+
+### Neue Funktionen
+
+* app contract v2 with health and metrics endpoints, templates from app-template (plan 036) ([#26](https://github.com/NexPatch/app-kit/issues/26)) ([d78cd3a](https://github.com/NexPatch/app-kit/commit/d78cd3a1bdc91876e0a6b7297ce995098e8731ec))
+
 ## [1.3.0](https://github.com/NexPatch/app-kit/compare/v1.2.0...v1.3.0) (2026-12-15)
 
 
