@@ -319,10 +319,15 @@ what it stores in `/data`:
 ```python
 from nexpatch_app import platform
 
-platform.write_encrypted(path, json.dumps(interview).encode())  # atomic
-interview = json.loads(platform.read_encrypted(path))           # also reads an old plain file
-token = platform.encrypt(data); data = platform.decrypt(token)  # bytes in, bytes out
-platform.add_check("data_key", platform.check_data_key)          # not ready without a usable key
+# atomic
+platform.write_encrypted(path, json.dumps(interview).encode())
+# also reads an old plain file
+interview = json.loads(platform.read_encrypted(path))
+# bytes in, bytes out
+token = platform.encrypt(data)
+data = platform.decrypt(token)
+# not ready without a usable key
+platform.add_check("data_key", platform.check_data_key)
 ```
 
 The format is Fernet (AES-128-CBC with HMAC-SHA256): a changed or foreign file
