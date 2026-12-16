@@ -152,8 +152,9 @@ code {
 form { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: flex-start; }
 form.stack { flex-direction: column; align-items: stretch; }
 label { font-size: 0.9rem; color: var(--np-muted); }
-input[type="text"], input[type="email"], input[type="number"], input[type="date"],
-input[type="search"], input[type="url"], input[type="password"], select, textarea {
+input:not([type]), input[type="text"], input[type="email"], input[type="number"], input[type="date"],
+input[type="search"], input[type="url"], input[type="password"], input[type="tel"],
+input[type="time"], input[type="datetime-local"], select, textarea {
   flex: 1;
   min-width: 12rem;
   padding: 0.55rem 0.75rem;
