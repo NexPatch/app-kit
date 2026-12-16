@@ -57,7 +57,21 @@
         <a class="np-app" href="/" aria-current="page">{% block app_title %}{{ app_title or app_name }}{% endblock %}</a>
       </nav>
       <div class="np-me">
-        {% if user %}<span class="np-avatar" title="{{ user.display }}">{{ user.initials }}</span>{% endif %}
+        {%- if user %}
+        {#- The person's menu, as on home: who is signed in, their account, sign out.
+            <details> needs no script (the page allows only its own). -#}
+        <details class="np-menu">
+          <summary class="np-avatar" title="{{ user.display }}" aria-label="{{ w.your_account }}">{{ user.initials }}</summary>
+          <div class="np-menu-panel">
+            <p class="np-menu-who"><strong>{{ user.display }}</strong>{% if user.email and user.email != user.display %}<span>{{ user.email }}</span>{% endif %}</p>
+            {% if kit.shell.account %}<a href="{{ kit.shell.account }}">{{ w.your_account }}</a>{% endif %}
+            {% if kit.shell.home %}<a href="{{ kit.shell.home }}">{{ w.home }}</a>{% endif %}
+            {#- The gate's sign-out on every app host; it ends the Keycloak
+                session too (infra stacks/apps, --backend-logout-url). #}
+            <a class="np-menu-out" href="/oauth2/sign_out">{{ w.sign_out }}</a>
+          </div>
+        </details>
+        {%- endif %}
       </div>
     </div>
   </header>

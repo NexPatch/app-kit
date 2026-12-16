@@ -37,6 +37,29 @@ body {
 .np-nav .np-app { color: var(--np-fg); }
 .np-who { color: var(--np-muted); font-size: 14px; }
 
+/* The person's menu behind the initials, as on home (a <details>, no script). */
+.np-menu { position: relative; }
+.np-menu > summary { list-style: none; cursor: pointer; transition: transform 0.2s; }
+.np-menu > summary::-webkit-details-marker { display: none; }
+.np-menu > summary:hover { transform: scale(1.05); }
+.np-menu-panel {
+  position: absolute;
+  top: 44px;
+  right: 0;
+  z-index: 60;
+  width: 280px;
+  padding: 6px;
+  background: var(--np-card);
+  border: 0.5px solid var(--np-sep);
+  border-radius: var(--np-radius);
+}
+.np-menu-who { display: flex; flex-direction: column; gap: 2px; margin: 0 0 4px; padding: 10px 12px; border-bottom: 0.5px solid var(--np-sep); }
+.np-menu-who strong { font-size: 15px; font-weight: 600; }
+.np-menu-who span { font-size: 13px; color: var(--np-muted); overflow: hidden; text-overflow: ellipsis; }
+.np-menu-panel a { display: block; padding: 10px 12px; border-radius: var(--np-radius); color: var(--np-fg); text-decoration: none; font-size: 15px; }
+.np-menu-panel a:hover { background: var(--np-tile); }
+.np-menu-panel .np-menu-out { margin-top: 4px; border-top: 0.5px solid var(--np-sep); border-radius: 0 0 var(--np-radius) var(--np-radius); }
+
 main {
   flex: 1;
   width: 100%;

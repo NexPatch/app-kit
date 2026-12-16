@@ -77,7 +77,7 @@ def test_base_layout(client, signed_in):
     order = [html.index(p) for p in ("/_brand/tokens.css", "/_kit/shell.css", "/_kit/app.css")]
     assert order == sorted(order)
     assert "Angebote" in html and "<h1>A page</h1>" in html
-    assert 'title="anna@nexpatch.ai">AN<' in html
+    assert 'title="anna@nexpatch.ai" aria-label="Your account">AN<' in html
     assert 'href="https://home.nexpatch.ai/"' in html
     assert "/static/page.css" in html
 
@@ -308,3 +308,25 @@ def test_the_apps_own_navigation_is_the_kits_side_bar(monkeypatch):
     assert 'target="_blank" rel="noopener">guide.md</a>' in html
     assert "Brand &lt;b&gt;" in html and "<b>" not in html
     assert html.count("<h1>A page</h1>") == 1
+
+
+def test_the_initials_open_the_persons_menu(monkeypatch, signed_in):
+    monkeypatch.setenv("NEXPATCH_ACCOUNT_URL", "https://id.example.org/realms/x/account")
+    cfg = appconfig.parse(CONTAINER)
+    app = FastAPI()
+    platform.setup(app, config=cfg)
+    templates = design.templates(ROOT / "tests" / "pages")
+
+    @app.get("/")
+    def home(request: Request):
+        return templates.TemplateResponse(
+            request, "page.html", {"user": platform.current_user(request), "app_name": "x"}
+        )
+
+    html = TestClient(app).get("/", headers=signed_in).text
+    menu = html[html.index('<details class="np-menu">') : html.index("</details>")]
+    assert '<summary class="np-avatar"' in menu and ">AN</summary>" in menu
+    assert "anna@nexpatch.ai" in menu
+    assert '<a href="https://id.example.org/realms/x/account">Your account</a>' in menu
+    assert '<a class="np-menu-out" href="/oauth2/sign_out">Sign out</a>' in menu
+    assert "<script" not in menu
