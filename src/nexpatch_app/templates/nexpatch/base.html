@@ -9,14 +9,18 @@
     The context has app_name (render() sets it) and user (platform.User or None);
     kit comes from design.templates(). -#}
 <!doctype html>
-<html lang="{% block lang %}en{% endblock %}">
+<html lang="{% block lang %}en{% endblock %}"{% if kit.skin %} data-skin="{{ kit.skin }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ app_name }}{% endblock %}</title>
   {#- The installation's brand first (apphost serves it; the app's generated
-      copy is the fallback), then the kit's CSS, which only uses var(--np-*). #}
+      copy is the fallback), its fonts, then the skin if the installation
+      chose one (NEXPATCH_SKIN: /_brand/skins/<skin>.css, more --np-* values),
+      then the kit's CSS, which only uses var(--np-*). #}
   <link rel="stylesheet" href="{{ kit.brand }}/tokens.css">
+  <link rel="stylesheet" href="{{ kit.brand }}/fonts.css">
+  {% if kit.skin %}<link rel="stylesheet" href="{{ kit.brand }}/skins/{{ kit.skin }}.css">{% endif %}
   <link rel="stylesheet" href="{{ kit.path }}/shell.css">
   <link rel="stylesheet" href="{{ kit.path }}/app.css">
   <link rel="icon" href="{{ kit.brand }}/icon.svg" type="image/svg+xml">

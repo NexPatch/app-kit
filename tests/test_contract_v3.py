@@ -483,7 +483,10 @@ def test_check_a_static_contract_3_app(tmp_path, monkeypatch, capsys):
     (tmp_path / "fields.json").write_text(
         json.dumps({"type": "object", "properties": {"x": {"type": "string"}}})
     )
-    (tmp_path / "index.html").write_text("<title>x</title>")
+    (tmp_path / "index.html").write_text(
+        '<title>x</title><link rel="stylesheet" href="/_brand/tokens.css">'
+        '<link rel="stylesheet" href="/_kit/app.css">'
+    )
     assert cli.main(["check", str(tmp_path)]) == 0, capsys.readouterr().err
     assert "provides" not in (tmp_path / "app.toml").read_text()
 

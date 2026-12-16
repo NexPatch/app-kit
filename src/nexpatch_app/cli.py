@@ -766,7 +766,15 @@ def check_folder(folder: Path, site_apps: list[dict] | None = None) -> tuple[lis
         return [f"app.toml: {e}"], []
     problems = (_check_container if cfg.kind == "container" else _check_static)(folder, cfg)
     problems += _check_code(folder, cfg)
+    styled = design.style_problems(folder, cfg.kind)
+    if cfg.contract >= 3:
+        problems += styled
     dated, warnings = check_dates(cfg)
+    if cfg.contract < 3:
+        warnings = [
+            *warnings,
+            *(f"warning: style (an error from contract 3): {s}" for s in styled),
+        ]
     problems += dated
     about = f"{cfg.kind} app {cfg.name} ({cfg.id}), owner {cfg.owner}, contract {cfg.contract}"
     if cfg.contract >= 3:

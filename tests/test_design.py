@@ -48,8 +48,8 @@ def test_the_kit_has_no_colour_values(path):
 def test_the_kit_uses_only_brand_tokens():
     used = set()
     for name in ("app.css", "shell.css"):
-        used |= set(re.findall(r"var\((--[a-z-]+)", (design.KIT_DIR / name).read_text()))
-    defined = set(re.findall(r"(--np-[a-z-]+):", (design.BRAND_DIR / "tokens.css").read_text()))
+        used |= set(re.findall(r"var\((--[a-z0-9-]+)", (design.KIT_DIR / name).read_text()))
+    defined = set(re.findall(r"(--np-[a-z0-9-]+):", (design.BRAND_DIR / "tokens.css").read_text()))
     assert used <= defined, used - defined
 
 
@@ -116,3 +116,121 @@ def test_kit_file_stays_in_its_folder():
         design.kit_file("../config.py")
     with pytest.raises(FileNotFoundError):
         design.kit_file("nope.css", "_brand")
+
+
+def test_base_layout_loads_the_brand_fonts_and_serves_them(client):
+    html = client.get("/").text
+    order = [html.index(p) for p in ("/_brand/tokens.css", "/_brand/fonts.css", "/_kit/app.css")]
+    assert order == sorted(order)
+    fonts = client.get("/_brand/fonts.css").text
+    for name in ("font-space-grotesk.woff2", "font-inter.woff2", "font-jetbrains-mono.woff2"):
+        assert name in fonts
+        assert client.get(f"/_brand/{name}").status_code == 200
+    assert "data-skin" not in html and "/skins/" not in html
+
+
+@pytest.mark.parametrize("value", ["", "Bad Skin", "../x", "a" * 41, "<b>"])
+def test_a_skin_name_that_is_not_one_is_ignored(monkeypatch, value):
+    monkeypatch.setenv("NEXPATCH_SKIN", value)
+    assert design.skin() == ""
+
+
+def test_the_installation_chooses_a_skin(monkeypatch):
+    monkeypatch.setenv("NEXPATCH_SKIN", "client-light")
+    cfg = appconfig.parse(CONTAINER)
+    app = FastAPI()
+    platform.setup(app, config=cfg)
+    templates = design.templates(ROOT / "tests" / "pages")
+
+    @app.get("/")
+    def home(request: Request):
+        return templates.TemplateResponse(request, "page.html", {"app_name": cfg.name})
+
+    html = TestClient(app).get("/").text
+    assert '<html lang="en" data-skin="client-light">' in html
+    skin = html.index('href="/_brand/skins/client-light.css"')
+    assert html.index("/_brand/tokens.css") < skin < html.index("/_kit/app.css")
+
+
+def test_the_kit_follows_the_style_guide():
+    """Plan 035: 2 px corners from the token, headings and mono from theirs."""
+    css = (design.KIT_DIR / "app.css").read_text()
+    assert design.css_problems(css, "app.css") == []
+    assert design.css_problems((design.KIT_DIR / "briefing.css").read_text(), "b") == []
+    assert "var(--np-font-heading" in css and "var(--np-font-mono" in css
+    assert "text-transform: uppercase" in css
+    assert "999px" not in css
+
+
+@pytest.mark.parametrize(
+    ("css", "found"),
+    [
+        (".a { color: #ff0000; }", "colour value"),
+        (".a { background: rgba(0, 0, 0, 0.5); }", "colour value"),
+        (".a { color: white; }", "colour value"),
+        (".a { font-family: Arial, sans-serif; }", "font-family"),
+        (".a { font: 600 14px Inter; }", "names a font"),
+        ("@font-face { font-family: var(--np-font); src: url(x.woff2); }", "@font-face"),
+        ("@import url(other.css);", "imports"),
+        (".a { background: url(https://cdn.example/x.png); }", "imports"),
+        (".a { border-radius: 999px; }", "corner"),
+        (".a { border-top-left-radius: 8px; }", "corner"),
+    ],
+)
+def test_app_css_that_breaks_the_style(css, found):
+    problems = design.css_problems(css, "app/static/style.css")
+    assert problems and found in problems[0], problems
+
+
+@pytest.mark.parametrize(
+    "css",
+    [
+        ".a { color: var(--np-accent); border-radius: var(--np-radius); }",
+        ".a { font-family: var(--np-font-mono, ui-monospace, monospace); }",
+        ".a { font: inherit; border-radius: 50%; }",
+        "/* #ffffff in a comment is fine */ .a { border-radius: 0; }",
+        ".a { background: color-mix(in srgb, var(--np-glow-1) 9%, transparent); }",
+    ],
+)
+def test_app_css_in_the_style(css):
+    assert design.css_problems(css, "x.css") == []
+
+
+def _container(tmp_path, pages: dict[str, str], css: str = "") -> Path:
+    for name, text in pages.items():
+        path = tmp_path / "app" / "templates" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    (tmp_path / "app" / "static").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "app" / "static" / "style.css").write_text(css)
+    return tmp_path
+
+
+def test_container_pages_extend_the_kit(tmp_path):
+    folder = _container(
+        tmp_path,
+        {
+            "layout.html": '{% extends "nexpatch/base.html" %}',
+            "index.html": '{% extends "layout.html" %}{% block page %}x{% endblock %}',
+            "parts/row.html": "<tr><td>{{ x }}</td></tr>",
+        },
+        ".a { color: var(--np-fg); }",
+    )
+    assert design.style_problems(folder, "container") == []
+
+
+def test_container_pages_of_their_own_are_refused(tmp_path):
+    folder = _container(
+        tmp_path,
+        {
+            "own.html": "<!doctype html><html><body>x</body></html>",
+            "other.html": '{% extends "something/else.html" %}',
+            "styled.html": '{% extends "nexpatch/base.html" %}<style>.a{color:#fff}</style>',
+        },
+        ".a { border-radius: 12px; }",
+    )
+    problems = "\n".join(design.style_problems(folder, "container"))
+    assert "app/static/style.css: corner" in problems
+    assert "own.html: a page of its own" in problems
+    assert "other.html: does not extend nexpatch/base.html" in problems
+    assert "styled.html <style> 1: colour value" in problems
