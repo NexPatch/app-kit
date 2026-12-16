@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.0](https://github.com/NexPatch/app-kit/compare/v1.4.0...v1.5.0) (2026-12-16)
+
+
+### Neue Funktionen
+
+* app contract v3 with provided tools, data rules and the canary (plan 037) ([#32](https://github.com/NexPatch/app-kit/issues/32)) ([dd84a3f](https://github.com/NexPatch/app-kit/commit/dd84a3f072050a5ff9e2efc2368c8bfff3a4e9f9))
+
+
+### Fehlerbehebungen
+
+* new's next steps no longer ask for uv lock (the template brings uv.lock) ([#30](https://github.com/NexPatch/app-kit/issues/30)) ([c91b4b1](https://github.com/NexPatch/app-kit/commit/c91b4b1bf6e8782cb3d2d1e005b121a6626bedbb))
+
 ## [1.4.0](https://github.com/NexPatch/app-kit/compare/v1.3.0...v1.4.0) (2026-12-16)
 
 
