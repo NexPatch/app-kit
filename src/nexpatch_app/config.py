@@ -109,10 +109,11 @@ KEYS = frozenset(COMMON_KEYS + V2_KEYS + V3_KEYS + CONTAINER_KEYS + STATIC_KEYS)
 LABEL_PREFIX = "ai.nexpatch.app."
 # The labels apphost reads, in this order; the build arg of each is APP_<KEY>.
 # Contract v2 adds "template" (ai.nexpatch.app.template, APP_TEMPLATE); contract
-# v3 adds "tier", "review_by" and "personal" ("true" or "false").
+# v3 adds "tier", "review_by", "personal" ("true" or "false") and "provides"
+# (the tool names, comma-separated, in app.toml's order; "" for none).
 LABEL_KEYS = ("name", "port", "health", "needs", "contract", "id", "owner", "kind", "design")
 LABEL_KEYS_V2 = (*LABEL_KEYS, "template")
-LABEL_KEYS_V3 = (*LABEL_KEYS_V2, "tier", "review_by", "personal")
+LABEL_KEYS_V3 = (*LABEL_KEYS_V2, "tier", "review_by", "personal", "provides")
 
 
 class AppTomlError(ValueError):
@@ -190,12 +191,13 @@ class AppConfig:
             "tier": self.tier,
             "review_by": self.review_by,
             "personal": "true" if self.personal else "false",
+            "provides": ",".join(self.tool_names),
         }
 
     @property
     def label_keys(self) -> tuple[str, ...]:
         """The label keys of this app's contract (v2 adds ``template``, v3 adds
-        ``tier``, ``review_by`` and ``personal``)."""
+        ``tier``, ``review_by``, ``personal`` and ``provides``)."""
         return {1: LABEL_KEYS, 2: LABEL_KEYS_V2}.get(self.contract, LABEL_KEYS_V3)
 
     def labels(self) -> dict[str, str]:

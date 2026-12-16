@@ -17,7 +17,7 @@ Use these helpers instead of reading either directly.
 | ``run_agent(name, prompt)``, ``answer_agent(...)``, ``list_agents()`` | ``agents`` | ``AGENTS_URL``, ``AGENTS_API_KEY_FILE`` |
 | ``read_form(request)`` | – | a posted HTML form (no python-multipart needed) |
 | ``@tool(name, description)``, ``ToolCall``, ``ToolError`` | contract 3, ``[[provides]]`` | the app's tools at ``/_app/tools`` (``nexpatch_app.tools``) |
-| ``call_tool(app, tool, payload, user=None)`` | a grant ``uses`` in site.toml | ``TOOLS_URL`` and the relay token (``AGENTS_API_KEY_FILE`` or ``LLM_API_KEY_FILE``) |
+| ``call_tool(app, tool, payload, user=None)`` | a grant ``uses`` in site.toml | ``TOOLS_URL``, ``TOOLS_API_KEY_FILE`` (else ``AGENTS_API_KEY_FILE``) |
 | ``data_export(fn)``, ``data_delete(fn)`` | contract 3, ``[data] personal = true`` | the handlers of ``/_app/data/export`` and ``/_app/data/delete`` |
 
 Needs the ``web`` extra: ``nexpatch-app[web]``.
