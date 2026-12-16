@@ -63,7 +63,9 @@ jobs:
       contents: read
     env:
       # postgres:17-alpine, by digest. Only for the tests; deleted after the job.
-      PG_IMAGE: docker.io/library/postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+      # From mirror.gcr.io (Docker Hub's images, same digest): GitHub's runners
+      # got "unauthorized" from Docker Hub on 2026-12-16 for an anonymous pull.
+      PG_IMAGE: mirror.gcr.io/library/postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:

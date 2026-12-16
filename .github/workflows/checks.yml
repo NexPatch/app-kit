@@ -17,7 +17,9 @@ jobs:
     services:
       postgres:
         # postgres:17-alpine, by digest. Only for the tests.
-        image: docker.io/library/postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+        # From mirror.gcr.io (Docker Hub's images, same digest): GitHub's runners
+        # got "unauthorized" from Docker Hub on 2026-12-16 for an anonymous pull.
+        image: mirror.gcr.io/library/postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports: ["5432:5432"]
