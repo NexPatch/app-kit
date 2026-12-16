@@ -18,6 +18,11 @@ web = [
     "jinja2>=3.1.6",
     "prometheus-client>=0.27.0",
 ]
+# platform.encrypt()/decrypt() with the data key apphost gives an app with a
+# volume (DATA_KEY_FILE): Fernet from cryptography, once for every app.
+crypto = [
+    "cryptography>=46.0.0",
+]
 
 [project.scripts]
 nexpatch-app = "nexpatch_app.cli:main"

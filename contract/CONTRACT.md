@@ -183,7 +183,7 @@ gives each granted need as environment:
 | Need | Environment |
 |---|---|
 | `database` | `DATABASE_URL_FILE` (a file holding the URL of the app's own Postgres database) |
-| `volume` | `DATA_DIR` (`/data`, the only writable place besides `/tmp`) |
+| `volume` | `DATA_DIR` (`/data`, the only writable place besides `/tmp`); `DATA_KEY_FILE` (a file holding the app's data key, 32 bytes as URL-safe Base64, apphost 0.11.0 or newer) |
 | `model` | `LLM_BASE_URL`, `LLM_API_KEY_FILE`, `LLM_MODEL` (the relay to the company model) |
 | `agents` | `AGENTS_URL`, `AGENTS_API_KEY_FILE` (the relay to granted AgenticOS agents) |
 | tools of other apps (a grant `uses`) | `TOOLS_URL` (the relay, `http://relay:8080`), `TOOLS_API_KEY_FILE` (the relay token), `TOOLS` (the grants) |
@@ -365,6 +365,9 @@ then the steps above.
   `/_app/data/export` and `/_app/data/delete` for personal data (D258).
 - well-known adds `tier`, `review_by`, `personal`, `provides`.
 - `nexpatch-app check` warns on contract 2.
+- `volume` also brings `DATA_KEY_FILE` (apphost 0.11.0); app-kit 1.6.0 adds
+  `platform.encrypt`, `decrypt`, `write_encrypted`, `read_encrypted` with the
+  `crypto` extra. Additive: no app has to use it.
 
 ### v2 (app-kit 1.4.0, plan 036, D248–D252)
 

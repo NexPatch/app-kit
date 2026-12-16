@@ -9,7 +9,7 @@ Work branches start from `develop`; pull requests go into `develop`.
 
 ```bash
 git config core.hooksPath .githooks   # refuses pushes to main and develop
-uv sync --extra web                   # Python 3.12, the web extra and the dev tools
+uv sync --extra web --extra crypto     # Python 3.12, the extras and the dev tools
 ```
 
 ## Checks
