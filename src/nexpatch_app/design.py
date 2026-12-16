@@ -42,6 +42,7 @@ from __future__ import annotations
 import base64
 import os
 import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -81,6 +82,69 @@ def shell() -> dict[str, str]:
     return {key: os.environ.get(var, default) for key, (var, default) in SHELL_DEFAULTS.items()}
 
 
+# The shell's own words, the same as the platform's (NexPatch/infra
+# ansible/roles/stack/files/brand/words.toml): the top bar and footer of an
+# app read exactly like home's, docs' and people's. A language the kit does
+# not know falls back to English. German says "Sie".
+LANGUAGE_ENV = "NEXPATCH_LANGUAGE"
+WORDS = {
+    "en": {
+        "main": "Main",
+        "home": "Home",
+        "docs": "Docs",
+        "your_account": "Your account",
+        "more": "More",
+        "style_guide": "Style guide",
+        "sections": "Sections",
+    },
+    "de": {
+        "main": "Hauptmenü",
+        "home": "Start",
+        "docs": "Doku",
+        "your_account": "Ihr Konto",
+        "more": "Mehr",
+        "style_guide": "Styleguide",
+        "sections": "Bereiche",
+    },
+}
+
+
+def language() -> str:
+    """The installation's language (site.toml [brand] language, apphost sets it)."""
+    value = os.environ.get(LANGUAGE_ENV, "").strip().lower()
+    return value if value in WORDS else "en"
+
+
+def words() -> dict[str, str]:
+    return WORDS[language()]
+
+
+@dataclass(frozen=True)
+class NavItem:
+    """One link of an app's own navigation (the side bar of base.html).
+
+    ``key`` marks it as the page's (``nav_current``); ``children`` are the
+    page's parts (``/brand#logos``); ``list_id`` gives the children's ``<ul>``
+    an id and ``data`` adds ``data-*`` attributes to a child's link, for an
+    app's script (Studio's guide follows its chapters with them)."""
+
+    label: str
+    href: str
+    key: str = ""
+    children: tuple[NavItem, ...] = ()
+    list_id: str = ""
+    data: tuple[tuple[str, str], ...] = ()
+    external: bool = False
+
+
+@dataclass(frozen=True)
+class NavGroup:
+    """A group of the side bar; an empty label is a group without a heading."""
+
+    label: str
+    items: tuple[NavItem, ...]
+
+
 def templates(directory: Path | str) -> Jinja2Templates:
     """Jinja2 templates from the app's ``directory``, with the kit's
     ``nexpatch/base.html`` next to them. Autoescape is on, as always."""
@@ -97,6 +161,8 @@ def templates(directory: Path | str) -> Jinja2Templates:
         "design": DESIGN,
         "shell": shell(),
         "skin": skin(),
+        "language": language(),
+        "words": words(),
     }
     return result
 
@@ -150,8 +216,9 @@ def bundle(html: str) -> str:
 # a brand or a skin changes every app at once. check holds it to that:
 #
 # - container apps: every page in app/templates/ extends the kit's
-#   nexpatch/base.html (directly or through another of the app's pages), and
-#   no page is a document of its own (<html>);
+#   nexpatch/base.html (directly or through another of the app's pages), no
+#   page is a document of its own (<html>) or has a top bar of its own
+#   (<header>): the shell is the platform's, the app's navigation is app_nav;
 # - the app's own CSS (every .css in the repository but dependencies, builds
 #   and tests: app/static/, frontend/src/, web/, ...) and a static app's <style>:
 #   no colour value, no font family by name, no @font-face, nothing imported
@@ -254,6 +321,11 @@ def style_problems(folder: Path, kind: str) -> list[str]:
             else {}
         )
         for name, text in pages.items():
+            if re.search(r"<header\b", text, re.I):
+                problems.append(
+                    f"app/templates/{name}: a top bar of its own (<header>): the shell's is "
+                    "the only one; the app's own navigation is app_nav (design.NavGroup)"
+                )
             if re.search(r"<html\b", text, re.I):
                 problems.append(
                     f"app/templates/{name}: a page of its own (<html>): "
