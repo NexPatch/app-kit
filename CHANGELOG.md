@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.6.0](https://github.com/NexPatch/app-kit/compare/v1.5.1...v1.6.0) (2026-12-16)
+
+
+### Neue Funktionen
+
+* **platform:** encrypt the app's files with the data key (DATA_KEY_FILE) ([92d9fac](https://github.com/NexPatch/app-kit/commit/92d9fac1ab172dfcf0a725ce9bf0a7522b058d98))
+* **platform:** encrypt the app's files with the data key (DATA_KEY_FILE) ([9e92f37](https://github.com/NexPatch/app-kit/commit/9e92f37eec8ff8895ff79e32d9eb27252cb35faa))
+
 ## [1.5.1](https://github.com/NexPatch/app-kit/compare/v1.5.0...v1.5.1) (2026-12-16)
 
 
