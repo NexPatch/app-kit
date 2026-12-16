@@ -19,7 +19,8 @@ button.bf-tick {
   display: inline-block;
   margin-left: 0.35rem;
   padding: 0 0.45rem;
-  border-radius: 999px;
+  border-radius: var(--np-radius);
+  font-family: var(--np-font-mono, ui-monospace, monospace);
   font-size: 0.75rem;
   background: var(--np-tile);
   color: var(--np-fg);

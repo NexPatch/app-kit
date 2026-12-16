@@ -353,12 +353,21 @@ fails on any colour literal.
 
 | Path | Served by | What |
 |---|---|---|
-| `/_brand/tokens.css`, `/_brand/logo.svg`, `logo-dark.svg`, `icon.svg` | apphost, from the installation's brand kit; the app's own copy is the fallback | the colours and marks |
-| `/_kit/shell.css`, `app.css`, `inter.woff2`, `send.js` | the app (`platform.setup`) | the kit |
+| `/_brand/tokens.css`, `/_brand/logo.svg`, `logo-dark.svg`, `icon.svg`, `fonts.css` (+ `font-*.woff2`) | apphost, from the installation's brand kit; the app's own copy is the fallback | the colours, marks and fonts |
+| `/_brand/skins/<skin>.css` | the installation only, when it sets `NEXPATCH_SKIN` | a skin: more `--np-*` values |
+| `/_kit/shell.css`, `app.css`, `send.js` | the app (`platform.setup`) | the kit |
 
-A container page loads `/_brand/tokens.css` **first**, then the kit's CSS,
-then its own. A client installation gets its own brand without changing the
-app.
+A container page loads `/_brand/tokens.css` **first**, then the fonts, the
+skin, the kit's CSS, then its own. A client installation gets its own brand,
+and an app another skin, without changing the app. The kit's CSS follows the
+company style guide (`/_brand/guide.md`: Space Grotesk headings, H2 in
+capitals, mono labels, 2 px corners, glass panels over a glow).
+
+**Every app agrees to the style kit** (contract, "The style kit"):
+`nexpatch-app check` refuses a contract 3 app whose pages do not extend
+`nexpatch/base.html` or whose CSS carries a colour, a font name, a font
+file, an outside import or a corner of its own (contracts 1 and 2: a
+warning).
 
 The fallback `src/nexpatch_app/brand/tokens.css` is **generated**, never
 edited: `scripts/gen_tokens.py` renders `brand/tokens.css.j2` (a copy of

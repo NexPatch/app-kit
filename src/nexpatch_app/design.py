@@ -19,10 +19,18 @@ and every page ``{% extends "nexpatch/base.html" %}`` with the blocks
 |---|---|---|
 | ``/_brand/`` | ``tokens.css`` | the ``--np-*`` colours, light and dark. apphost serves the installation's here; the app's own copy is the fallback, **generated** from NexPatch's site.toml ``[brand]`` (``scripts/gen_tokens.py``) |
 | ``/_brand/`` | ``logo.svg``, ``logo-dark.svg``, ``icon.svg`` | the brand's marks, same rule |
+| ``/_brand/`` | ``fonts.css``, ``font-*.woff2`` | Space Grotesk, Inter, JetBrains Mono (SIL OFL, ``font-*-OFL.txt``), same rule (D241) |
+| ``/_brand/skins/`` | ``<skin>.css`` | a skin: more ``--np-*`` values over tokens.css, only the installation's (below) |
 | ``/_kit/`` | ``shell.css`` | the top bar and footer every NexPatch tool shares (D133) |
 | ``/_kit/`` | ``app.css`` | the page: type, cards, forms, buttons, lists, only ``var(--np-*)`` |
-| ``/_kit/`` | ``inter.woff2`` | Inter (SIL OFL, ``inter-OFL.txt``) |
 | ``/_kit/`` | ``send.js`` | the send button of static apps (``nexpatch_app.send``) |
+
+**Skins.** Every page takes its whole look from the ``--np-*`` tokens, so a
+skin is only another set of them. An installation picks one for an app with
+the environment variable ``NEXPATCH_SKIN`` (apphost sets it from site.toml);
+``base.html`` then sets ``data-skin="<skin>"`` on ``<html>`` and loads
+``/_brand/skins/<skin>.css`` after tokens.css. Without it the page has the
+installation's brand as it is. Apps never name a skin themselves.
 
 Static apps link the same paths and ``nexpatch-app bundle`` inlines them
 (tokens included) into one HTML file for an AgenticOS page. Standard library only, except
@@ -47,6 +55,18 @@ KIT_PATH = "/_kit"
 BRAND_DIR = HERE / "brand"
 BRAND_PATH = "/_brand"
 TEMPLATES_DIR = HERE / "templates"
+
+# A skin's name (NEXPATCH_SKIN): lowercase words, at most 40 characters.
+SKIN_ENV = "NEXPATCH_SKIN"
+_SKIN_RE = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
+
+
+def skin() -> str:
+    """The skin the installation chose for this app, or "" (the brand as it is).
+    A name that is not a skin's is ignored, never put into the page."""
+    value = os.environ.get(SKIN_ENV, "").strip()
+    return value if _SKIN_RE.match(value) else ""
+
 
 # Where the shell's links go; an installation sets its own in the app's environment.
 SHELL_DEFAULTS = {
@@ -76,6 +96,7 @@ def templates(directory: Path | str) -> Jinja2Templates:
         "brand": BRAND_PATH,
         "design": DESIGN,
         "shell": shell(),
+        "skin": skin(),
     }
     return result
 
@@ -120,3 +141,138 @@ def bundle(html: str) -> str:
         return f'src="data:image/svg+xml;base64,{data}"'
 
     return _SVG_RE.sub(svg, _SCRIPT_RE.sub(script, _LINK_RE.sub(style, html)))
+
+
+# --- the style rules every app agrees to (nexpatch-app check) -------------------
+#
+# An app's app.toml names its style kit (design = "nexpatch/1"); by that it
+# agrees to take its whole look from the kit and the installation's brand, so
+# a brand or a skin changes every app at once. check holds it to that:
+#
+# - container apps: every page in app/templates/ extends the kit's
+#   nexpatch/base.html (directly or through another of the app's pages), and
+#   no page is a document of its own (<html>);
+# - the app's own CSS (every .css in the repository but dependencies, builds
+#   and tests: app/static/, frontend/src/, web/, ...) and a static app's <style>:
+#   no colour value, no font family by name, no @font-face, nothing imported
+#   from elsewhere, corners only var(--np-radius) (or 0, 50%);
+# - static apps link /_brand/tokens.css and /_kit/app.css.
+#
+# Contract 3 refuses an app that breaks them; contracts 1 and 2 only warn,
+# until the app moves to contract 3 (CONTRACT.md, "The style kit").
+
+COLOUR_RE = re.compile(
+    r"#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(|"
+    r":\s*(white|black|red|blue|green|orange|gray|grey|yellow|purple|pink)\b",
+    re.I,
+)
+_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
+_FONT_FAMILY_RE = re.compile(r"font-family\s*:\s*([^;}]+)", re.I)
+_FONT_SHORTHAND_RE = re.compile(r"(?<![-\w])font\s*:\s*([^;}]+)", re.I)
+_RADIUS_RE = re.compile(r"border(?:-[a-z]+)*-radius\s*:\s*([^;}]+)", re.I)
+_IMPORT_RE = re.compile(r"@import\b|url\(\s*['\"]?\s*(https?:)?//", re.I)
+_EXTENDS_RE = re.compile(r"""\{%-?\s*extends\s+["']([^"']+)["']""")
+_STYLE_BLOCK_RE = re.compile(r"<style[^>]*>(.*?)</style>", re.I | re.S)
+_FONT_OK = re.compile(r"^(var\(--np-font[a-z-]*\b.*\)|inherit|initial|unset)$")
+_RADIUS_OK = re.compile(r"^((var\(--np-radius[^)]*\)|0|0px|50%|inherit)\s*)+$")
+BASE_TEMPLATE = "nexpatch/base.html"
+# Not the app's own CSS: dependencies, builds, caches and the tests' samples.
+SKIP_DIRS = {
+    "node_modules",
+    ".venv",
+    "venv",
+    ".git",
+    ".next",
+    "dist",
+    "build",
+    "out",
+    "ui",
+    "tests",
+    "__pycache__",
+    ".pytest_cache",
+    ".ruff_cache",
+}
+
+
+def css_problems(css: str, where: str) -> list[str]:
+    """What breaks the style rules in one piece of an app's CSS."""
+    text = _COMMENT_RE.sub("", css)
+    problems = []
+    found = COLOUR_RE.search(text)
+    if found:
+        problems.append(
+            f"{where}: colour value {found.group(0)!r}: use the brand's tokens (var(--np-*))"
+        )
+    for value in _FONT_FAMILY_RE.findall(text):
+        if not _FONT_OK.match(value.strip()):
+            problems.append(
+                f"{where}: font-family {value.strip()!r}: use var(--np-font), "
+                "var(--np-font-heading) or var(--np-font-mono)"
+            )
+    for value in _FONT_SHORTHAND_RE.findall(text):
+        if "var(--np-font" not in value and value.strip() not in ("inherit", "initial", "unset"):
+            problems.append(f"{where}: font {value.strip()!r} names a font: use var(--np-font*)")
+    if "@font-face" in text:
+        problems.append(f"{where}: @font-face: the fonts come from /_brand/fonts.css")
+    if _IMPORT_RE.search(text):
+        problems.append(f"{where}: imports from elsewhere: only the app's own files")
+    for value in _RADIUS_RE.findall(text):
+        if not _RADIUS_OK.match(value.strip()):
+            problems.append(f"{where}: corner {value.strip()!r}: use var(--np-radius) (2 px)")
+    return problems
+
+
+def _extends_base(name: str, pages: dict[str, str], seen: set[str]) -> bool:
+    found = _EXTENDS_RE.search(pages.get(name, ""))
+    if not found:
+        return False
+    parent = found.group(1)
+    if parent == BASE_TEMPLATE:
+        return True
+    if parent in seen or parent not in pages:
+        return False
+    return _extends_base(parent, pages, seen | {parent})
+
+
+def style_problems(folder: Path, kind: str) -> list[str]:
+    """Where an app does not take its look from the kit (``nexpatch-app check``)."""
+    problems: list[str] = []
+    css_files = [
+        p for p in sorted(folder.rglob("*.css")) if not SKIP_DIRS & set(p.relative_to(folder).parts)
+    ]
+    for path in css_files:
+        rel = path.relative_to(folder).as_posix()
+        problems += css_problems(path.read_text(encoding="utf-8", errors="replace"), rel)
+    if kind == "container":
+        root = folder / "app" / "templates"
+        pages = (
+            {
+                p.relative_to(root).as_posix(): p.read_text(encoding="utf-8", errors="replace")
+                for p in sorted(root.rglob("*.html"))
+            }
+            if root.is_dir()
+            else {}
+        )
+        for name, text in pages.items():
+            if re.search(r"<html\b", text, re.I):
+                problems.append(
+                    f"app/templates/{name}: a page of its own (<html>): "
+                    f'{{% extends "{BASE_TEMPLATE}" %}} instead'
+                )
+            elif _EXTENDS_RE.search(text) and not _extends_base(name, pages, {name}):
+                problems.append(
+                    f"app/templates/{name}: does not extend {BASE_TEMPLATE} "
+                    "(directly or through another page)"
+                )
+            for i, block in enumerate(_STYLE_BLOCK_RE.findall(text)):
+                problems += css_problems(block, f"app/templates/{name} <style> {i + 1}")
+    else:
+        page = folder / "index.html"
+        if page.is_file():
+            html = page.read_text(encoding="utf-8", errors="replace")
+            for must in ("/_brand/tokens.css", "/_kit/app.css"):
+                if f'href="{must}"' not in html:
+                    problems.append(f'index.html does not link {must} (<link rel="stylesheet">)')
+            for i, block in enumerate(_STYLE_BLOCK_RE.findall(html)):
+                problems += css_problems(block, f"index.html <style> {i + 1}")
+    return problems
