@@ -6,17 +6,39 @@
       {% block content %}<h1>Offers</h1>{% endblock %}
       {% block scripts %}<script src="/static/offers.js"></script>{% endblock %}
 
-    The context has app_name (render() sets it) and user (platform.User or None);
-    kit comes from design.templates(). -#}
+    The context has app_name (render() sets it), app_title and user
+    (platform.User or None); kit comes from design.templates().
+
+    The top bar and footer are the platform's shell (plan 020, D133), the
+    same as home's, docs' and people's: the logo back to Home, then Home,
+    Docs and this app (the current one), the person's initials; below Home,
+    Docs, Your account and the style guide, in the installation's language
+    (NEXPATCH_LANGUAGE).
+
+    An app with several pages passes its own navigation as app_nav (a list
+    of design.NavGroup) and nav_current (the key of the page's NavItem): the
+    kit puts it in a side bar beside the content (a row of tabs on phones),
+    so every app is navigated the same way. -#}
+{%- set w = kit.words -%}
+{%- macro nav_link(item, current) -%}
+<a href="{{ item.href }}"
+  {%- if item.key and item.key == current %} aria-current="page"{% endif %}
+  {%- for k, v in item.data %} data-{{ k }}="{{ v }}"{% endfor %}
+  {%- if item.external %} target="_blank" rel="noopener"{% endif %}>{{ item.label }}</a>
+{%- endmacro -%}
 <!doctype html>
-<html lang="{% block lang %}en{% endblock %}">
+<html lang="{% block lang %}{{ kit.language }}{% endblock %}"{% if kit.skin %} data-skin="{{ kit.skin }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ app_name }}{% endblock %}</title>
   {#- The installation's brand first (apphost serves it; the app's generated
-      copy is the fallback), then the kit's CSS, which only uses var(--np-*). #}
+      copy is the fallback), its fonts, then the skin if the installation
+      chose one (NEXPATCH_SKIN: /_brand/skins/<skin>.css, more --np-* values),
+      then the kit's CSS, which only uses var(--np-*). #}
   <link rel="stylesheet" href="{{ kit.brand }}/tokens.css">
+  <link rel="stylesheet" href="{{ kit.brand }}/fonts.css">
+  {% if kit.skin %}<link rel="stylesheet" href="{{ kit.brand }}/skins/{{ kit.skin }}.css">{% endif %}
   <link rel="stylesheet" href="{{ kit.path }}/shell.css">
   <link rel="stylesheet" href="{{ kit.path }}/app.css">
   <link rel="icon" href="{{ kit.brand }}/icon.svg" type="image/svg+xml">
@@ -29,26 +51,54 @@
         <img class="np-logo-light" src="{{ kit.brand }}/logo.svg" alt="NexPatch">
         <img class="np-logo-dark" src="{{ kit.brand }}/logo-dark.svg" alt="NexPatch">
       </a>
-      <a class="np-app" href="/">{% block app_title %}{{ app_title or app_name }}{% endblock %}</a>
-      <nav class="np-nav" aria-label="Main">
-        {% if kit.shell.home %}<a href="{{ kit.shell.home }}">Home</a>{% endif %}
-        {% if kit.shell.docs %}<a href="{{ kit.shell.docs }}">Docs</a>{% endif %}
+      <nav class="np-nav" aria-label="{{ w.main }}">
+        {% if kit.shell.home %}<a href="{{ kit.shell.home }}">{{ w.home }}</a>{% endif %}
+        {% if kit.shell.docs %}<a href="{{ kit.shell.docs }}">{{ w.docs }}</a>{% endif %}
+        <a class="np-app" href="/" aria-current="page">{% block app_title %}{{ app_title or app_name }}{% endblock %}</a>
       </nav>
       <div class="np-me">
-        {% if user %}<span class="np-avatar" title="{{ user.display }}">{{ user.initials }}</span>
-        {% else %}<span class="np-who">not signed in</span>{% endif %}
+        {% if user %}<span class="np-avatar" title="{{ user.display }}">{{ user.initials }}</span>{% endif %}
       </div>
     </div>
   </header>
-  <main{% block main_class %}{% endblock %}>
-    {% block content %}{% endblock %}
+  {% if app_nav %}
+  <main class="np-with-side{% block main_more %}{% endblock %}">
+    <div class="np-layout">
+      <aside class="np-side">
+        <nav class="np-sidenav" aria-label="{{ w.sections }}">
+          {% for group in app_nav %}
+            {% if group.label %}<p class="np-group">{{ group.label }}</p>{% endif %}
+            <ul>
+              {% for item in group.items %}
+                <li>{{ nav_link(item, nav_current) }}
+                  {% if item.children %}
+                    <ul class="np-sub"{% if item.list_id %} id="{{ item.list_id }}"{% endif %}>
+                      {% for child in item.children %}<li>{{ nav_link(child, nav_current) }}</li>{% endfor %}
+                    </ul>
+                  {% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+          {% endfor %}
+        </nav>
+      </aside>
+      <div class="np-page">
+        {% block content %}{% endblock %}
+      </div>
+    </div>
   </main>
+  {% else %}
+  <main{% block main_class %}{% endblock %}>
+    {{ self.content() }}
+  </main>
+  {% endif %}
   <footer class="np-foot">
-    <nav class="np-wrap" aria-label="More">
-      {% if kit.shell.home %}<a href="{{ kit.shell.home }}">Home</a>{% endif %}
-      {% if kit.shell.docs %}<a href="{{ kit.shell.docs }}">Docs</a>{% endif %}
-      {% if kit.shell.account %}<a href="{{ kit.shell.account }}">Your account</a>{% endif %}
-      <span class="np-who">{% block footer %}A NexPatch app{% endblock %}</span>
+    <nav class="np-wrap" aria-label="{{ w.more }}">
+      {% if kit.shell.home %}<a href="{{ kit.shell.home }}">{{ w.home }}</a>{% endif %}
+      {% if kit.shell.docs %}<a href="{{ kit.shell.docs }}">{{ w.docs }}</a>{% endif %}
+      {% if kit.shell.account %}<a href="{{ kit.shell.account }}">{{ w.your_account }}</a>{% endif %}
+      <a href="{{ kit.brand }}/guide.html">{{ w.style_guide }}</a>
+      {% block footer %}{% endblock %}
     </nav>
   </footer>
   {% block scripts %}{% endblock %}

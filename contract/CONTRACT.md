@@ -167,12 +167,48 @@ its name, the caller, the status and the time, never its input or output.
 `design = "nexpatch/1"` is version 1 of the `--np-*` token contract (plan 020,
 D132): `--np-page`, `--np-card`, `--np-tile`, `--np-fg`, `--np-muted`,
 `--np-sep`, `--np-line`, `--np-chev`, `--np-accent`, `--np-accent-strong`,
-`--np-green`, `--np-red`, `--np-radius`, `--np-font`. Apps use only these,
-never colour values of their own (D213). A container page loads
+`--np-green`, `--np-red`, `--np-radius`, `--np-font`, and since plan 035
+(D243, additive) `--np-font-heading`, `--np-font-mono`, `--np-glass`,
+`--np-glass-border`, `--np-glass-blur`, `--np-glow-1` to `--np-glow-3`,
+`--np-state-working`, `--np-state-needs`, `--np-state-done`. Apps use only
+these, never colour values of their own (D213). A container page loads
 `/_brand/tokens.css` first (apphost serves the installation's brand; the
-kit's copy is the fallback), then `/_kit/*.css`, then its own. Pages load
-nothing from elsewhere: no CDN, no outside fonts (the kit's
-Content-Security-Policy).
+kit's copy is the fallback), then `/_brand/fonts.css`, the skin if one is
+set, then `/_kit/*.css`, then its own. Pages load nothing from elsewhere: no
+CDN, no outside fonts (the kit's Content-Security-Policy).
+
+## The style kit
+
+Every app **agrees to the style kit** it names in `design`: it takes its
+whole look from the kit and the installation's brand, and adds layout only.
+The rules (the company style guide, `/_brand/guide.md`, made checkable):
+
+| Rule | Where |
+|---|---|
+| Every page in `app/templates/` extends `nexpatch/base.html` (directly or through another page of the app); no page is an `<html>` document of its own or has a `<header>` (a top bar) of its own | container apps |
+| A static page links `/_brand/tokens.css` and `/_kit/app.css` | static apps |
+| The app's own CSS (every `.css` in the repository but dependencies, builds and tests) and every `<style>`: no colour value, no font by name (`var(--np-font)`, `var(--np-font-heading)`, `var(--np-font-mono)`), no `@font-face`, nothing imported from elsewhere, corners only `var(--np-radius)` (or `0`, `50%`) | all |
+
+`nexpatch-app check` refuses a contract 3 app that breaks them and warns
+for contracts 1 and 2 ("an error from contract 3").
+
+**One header and one navigation.** `base.html` brings the platform's shell
+(plan 020, D133), the same as home's, docs' and people's: the logo back to
+Home, then Home, Docs and the app as the current item, the person's
+initials; the footer with Home, Docs, Your account and the style guide; in
+the installation's language (`NEXPATCH_LANGUAGE`: `en`, `de`). An app's own
+pages are navigated with the kit's side bar: the page passes `app_nav` (a
+list of `design.NavGroup` of `design.NavItem`) and `nav_current`; on phones
+it is a row of tabs. The links come from `NEXPATCH_HOME_URL`,
+`NEXPATCH_DOCS_URL` and `NEXPATCH_ACCOUNT_URL` (apphost sets them).
+
+**Skins.** Because the look is only tokens, a skin is another set of them.
+The installation picks one per app with `NEXPATCH_SKIN=<skin>` (apphost,
+from site.toml; lowercase letters, digits and `-`): `base.html` sets
+`data-skin="<skin>"` on `<html>` and loads `/_brand/skins/<skin>.css` after
+`tokens.css`. An app never names or ships a skin; without one it shows the
+installation's brand as it is. Changing the brand or the skin changes every
+app at once, with no app release.
 
 ## Needs and grants
 
@@ -322,7 +358,7 @@ elsewhere and its form's `data-app` is the app's id. Contract 3's `tier`,
 
 | Check | What it refuses |
 |---|---|
-| `nexpatch-app check [DIR]` | an app.toml that breaks the schema; missing files; a Dockerfile without the labels or the build check; contract 1 after 2027-03-31; a `review_by` that has passed or is more than 183 days ahead; `personal = true` without the data handlers in `app/`. Warns on contracts 1 and 2 |
+| `nexpatch-app check [DIR]` | an app.toml that breaks the schema; missing files; a Dockerfile without the labels or the build check; contract 1 after 2027-03-31; a `review_by` that has passed or is more than 183 days ahead; `personal = true` without the data handlers in `app/`; for contract 3 an app that breaks [the style kit](#the-style-kit). Warns on contracts 1 and 2 (and on their style) |
 | `nexpatch-app check --live URL [DIR]` | a running app whose endpoints, metrics or well-known break the contract; for contract 3 also a `/_app/tools` that names other tools than app.toml (DIR's, else the current folder's, else well-known's `provides`), a tool without object schemas, an unknown tool not answered 404, a body that is not JSON not answered 400, and missing or wrong data endpoints when `personal = true` |
 | app-kit's canary (D254) | a kit release that breaks the templates or the canary apps: `v1` moves only when all pass |
 | apphost `deploy_app` | an image without the contract labels, a digest not from the `image` check run, an app not in `[[apps.app]]`, a contract it no longer accepts, missing data endpoints |
@@ -350,6 +386,18 @@ elsewhere and its form's `data-app` is the app's id. Contract 3's `tier`,
 then the steps above.
 
 ## Changelog
+
+### Style kit (app-kit 1.7.0, plan 035, additive)
+
+- [The style kit](#the-style-kit): `check` holds apps to it (contract 3:
+  error; 1 and 2: warning).
+- The kit's CSS follows the company style guide; `base.html` loads
+  `/_brand/fonts.css` (fonts in the fallback brand, the kit's own Inter copy
+  is gone) and the skin (`NEXPATCH_SKIN`).
+- The plan 035 tokens in the fallback brand.
+- One header and one navigation: the shell as the platform's (app as the
+  current item, style guide in the footer, `NEXPATCH_LANGUAGE`), the side
+  bar `app_nav`; `check` refuses a page with a `<header>` of its own.
 
 ### v3 (app-kit 1.5.0, plan 037, D253–D258)
 

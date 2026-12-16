@@ -13,7 +13,23 @@
    class "dark" or data-theme="dark" (Homepage, Tailwind and Starlight).
    Nothing but plain site.brand values below, no other Jinja: an
    installation's own tools (site-nexpatch's tools/platform.py) fill them
-   for static pages. */
+   for static pages.
+
+   Where the style comes from (#919): the rules and NexPatch's palette are the
+   website's design guide (https://nexpatch.ai/design.md, generated from its
+   src/app/globals.css); its "Platform key" column names the [brand] key of
+   each colour, and site-nexpatch's tools/brand_guide.py checks that NexPatch's
+   [brand] holds them. Readers of these names: home, docs, Keycloak, the gate
+   and error pages, Agent Floor (D191) and hosted apps through app-kit (D213).
+   Renaming a --np-* token or moving this file changes their contract: tell
+   app-kit (plan 030).
+
+   Plan 035 (D243) added, without renaming any: radius and the fonts from
+   [brand] (--np-font is the body font, --np-font-heading and --np-font-mono
+   beside it; fonts.css in the kit loads them, D241), the glass panels
+   (--np-glass, --np-glass-border, --np-glass-blur), the ambient glows
+   (--np-glow-1..3) and the agent states (--np-state-working, -needs,
+   -done). Additive: app-kit's design = "nexpatch/1" stays. */
 :root {
   --np-page: #ffffff;
   --np-card: #f2efec;
@@ -27,8 +43,19 @@
   --np-accent-strong: #7d2607;
   --np-green: #115e2d;
   --np-red: #9b1220;
-  --np-radius: 14px;
-  --np-font: -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif;
+  --np-radius: 2px;
+  --np-font: "Inter", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --np-font-heading: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --np-font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --np-glass-blur: 18px;
+  --np-glass: rgba(255, 255, 255, 0.72);
+  --np-glass-border: rgba(0, 0, 0, 0.08);
+  --np-glow-1: #ffb59e;
+  --np-glow-2: #b1c5ff;
+  --np-glow-3: #c7bfff;
+  --np-state-working: #c2410c;
+  --np-state-needs: #b45309;
+  --np-state-done: #115e2d;
 }
 @media (prefers-color-scheme: dark) {
   :root:not(.light):not([data-theme="light"]) {
@@ -44,6 +71,14 @@
     --np-accent-strong: #ffdbd0;
     --np-green: #22c55e;
     --np-red: #ffb4ab;
+    --np-glass: rgba(28, 27, 27, 0.55);
+    --np-glass-border: rgba(255, 255, 255, 0.09);
+    --np-glow-1: #ffb59e;
+    --np-glow-2: #b1c5ff;
+    --np-glow-3: #c7bfff;
+    --np-state-working: #ff571a;
+    --np-state-needs: #f59e0b;
+    --np-state-done: #22c55e;
   }
 }
 .dark,
@@ -60,4 +95,12 @@
   --np-accent-strong: #ffdbd0;
   --np-green: #22c55e;
   --np-red: #ffb4ab;
+  --np-glass: rgba(28, 27, 27, 0.55);
+  --np-glass-border: rgba(255, 255, 255, 0.09);
+  --np-glow-1: #ffb59e;
+  --np-glow-2: #b1c5ff;
+  --np-glow-3: #c7bfff;
+  --np-state-working: #ff571a;
+  --np-state-needs: #f59e0b;
+  --np-state-done: #22c55e;
 }

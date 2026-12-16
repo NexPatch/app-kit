@@ -1,35 +1,40 @@
-/* The page of a NexPatch app, design nexpatch/1 (NexPatch/app-kit): type,
-   cards, forms, buttons and lists, only from the --np-* tokens (tokens.css),
-   after shell.css. The class names are the ones app-template had before the
-   kit (card, muted, error, small, list), so pages keep working. Served by
-   the app itself under /_kit/: no CDN, no outside fonts. */
-@font-face {
-  font-family: "Inter";
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url("/_kit/inter.woff2") format("woff2");
-}
+/* The page of a NexPatch app, design nexpatch/1 (NexPatch/app-kit), in the
+   company style (the style guide at /_brand/guide.html, infra plan 035):
+   dark first, glass panels over a quiet glow, Space Grotesk headings with H2
+   in capitals, Inter text, JetBrains Mono labels and numbers, 2 px corners,
+   one accent action per view.
+
+   Only the --np-* tokens (tokens.css, then the skin, D213): no colour, font
+   or corner of its own, so an installation's brand or skin changes every
+   app at once. The fonts come from /_brand/fonts.css (base.html). The class
+   names are the ones app-template had before the kit (card, muted, error,
+   small, list), so pages keep working. */
 
 * { box-sizing: border-box; }
 html {
   font-family: var(--np-font);
+  font-weight: 400;
   color: var(--np-fg);
   background: var(--np-page);
-  line-height: 1.5;
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
 }
-body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
-
-/* The app's name next to the logo in the top bar. */
-.np-app {
-  font-weight: 600;
-  font-size: 15px;
-  color: var(--np-fg);
-  text-decoration: none;
-  padding-left: 16px;
-  border-left: 0.5px solid var(--np-sep);
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  /* The quiet glow the glass sits on (the guide's "ambient"). */
+  background:
+    radial-gradient(60vmax 50vmax at 0% 0%, color-mix(in srgb, var(--np-glow-1) 9%, transparent), transparent 70%),
+    radial-gradient(50vmax 45vmax at 100% 30%, color-mix(in srgb, var(--np-glow-2) 6%, transparent), transparent 70%),
+    radial-gradient(45vmax 40vmax at 40% 100%, color-mix(in srgb, var(--np-glow-3) 5%, transparent), transparent 70%);
+  background-attachment: fixed;
 }
+
+/* The app's own name in the top bar: the current item after Home and Docs,
+   as on the platform's pages (shell.css marks aria-current). */
+.np-nav .np-app { color: var(--np-fg); }
 .np-who { color: var(--np-muted); font-size: 14px; }
 
 main {
@@ -37,46 +42,126 @@ main {
   width: 100%;
   max-width: 46rem;
   margin: 0 auto;
-  padding: 32px 24px 0;
+  padding: 40px 24px 0;
 }
 main.wide { max-width: 1040px; }
 
-h1 { font-size: 1.75rem; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 0.75rem; }
-h2 { font-size: 1.2rem; margin: 1.75rem 0 0.5rem; }
-h3 { font-size: 1rem; margin: 1.25rem 0 0.4rem; }
+/* An app's own navigation (app_nav in base.html): the same side bar in
+   every app, a row of tabs on phones. */
+main.np-with-side { max-width: 1040px; }
+.np-layout { display: grid; grid-template-columns: 216px minmax(0, 1fr); gap: 40px; align-items: start; }
+.np-side { position: sticky; top: 76px; max-height: calc(100vh - 96px); overflow-y: auto; padding-bottom: 24px; }
+.np-sidenav ul { list-style: none; margin: 0; padding: 0; }
+.np-sidenav a {
+  display: block;
+  padding: 5px 10px;
+  color: var(--np-fg);
+  text-decoration: none;
+  border-left: 2px solid transparent;
+  border-radius: 0 var(--np-radius) var(--np-radius) 0;
+}
+.np-sidenav a:hover { background: var(--np-tile); color: var(--np-fg); }
+.np-sidenav a[aria-current] { border-left-color: var(--np-accent); background: var(--np-tile); font-weight: 600; }
+.np-group {
+  font-family: var(--np-font-mono, ui-monospace, monospace);
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--np-muted);
+  margin: 20px 0 6px 12px;
+}
+.np-sidenav .np-group:first-child { margin-top: 0; }
+.np-sub { margin: 2px 0 8px 12px !important; border-left: 0.5px solid var(--np-sep); }
+.np-sub a { font-size: 0.88em; padding: 3px 10px; color: var(--np-muted); }
+.np-sub a[aria-current] { color: var(--np-fg); font-weight: 500; }
+.np-page > h1:first-child { margin-top: 0; }
+@media (max-width: 860px) {
+  .np-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .np-side { position: static; max-height: none; overflow: visible; padding: 0; border-bottom: 0.5px solid var(--np-sep); }
+  .np-sidenav { display: flex; flex-wrap: wrap; gap: 4px; }
+  .np-sidenav ul, .np-sidenav li { display: contents; }
+  .np-group, .np-sub { display: none !important; }
+  .np-sidenav a { border-left: 0; border-bottom: 2px solid transparent; border-radius: 0; }
+  .np-sidenav a[aria-current] { border-bottom-color: var(--np-accent); }
+}
+
+/* Type: tight, bold headings against light text; H2 in capitals. */
+h1, h2, h3 {
+  font-family: var(--np-font-heading, var(--np-font));
+  font-weight: 700;
+  color: var(--np-fg);
+}
+h1 { font-size: 2.25rem; line-height: 1.05; letter-spacing: -0.04em; margin: 0 0 1rem; }
+h2 {
+  font-size: 1.35rem;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  margin: 2.25rem 0 0.75rem;
+}
+h3 { font-size: 1.05rem; line-height: 1.3; letter-spacing: -0.01em; margin: 1.5rem 0 0.5rem; }
 p { margin: 0 0 0.75rem; }
 a { color: var(--np-accent); }
 a:hover { color: var(--np-accent-strong); }
+code, kbd, samp, pre {
+  font-family: var(--np-font-mono, ui-monospace, monospace);
+  font-size: 0.88em;
+}
 code {
   background: var(--np-tile);
   padding: 0.05rem 0.35rem;
-  border-radius: 6px;
-  font-size: 0.9em;
-}
-
-.card {
-  background: var(--np-card);
   border-radius: var(--np-radius);
-  padding: 20px;
+}
+/* Small labels, numbers and badges: mono. */
+.label, .badge, .tag {
+  font-family: var(--np-font-mono, ui-monospace, monospace);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--np-muted);
+}
+.badge, .tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid var(--np-line);
+  border-radius: var(--np-radius);
+}
+.num { font-family: var(--np-font-mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; }
+
+/* Panels: glass over the glow. Depth from blur, never from shadows. */
+.card {
+  background: var(--np-glass, var(--np-card));
+  border: 1px solid var(--np-glass-border, var(--np-line));
+  -webkit-backdrop-filter: blur(var(--np-glass-blur, 18px)) saturate(1.3);
+  backdrop-filter: blur(var(--np-glass-blur, 18px)) saturate(1.3);
+  border-radius: var(--np-radius);
+  padding: 24px;
   margin: 16px 0;
 }
+.card > h2:first-child, .card > h3:first-child { margin-top: 0; }
 .muted { color: var(--np-muted); }
 .small { font-size: 0.85rem; }
 .error { color: var(--np-red); }
 .ok { color: var(--np-green); }
 
+/* Agent states: always these colours (the guide's rule 6). */
+.state-working { color: var(--np-state-working); }
+.state-needs { color: var(--np-state-needs); }
+.state-done { color: var(--np-state-done); }
+
 form { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: flex-start; }
 form.stack { flex-direction: column; align-items: stretch; }
 label { font-size: 0.9rem; color: var(--np-muted); }
-input[type="text"], input[type="email"], input[type="number"], input[type="date"],
-input[type="search"], select, textarea {
+input:not([type]), input[type="text"], input[type="email"], input[type="number"], input[type="date"],
+input[type="search"], input[type="url"], input[type="password"], input[type="tel"],
+input[type="time"], input[type="datetime-local"], select, textarea {
   flex: 1;
   min-width: 12rem;
   padding: 0.55rem 0.75rem;
   font: inherit;
   color: var(--np-fg);
-  border: 0.5px solid var(--np-sep);
-  border-radius: 10px;
+  border: 1px solid var(--np-sep);
+  border-radius: var(--np-radius);
   background: var(--np-page);
 }
 input:focus-visible, select:focus-visible, textarea:focus-visible,
@@ -84,20 +169,29 @@ button:focus-visible, a:focus-visible {
   outline: 2px solid var(--np-accent);
   outline-offset: 2px;
 }
+
+/* Buttons: the accent one is the view's main action; .secondary is quiet glass. */
 button, .button {
   display: inline-block;
-  padding: 0.55rem 1.1rem;
+  padding: 0.6rem 1.15rem;
   font: inherit;
-  font-weight: 600;
-  border: 0;
-  border-radius: 999px;
-  background: var(--np-fg);
+  font-weight: 500;
+  line-height: 1.3;
+  border: 1px solid transparent;
+  border-radius: var(--np-radius);
+  background: var(--np-accent);
   color: var(--np-page);
   cursor: pointer;
   text-decoration: none;
+  transition: background 0.2s, border-color 0.2s, color 0.2s;
 }
 button:hover, .button:hover { background: var(--np-accent-strong); color: var(--np-page); }
-button.secondary { background: var(--np-tile); color: var(--np-fg); }
+button.secondary, .button.secondary {
+  background: var(--np-glass, var(--np-tile));
+  border-color: var(--np-glass-border, var(--np-line));
+  color: var(--np-fg);
+}
+button.secondary:hover, .button.secondary:hover { border-color: var(--np-accent); color: var(--np-fg); }
 button:disabled { opacity: 0.6; cursor: wait; }
 
 ul.list { list-style: none; padding: 0; margin: 0; }
@@ -105,5 +199,16 @@ ul.list li { padding: 0.65rem 0; border-bottom: 0.5px solid var(--np-sep); }
 ul.list li:last-child { border-bottom: 0; }
 
 table { width: 100%; border-collapse: collapse; }
-th, td { text-align: left; padding: 0.5rem 0.4rem; border-bottom: 0.5px solid var(--np-sep); }
-th { font-size: 0.85rem; color: var(--np-muted); font-weight: 600; }
+th, td { text-align: left; padding: 0.55rem 0.5rem; border-bottom: 0.5px solid var(--np-sep); }
+th {
+  font-family: var(--np-font-mono, ui-monospace, monospace);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--np-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
