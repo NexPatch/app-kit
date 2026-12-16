@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.1](https://github.com/NexPatch/app-kit/compare/v1.6.0...v1.6.1) (2026-12-16)
+
+
+### Dokumentation
+
+* README's encryption example in ruff's format ([afddb18](https://github.com/NexPatch/app-kit/commit/afddb1884bdaca4eca7f3af73d2ef1979780b894))
+
 ## [1.6.0](https://github.com/NexPatch/app-kit/compare/v1.5.1...v1.6.0) (2026-12-16)
 
 
