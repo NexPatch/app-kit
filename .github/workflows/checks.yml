@@ -33,7 +33,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install
-        run: uv sync --locked --extra web
+        run: uv sync --locked --extra web --extra crypto
       - name: Lint
         run: |
           uv run --no-sync ruff check .

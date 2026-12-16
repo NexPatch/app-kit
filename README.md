@@ -294,6 +294,7 @@ uv pip install --system "nexpatch-app[web] @ https://github.com/NexPatch/app-kit
 | `config` | read and check app.toml, the labels | standard library |
 | `platform` | `setup(app)` (`/_app/health/live`, `/_app/health/ready`, `/_app/metrics`, a contract 1 app's health path, `/.well-known/nexpatch-app`, contract 3's `/_app/tools` and `/_app/data/`, `/_kit/`, `/_brand/`, security headers, request metrics, request id, JSON logs); `add_check`, `metrics`; the signed-in person from the gate; database, volume, model relay, AgenticOS agents through the relay; `tool`, `call_tool`, `data_export`, `data_delete`; forms | `[web]` |
 | `tools` | what `platform` re-exports for contract 3's tools and data endpoints | `[web]` |
+| `crypto` | what `platform` re-exports to encrypt the app's own files with the data key (`DATA_KEY_FILE`): `encrypt`, `decrypt`, `write_encrypted`, `read_encrypted`; see [Encrypt the app's files](#encrypt-the-apps-files) | `[crypto]` |
 | `telemetry` | what `platform` re-exports for health, metrics and logs | `[web]` |
 | `db` | the app's SQL migrations, in order, once each | psycopg (the app's) |
 | `design` | `templates(dir)` with `nexpatch/base.html`; `bundle()` for static pages | `[web]` for `templates` |
@@ -306,6 +307,34 @@ uv pip install --system "nexpatch-app[web] @ https://github.com/NexPatch/app-kit
 "kind", "template", "design", "version", "revision"}`; version and revision
 come from the image (`APP_VERSION`, `APP_REVISION`, set by the Dockerfile);
 `template` is null in a contract 1 app.
+
+## Encrypt the app's files
+
+apphost (0.11.0 or newer) gives every app with `volume` a key in the file
+`DATA_KEY_FILE` names: 32 random bytes as URL-safe Base64, made once, never
+replaced, in the same restic backup as the volume. With the `crypto` extra
+(`nexpatch-app[web,crypto]`, which brings `cryptography`) the app encrypts
+what it stores in `/data`:
+
+```python
+from nexpatch_app import platform
+
+platform.write_encrypted(path, json.dumps(interview).encode())  # atomic
+interview = json.loads(platform.read_encrypted(path))           # also reads an old plain file
+token = platform.encrypt(data); data = platform.decrypt(token)  # bytes in, bytes out
+platform.add_check("data_key", platform.check_data_key)          # not ready without a usable key
+```
+
+The format is Fernet (AES-128-CBC with HMAC-SHA256): a changed or foreign file
+raises `platform.DecryptError` instead of being read. `read_encrypted` returns a
+file that is not a token as it is, so files written before encryption still
+read; write them back to encrypt them, then pass `allow_plain=False`. The file
+may hold several keys, one per line: the first encrypts, all decrypt.
+
+What it protects: a copied disk or snapshot. Backups are protected by restic
+only (the key is in the same backup), and nothing here protects against root
+on the host. Locally, point `DATA_KEY_FILE` at a file with a key from
+`python -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())'`.
 
 ## Design: the brand's tokens, no colours of its own (D213)
 
