@@ -226,6 +226,7 @@ def test_container_pages_of_their_own_are_refused(tmp_path):
             "own.html": "<!doctype html><html><body>x</body></html>",
             "other.html": '{% extends "something/else.html" %}',
             "styled.html": '{% extends "nexpatch/base.html" %}<style>.a{color:#fff}</style>',
+            "bar.html": '{% extends "nexpatch/base.html" %}<header>My nav</header>',
         },
         ".a { border-radius: 12px; }",
     )
@@ -234,3 +235,76 @@ def test_container_pages_of_their_own_are_refused(tmp_path):
     assert "own.html: a page of its own" in problems
     assert "other.html: does not extend nexpatch/base.html" in problems
     assert "styled.html <style> 1: colour value" in problems
+    assert "bar.html: a top bar of its own" in problems
+
+
+def _render(monkeypatch, env: dict[str, str] | None = None, **context) -> str:
+    for key, value in (env or {}).items():
+        monkeypatch.setenv(key, value)
+    cfg = appconfig.parse(CONTAINER)
+    app = FastAPI()
+    platform.setup(app, config=cfg)
+    templates = design.templates(ROOT / "tests" / "pages")
+
+    @app.get("/")
+    def home(request: Request):
+        return templates.TemplateResponse(
+            request, "page.html", {"app_name": cfg.name, "app_title": "Offers", **context}
+        )
+
+    return TestClient(app).get("/").text
+
+
+def test_the_shell_is_the_platforms(monkeypatch):
+    """The same top bar and footer as home, docs and people (D133): Home,
+    Docs, then the app as the current item; the footer has the style guide."""
+    html = _render(monkeypatch)
+    top = html[html.index('<nav class="np-nav"') : html.index("</nav>")]
+    order = [top.index(p) for p in (">Home<", ">Docs<", 'aria-current="page">Offers<')]
+    assert order == sorted(order)
+    foot = html[html.index('<footer class="np-foot">') :]
+    assert '<a href="/_brand/guide.html">Style guide</a>' in foot
+    assert '<html lang="en"' in html
+    assert "np-sidenav" not in html
+
+
+def test_the_shell_speaks_the_installations_language(monkeypatch):
+    html = _render(monkeypatch, {"NEXPATCH_LANGUAGE": "de"})
+    assert '<html lang="de"' in html
+    for word in (">Start<", ">Doku<", ">Styleguide<", 'aria-label="Hauptmenü"'):
+        assert word in html
+    assert design.WORDS["de"].keys() == design.WORDS["en"].keys()
+
+
+def test_an_unknown_language_is_english(monkeypatch):
+    monkeypatch.setenv("NEXPATCH_LANGUAGE", "<x>")
+    assert design.language() == "en"
+
+
+def test_the_apps_own_navigation_is_the_kits_side_bar(monkeypatch):
+    nav = [
+        design.NavGroup("", (design.NavItem("Overview", "/", "home"),)),
+        design.NavGroup(
+            "Brand <b>",
+            (
+                design.NavItem(
+                    "Guide",
+                    "/guide",
+                    "guide",
+                    children=(design.NavItem("Logo", "/guide#logo", data=(("chapter", "logo"),)),),
+                    list_id="chapters",
+                ),
+                design.NavItem("guide.md", "/_brand/guide.md", external=True),
+            ),
+        ),
+    ]
+    html = _render(monkeypatch, app_nav=nav, nav_current="guide")
+    assert '<main class="np-with-side">' in html
+    assert '<nav class="np-sidenav" aria-label="Sections">' in html
+    assert '<a href="/guide" aria-current="page">Guide</a>' in html
+    assert '<a href="/">Overview</a>' in html
+    assert '<ul class="np-sub" id="chapters">' in html
+    assert '<a href="/guide#logo" data-chapter="logo">Logo</a>' in html
+    assert 'target="_blank" rel="noopener">guide.md</a>' in html
+    assert "Brand &lt;b&gt;" in html and "<b>" not in html
+    assert html.count("<h1>A page</h1>") == 1

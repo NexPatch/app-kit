@@ -363,6 +363,21 @@ and an app another skin, without changing the app. The kit's CSS follows the
 company style guide (`/_brand/guide.md`: Space Grotesk headings, H2 in
 capitals, mono labels, 2 px corners, glass panels over a glow).
 
+**One header, one navigation.** The top bar and footer are the platform's
+shell, the same as home's: Home, Docs, the app as the current item, the
+style guide in the footer, in `NEXPATCH_LANGUAGE`. An app with several pages
+passes `app_nav` and `nav_current` to its pages and gets the kit's side bar:
+
+```python
+from nexpatch_app.design import NavGroup, NavItem
+
+NAV = [
+    NavGroup("", (NavItem("Overview", "/", "home"),)),
+    NavGroup("Offers", (NavItem("Open", "/open", "open"), NavItem("Sent", "/sent", "sent"))),
+]
+templates.TemplateResponse(request, "open.html", {..., "app_nav": NAV, "nav_current": "open"})
+```
+
 **Every app agrees to the style kit** (contract, "The style kit"):
 `nexpatch-app check` refuses a contract 3 app whose pages do not extend
 `nexpatch/base.html` or whose CSS carries a colour, a font name, a font

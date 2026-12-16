@@ -185,12 +185,22 @@ The rules (the company style guide, `/_brand/guide.md`, made checkable):
 
 | Rule | Where |
 |---|---|
-| Every page in `app/templates/` extends `nexpatch/base.html` (directly or through another page of the app); no page is an `<html>` document of its own | container apps |
+| Every page in `app/templates/` extends `nexpatch/base.html` (directly or through another page of the app); no page is an `<html>` document of its own or has a `<header>` (a top bar) of its own | container apps |
 | A static page links `/_brand/tokens.css` and `/_kit/app.css` | static apps |
 | The app's own CSS (every `.css` in the repository but dependencies, builds and tests) and every `<style>`: no colour value, no font by name (`var(--np-font)`, `var(--np-font-heading)`, `var(--np-font-mono)`), no `@font-face`, nothing imported from elsewhere, corners only `var(--np-radius)` (or `0`, `50%`) | all |
 
 `nexpatch-app check` refuses a contract 3 app that breaks them and warns
 for contracts 1 and 2 ("an error from contract 3").
+
+**One header and one navigation.** `base.html` brings the platform's shell
+(plan 020, D133), the same as home's, docs' and people's: the logo back to
+Home, then Home, Docs and the app as the current item, the person's
+initials; the footer with Home, Docs, Your account and the style guide; in
+the installation's language (`NEXPATCH_LANGUAGE`: `en`, `de`). An app's own
+pages are navigated with the kit's side bar: the page passes `app_nav` (a
+list of `design.NavGroup` of `design.NavItem`) and `nav_current`; on phones
+it is a row of tabs. The links come from `NEXPATCH_HOME_URL`,
+`NEXPATCH_DOCS_URL` and `NEXPATCH_ACCOUNT_URL` (apphost sets them).
 
 **Skins.** Because the look is only tokens, a skin is another set of them.
 The installation picks one per app with `NEXPATCH_SKIN=<skin>` (apphost,
@@ -385,6 +395,9 @@ then the steps above.
   `/_brand/fonts.css` (fonts in the fallback brand, the kit's own Inter copy
   is gone) and the skin (`NEXPATCH_SKIN`).
 - The plan 035 tokens in the fallback brand.
+- One header and one navigation: the shell as the platform's (app as the
+  current item, style guide in the footer, `NEXPATCH_LANGUAGE`), the side
+  bar `app_nav`; `check` refuses a page with a `<header>` of its own.
 
 ### v3 (app-kit 1.5.0, plan 037, D253–D258)
 
