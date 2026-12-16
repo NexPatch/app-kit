@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.8.0](https://github.com/NexPatch/app-kit/compare/v1.7.0...v1.8.0) (2026-12-16)
+
+
+### Neue Funktionen
+
+* Sign out in the person's menu ([e352402](https://github.com/NexPatch/app-kit/commit/e352402676cf5fcc3fe8e80038d58ff2b718278f))
+* the person's menu behind the initials, as on home ([31add68](https://github.com/NexPatch/app-kit/commit/31add68ec3f06deca43e0a66e0f3f15fed7a8895))
+* the person's menu behind the initials, as on home ([d1cfb87](https://github.com/NexPatch/app-kit/commit/d1cfb8797d55d17df2ea2c2446546ff910de263c))
+
 ## [1.7.0](https://github.com/NexPatch/app-kit/compare/v1.6.1...v1.7.0) (2026-12-16)
 
 
