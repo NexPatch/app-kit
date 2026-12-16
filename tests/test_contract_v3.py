@@ -494,3 +494,14 @@ def test_app_toml_round_trips_contract_3():
         import tomllib
 
         assert appconfig.parse(tomllib.loads(cli.app_toml(cfg))) == cfg
+
+
+def test_call_tool_prefers_the_tools_token(relay, monkeypatch, tmp_path):
+    """apphost gives an app with a grant `uses` TOOLS_API_KEY_FILE."""
+    seen, answer = relay
+    key = tmp_path / "tools_key"
+    key.write_text("tools-token")
+    monkeypatch.setenv("TOOLS_API_KEY_FILE", str(key))
+    asyncio.run(platform.call_tool("crm", "list_customers", {}, transport=answer()))
+    (request,) = seen
+    assert request.headers["authorization"] == "Bearer tools-token"

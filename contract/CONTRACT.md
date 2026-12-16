@@ -94,8 +94,9 @@ arguments.
 | `health` | all | contract 1: app.toml's path; 2 and 3: `/_app/health/ready` |
 | `contract`, `id`, `owner`, `kind`, `design` | all | as app.toml |
 | `template` | 2, 3 | as app.toml |
-| `tier`, `review_by` | 3 | as app.toml |
-| `personal` | 3 | `true` or `false` (`[data] personal`) |
+| `tier`, `review_by` | 3 | as app.toml (apphost reads a missing `tier` as `internal`; `review_by` is required) |
+| `personal` | 3 | `true` or `false` (`[data] personal`); apphost reads a missing one as `false` |
+| `provides` | 3 | the names of `[[provides]]`, comma-separated in app.toml's order; empty for none |
 
 Plus `org.opencontainers.image.revision`: the full commit the image was built
 from. The image is one plain manifest (no provenance), pushed as
@@ -185,7 +186,7 @@ gives each granted need as environment:
 | `volume` | `DATA_DIR` (`/data`, the only writable place besides `/tmp`) |
 | `model` | `LLM_BASE_URL`, `LLM_API_KEY_FILE`, `LLM_MODEL` (the relay to the company model) |
 | `agents` | `AGENTS_URL`, `AGENTS_API_KEY_FILE` (the relay to granted AgenticOS agents) |
-| tools of other apps | `TOOLS_URL` (the relay), with the relay token of `AGENTS_API_KEY_FILE` or `LLM_API_KEY_FILE` |
+| tools of other apps (a grant `uses`) | `TOOLS_URL` (the relay, `http://relay:8080`), `TOOLS_API_KEY_FILE` (the relay token), `TOOLS` (the grants) |
 
 Grants in `site.toml` (contract 3 adds the last two):
 
@@ -223,9 +224,13 @@ through tools; an agent is for judgement** (summarise, decide, write).
 A call goes **only through the relay**: `POST ${TOOLS_URL}/tools/<app>/<tool>`
 with the caller's relay token. The relay answers 403 without the grant,
 checks the body against the target's input schema, adds
-`X-NexPatch-Caller`, passes on `X-Forwarded-User`/`-Email`, allows 60 calls a
-minute per caller and 1 MiB each way, and logs caller, target, tool, status
-and time, never bodies.
+`X-NexPatch-Caller` (the caller's app id, or `agent:<name>`), passes on
+`X-Forwarded-User`/`-Email`, allows 60 calls a minute per caller and 1 MiB
+each way, and logs caller, target, tool, status and time, never bodies. Its
+own errors are `{"error": "..."}` too. At deploy, apphost refuses a contract 3
+image whose `/_app/tools` does not answer, names other tools than the label
+`ai.nexpatch.app.provides`, or serves schemas that are not valid JSON Schema
+2020-12.
 
 Removing or changing a tool's input incompatibly is a breaking change of the
 providing app (its major version).
@@ -331,10 +336,11 @@ elsewhere and its form's `data-app` is the app's id. Contract 3's `tier`,
    within 183 days>"` and a `[data]` table (`personal`, `owns`,
    `reads_from`); `[[provides]]` for each tool the app offers.
 2. pyproject.toml: the kit's wheel 1.5.0 or newer, `uv lock`.
-3. Dockerfile: add `APP_TIER APP_REVIEW_BY APP_PERSONAL` to both `ARG`
-   lines and the labels `ai.nexpatch.app.tier="$APP_TIER"`,
+3. Dockerfile: add `APP_TIER APP_REVIEW_BY APP_PERSONAL APP_PROVIDES` to
+   both `ARG` lines and the labels `ai.nexpatch.app.tier="$APP_TIER"`,
    `ai.nexpatch.app.review_by="$APP_REVIEW_BY"`,
-   `ai.nexpatch.app.personal="$APP_PERSONAL"` (copy from a new app's
+   `ai.nexpatch.app.personal="$APP_PERSONAL"`,
+   `ai.nexpatch.app.provides="$APP_PROVIDES"` (copy from a new app's
    Dockerfile).
 4. With `personal = true`: `platform.data_export` and `platform.data_delete`.
 5. `uv run nexpatch-app check`, `uv run pytest`, then run the app and
@@ -350,7 +356,8 @@ then the steps above.
 - This document and `app.schema.json` are the contract's only home (D253);
   the kit's releases are tested by a canary before `v1` moves (D254).
 - New keys `tier`, `review_by` (required) and the labels
-  `ai.nexpatch.app.tier`, `.review_by`, `.personal` (D255).
+  `ai.nexpatch.app.tier`, `.review_by`, `.personal`, `.provides` (D255;
+  `.provides` from app-kit 1.5.1).
 - `[[provides]]`, `GET /_app/tools`, `POST /_app/tools/<name>`, the relay's
   `/tools/` and `/mcp/` routes, grants `uses` and `tools_for_agents` (D256,
   D257).
