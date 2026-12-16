@@ -4,7 +4,6 @@ Listens on all addresses at ``$PORT``, which apphost sets from the image's
 label; without it, on the port in app.toml.
 """
 
-import logging
 import os
 from pathlib import Path
 
@@ -13,7 +12,6 @@ from nexpatch_app import config as appconfig
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     app_toml = Path(__file__).resolve().parent.parent / "app.toml"
     port = int(os.environ.get("PORT") or appconfig.load(app_toml).port)
     uvicorn.run(
@@ -24,6 +22,9 @@ def main() -> None:
         # scheme and client address it forwards are trusted.
         proxy_headers=True,
         forwarded_allow_ips="*",
+        # platform.setup logs JSON lines (with the request id); uvicorn keeps them.
+        log_config=None,
+        access_log=False,
     )
 
 

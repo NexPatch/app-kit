@@ -38,6 +38,7 @@ def test_setup_healthz_and_well_known(client, monkeypatch):
         "name": "angebote",
         "owner": "fabian",
         "kind": "container",
+        "template": None,
         "design": "nexpatch/1",
         "version": "0.0.0",
         "revision": "unknown",

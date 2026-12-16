@@ -5,6 +5,7 @@ import pytest
 
 from nexpatch_app import cli
 from nexpatch_app import config as appconfig
+from tests.test_config import CONTAINER
 
 
 def test_new_container(tmp_path, capsys):
@@ -13,6 +14,8 @@ def test_new_container(tmp_path, capsys):
     assert code == 0
     cfg = appconfig.load(target / "app.toml")
     assert (cfg.name, cfg.owner, cfg.kind, cfg.title) == ("offers", "fabian", "container", "Offers")
+    assert (cfg.contract, cfg.template, cfg.needs) == (2, "web", ("database",))
+    assert "health" not in (target / "app.toml").read_text()
     assert appconfig.ID_RE.match(cfg.id) and cfg.id != appconfig.TEMPLATE_ID
     for path in (
         "Dockerfile",
@@ -234,11 +237,15 @@ def test_bundle_is_for_static_apps(tmp_path):
 def test_app_toml_round_trips():
     cfg = cli.new_config("x-y", "fabian", title='Say "hi" — ü')
     assert appconfig.parse(tomllib.loads(cli.app_toml(cfg))) == cfg
-    static = cli.new_config("x-y", "fabian", kind="static")
-    assert appconfig.parse(tomllib.loads(cli.app_toml(static))) == static
+    for template in ("page", "jobs"):
+        other = cli.new_config("x-y", "fabian", template=template)
+        assert appconfig.parse(tomllib.loads(cli.app_toml(other))) == other
+    v1 = appconfig.parse(CONTAINER)
+    assert appconfig.parse(tomllib.loads(cli.app_toml(v1))) == v1
 
 
-@pytest.mark.parametrize("kind", ["container", "static"])
-def test_skeleton_files_are_deterministic(kind):
-    cfg = cli.new_config("same", "fabian", kind=kind, app_id="app_7kq2m9x4tc")
-    assert cli.skeleton_files(cfg) == cli.skeleton_files(cfg)
+@pytest.mark.parametrize("template", ["page", "web", "jobs"])
+def test_template_files_are_deterministic(template, app_templates):
+    cfg = cli.new_config("same", "fabian", template=template, app_id="app_7kq2m9x4tc")
+    manifest = cli.load_manifest(app_templates)
+    assert cli.template_files(cfg, manifest) == cli.template_files(cfg, manifest)

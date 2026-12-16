@@ -39,7 +39,7 @@ jobs:
           uv run --no-sync ruff check .
           uv run --no-sync ruff format --check .
       - name: Shell scripts
-        run: shellcheck .githooks/pre-push src/nexpatch_app/skeleton/container/dot-githooks/pre-push
+        run: shellcheck .githooks/pre-push tests/fixtures/app-template/base/dot-githooks/pre-push
       - name: The fallback brand tokens are generated, not edited
         run: uv run --no-sync python scripts/gen_tokens.py --check
       - name: Tests
