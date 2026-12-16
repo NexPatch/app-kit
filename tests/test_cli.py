@@ -14,7 +14,7 @@ def test_new_container(tmp_path, capsys):
     assert code == 0
     cfg = appconfig.load(target / "app.toml")
     assert (cfg.name, cfg.owner, cfg.kind, cfg.title) == ("offers", "fabian", "container", "Offers")
-    assert (cfg.contract, cfg.template, cfg.needs) == (2, "web", ("database",))
+    assert (cfg.contract, cfg.template, cfg.needs) == (3, "web", ("database",))
     assert "health" not in (target / "app.toml").read_text()
     assert appconfig.ID_RE.match(cfg.id) and cfg.id != appconfig.TEMPLATE_ID
     for path in (

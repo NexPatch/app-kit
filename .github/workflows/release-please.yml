@@ -4,9 +4,16 @@
 #
 # - the wheel nexpatch_app-<version>-py3-none-any.whl is attached to it: apps
 #   depend on that URL (README.md, "Install");
-# - the major tag (v1) moves to the release's commit, so every app's
+# - the canary (canary.yml, infra plan 037, D254) runs the release in the
+#   templates and in the canary apps; a failure opens an issue and stops here;
+# - only then the major tag (v1) moves to the release's commit, so every app's
 #   `uses: NexPatch/app-kit/.github/workflows/app.yml@v1` runs the newest
 #   v1.x.y. A breaking change is a new major (v2), never a move of v1 across it.
+#
+# After a failed canary, fix the cause and re-run the failed jobs of this run
+# (the canary, then the move). A hotfix may skip a canary that fails for a
+# reason unrelated to it only by moving v1 by hand, with the reason in the
+# release notes (README.md, "Versions").
 name: release-please
 
 on:
@@ -61,6 +68,47 @@ jobs:
           test -f "$wheel"
           gh release upload "$TAG" "$wheel" --clobber
           sha256sum "$wheel" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  canary:
+    needs: [release-please, publish]
+    if: needs.release-please.outputs.release_created == 'true'
+    uses: ./.github/workflows/canary.yml
+    with:
+      ref: ${{ needs.release-please.outputs.tag_name }}
+    secrets:
+      CANARY_TOKEN: ${{ secrets.CANARY_TOKEN }}
+
+  canary-failed:
+    needs: [release-please, canary]
+    if: failure() && needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - name: An issue on app-kit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "Canary failed for $TAG: v1 did not move" \
+            --body "The canary (infra plan 037, D254) failed for $TAG, so \`v1\` still points at the previous release. Run: $RUN
+
+          Fix the cause, then re-run the failed jobs of that run. If the secret CANARY_TOKEN is missing, see .github/workflows/canary.yml for what to create."
+
+  move-major:
+    needs: [release-please, publish, canary]
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          fetch-depth: 0
       - name: Move the major tag
         env:
           TAG: ${{ needs.release-please.outputs.tag_name }}

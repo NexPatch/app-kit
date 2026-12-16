@@ -1,4 +1,4 @@
-"""Read and check an app's ``app.toml`` (contract v1 or v2); the image's labels.
+"""Read and check an app's ``app.toml`` (contract v1, v2 or v3); the image's labels.
 
 Standard library only: CI and the Dockerfile run this module with a bare
 Python, before (or without) the app's other packages.
@@ -8,13 +8,17 @@ Python, before (or without) the app's other packages.
     python -m nexpatch_app.config --build-args   # KEY=value lines (build-push-action)
     python -m nexpatch_app.config --check        # in the Dockerfile: APP_* build args = app.toml
 
-The published definition of the contract is ``contract/app.schema.json`` in
-NexPatch/app-kit; the rules below implement it, and the kit's tests check
-that both agree. apphost refuses an image whose labels break them.
+The published definition of the contract is ``contract/app.schema.json`` and
+``contract/CONTRACT.md`` in NexPatch/app-kit; the rules below implement it,
+and the kit's tests check that both agree. apphost refuses an image whose
+labels break them. Rules that depend on the day (contract 3's ``review_by``
+window, contract 1's end) are ``nexpatch-app check``'s, never this module's:
+a running app never fails because a date passed.
 """
 
 from __future__ import annotations
 
+import datetime as dt
 import os
 import re
 import secrets
@@ -23,11 +27,13 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# The contract `nexpatch-app new` writes; every tool accepts all of CONTRACTS.
+# The newest contract; every tool accepts all of CONTRACTS. `nexpatch-app new`
+# writes the one app-template's template.toml names (2 when it names none).
 # Contract 1 is accepted until every live app is on 2, at the latest 2027-03-31
-# (NexPatch/infra plan 036, D249).
-CONTRACT = 2
-CONTRACTS = (1, 2)
+# (NexPatch/infra plan 036, D249); contract 3 is plan 037 (D253-D258).
+CONTRACT = 3
+CONTRACTS = (1, 2, 3)
+CONTRACT_1_UNTIL = dt.date(2027, 3, 31)
 
 # The id: "app_" and 10 characters of Crockford's base32 (no i, l, o, u), so
 # it reads aloud without doubt. Set once by `nexpatch-app new`, never changed.
@@ -61,6 +67,30 @@ LIVE_PATH = "/_app/health/live"
 READY_PATH = "/_app/health/ready"
 METRICS_PATH = "/_app/metrics"
 
+# Contract v3 (plan 037): owner and tier (D255), provided tools (D256), data (D258).
+TIERS = ("internal", "showcase")
+DEFAULT_TIER = "internal"
+DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+# review_by is at most this many days after the day it is checked (about six months).
+REVIEW_MAX_DAYS = 183
+# What `nexpatch-app new` sets: the day it runs plus this.
+REVIEW_NEW_DAYS = 180
+TOOL_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
+TOOL_DESCRIPTION_MAX = 200
+PROVIDES_MAX = 20
+PROVIDES_KEYS = ("name", "description")
+DATA_KEYS = ("personal", "owns", "reads_from")
+OWNS_MAX = 10
+OWNS_TEXT_MAX = 200
+READS_FROM_RE = re.compile(
+    r"^(nexana:[a-z][a-z0-9_-]{0,62}|keycloak:people|drive"
+    r"|app:([a-z][a-z0-9-]{1,29}|app_[0-9a-hjkmnp-tv-z]{10}))$"
+)
+# Contract v3's fixed endpoints of a container app (app-kit answers them).
+TOOLS_PATH = "/_app/tools"
+DATA_EXPORT_PATH = "/_app/data/export"
+DATA_DELETE_PATH = "/_app/data/delete"
+
 AUDIENCES = ("members", "public")
 RECIPIENT_RE = re.compile(
     r"^(mail:[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"
@@ -71,19 +101,40 @@ FIELDS_RE = re.compile(r"^(?!/)(?!.*\.\.)[A-Za-z0-9._/-]+\.json$")
 
 COMMON_KEYS = ("contract", "id", "name", "kind", "owner", "title", "description", "design")
 V2_KEYS = ("template",)
-CONTAINER_KEYS = ("port", "health", "needs")
+V3_KEYS = ("tier", "review_by", "provides", "data")
+CONTAINER_KEYS = ("port", "health", "needs", "provides")
 STATIC_KEYS = ("audience", "recipient", "fields")
-KEYS = frozenset(COMMON_KEYS + V2_KEYS + CONTAINER_KEYS + STATIC_KEYS)
+KEYS = frozenset(COMMON_KEYS + V2_KEYS + V3_KEYS + CONTAINER_KEYS + STATIC_KEYS)
 
 LABEL_PREFIX = "ai.nexpatch.app."
 # The labels apphost reads, in this order; the build arg of each is APP_<KEY>.
-# Contract v2 adds "template" (ai.nexpatch.app.template, APP_TEMPLATE).
+# Contract v2 adds "template" (ai.nexpatch.app.template, APP_TEMPLATE); contract
+# v3 adds "tier", "review_by" and "personal" ("true" or "false").
 LABEL_KEYS = ("name", "port", "health", "needs", "contract", "id", "owner", "kind", "design")
 LABEL_KEYS_V2 = (*LABEL_KEYS, "template")
+LABEL_KEYS_V3 = (*LABEL_KEYS_V2, "tier", "review_by", "personal")
 
 
 class AppTomlError(ValueError):
     """app.toml breaks a rule of the app contract."""
+
+
+@dataclass(frozen=True)
+class Provided:
+    """One ``[[provides]]`` entry (contract 3): a tool the app offers other apps
+    and agents through the relay. Its schemas are served at ``/_app/tools``."""
+
+    name: str
+    description: str
+
+
+@dataclass(frozen=True)
+class DataRules:
+    """``[data]`` (contract 3, D258): what the app keeps and where shared data comes from."""
+
+    personal: bool = False
+    owns: tuple[str, ...] = ()
+    reads_from: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -108,6 +159,21 @@ class AppConfig:
     audience: str = ""
     recipient: str = ""
     fields: str = ""
+    # contract v3; tier "" and review_by "" in a contract 1 or 2 file
+    tier: str = ""
+    review_by: str = ""
+    provides: tuple[Provided, ...] = ()
+    data: DataRules | None = None
+
+    @property
+    def personal(self) -> bool:
+        """True when ``[data] personal = true`` (contract 3)."""
+        return bool(self.data and self.data.personal)
+
+    @property
+    def tool_names(self) -> tuple[str, ...]:
+        """The names in ``[[provides]]``, in order."""
+        return tuple(p.name for p in self.provides)
 
     def _values(self) -> dict[str, str]:
         return {
@@ -121,12 +187,16 @@ class AppConfig:
             "kind": self.kind,
             "design": self.design,
             "template": self.template,
+            "tier": self.tier,
+            "review_by": self.review_by,
+            "personal": "true" if self.personal else "false",
         }
 
     @property
     def label_keys(self) -> tuple[str, ...]:
-        """The label keys of this app's contract (v2 adds ``template``)."""
-        return LABEL_KEYS if self.contract == 1 else LABEL_KEYS_V2
+        """The label keys of this app's contract (v2 adds ``template``, v3 adds
+        ``tier``, ``review_by`` and ``personal``)."""
+        return {1: LABEL_KEYS, 2: LABEL_KEYS_V2}.get(self.contract, LABEL_KEYS_V3)
 
     def labels(self) -> dict[str, str]:
         """The image's labels ``ai.nexpatch.app.*`` (container apps only)."""
@@ -170,8 +240,9 @@ def parse(data: dict) -> AppConfig:
     contract = data.get("contract")
     if contract is None:
         raise AppTomlError(
-            "contract is missing: app.toml follows contract v2 (contract = 2, id, kind, "
-            "template, owner, title, description, design); see NexPatch/app-kit README, 'Migrate'"
+            "contract is missing: app.toml follows contract v3 (contract = 3, id, kind, "
+            "template, owner, tier, review_by, title, description, design, [data]); see "
+            "NexPatch/app-kit contract/CONTRACT.md, 'Migrate'"
         )
     if isinstance(contract, bool) or contract not in CONTRACTS:
         raise AppTomlError(f"contract {contract!r}: this kit knows contracts {list(CONTRACTS)}")
@@ -212,6 +283,7 @@ def parse(data: dict) -> AppConfig:
     design = data.get("design")
     if design not in DESIGNS:
         raise AppTomlError(f"design {design!r}: one of {list(DESIGNS)}")
+    v3 = _v3(data, contract, kind)
 
     common = dict(
         id=app_id,
@@ -223,6 +295,7 @@ def parse(data: dict) -> AppConfig:
         design=design,
         contract=contract,
         template=template,
+        **v3,
     )
     if kind == "container":
         return AppConfig(**common, **_container(data, contract, template))
@@ -230,14 +303,14 @@ def parse(data: dict) -> AppConfig:
 
 
 def _template(data: dict, contract: int, kind: str) -> str:
-    """Contract 1 has no template; contract 2 needs one that fits the kind."""
+    """Contract 1 has no template; contracts 2 and 3 need one that fits the kind."""
     template = data.get("template")
     if contract == 1:
         if "template" in data:
             raise AppTomlError("template is contract 2's: set contract = 2 (or remove template)")
         return ""
     if template not in TEMPLATES:
-        raise AppTomlError(f"template {template!r}: one of {list(TEMPLATES)} (contract 2)")
+        raise AppTomlError(f"template {template!r}: one of {list(TEMPLATES)} (contract 2 and 3)")
     if template not in KIND_TEMPLATES[kind]:
         raise AppTomlError(
             f'template "{template}" is not for kind = "{kind}": '
@@ -246,13 +319,125 @@ def _template(data: dict, contract: int, kind: str) -> str:
     return template
 
 
+def parse_date(value: object, key: str = "review_by") -> dt.date:
+    """An ISO date ``YYYY-MM-DD`` written as a TOML string."""
+    if isinstance(value, dt.date):
+        raise AppTomlError(f'{key} {value}: write the date in quotes, {key} = "{value}"')
+    if not isinstance(value, str) or not DATE_RE.match(value):
+        raise AppTomlError(f'{key} {value!r}: a date "YYYY-MM-DD"')
+    try:
+        return dt.date.fromisoformat(value)
+    except ValueError:
+        raise AppTomlError(f"{key} {value!r} is not a day of the calendar") from None
+
+
+def _one_line(value: object, what: str, limit: int) -> str:
+    if not isinstance(value, str) or not value.strip() or len(value) > limit:
+        raise AppTomlError(f"{what} {value!r}: a text of 1 to {limit} characters")
+    if "\n" in value or "\r" in value:
+        raise AppTomlError(f"{what}: one line")
+    return value
+
+
+def _v3(data: dict, contract: int, kind: str) -> dict:
+    """Contract 3's keys (plan 037): tier, review_by, [[provides]], [data]."""
+    if contract < 3:
+        wrong = [k for k in V3_KEYS if k in data]
+        if wrong:
+            raise AppTomlError(f"{wrong}: contract 3's keys; set contract = 3 (or remove them)")
+        return {}
+
+    tier = data.get("tier", DEFAULT_TIER)
+    if tier not in TIERS:
+        raise AppTomlError(f"tier {tier!r}: one of {list(TIERS)}")
+
+    if "review_by" not in data:
+        raise AppTomlError(
+            'review_by is missing: the day the owner confirms the app is still needed, "YYYY-MM-DD"'
+            f", at most {REVIEW_MAX_DAYS} days ahead"
+        )
+    review_by = data["review_by"]
+    parse_date(review_by)
+
+    provides = data.get("provides", [])
+    if kind != "container" and "provides" in data:
+        raise AppTomlError('provides: only for kind = "container" (a static app serves no tools)')
+    if not isinstance(provides, list) or not all(isinstance(p, dict) for p in provides):
+        raise AppTomlError("provides: [[provides]] tables, each with name and description")
+    if len(provides) > PROVIDES_MAX:
+        raise AppTomlError(f"provides: at most {PROVIDES_MAX} tools, not {len(provides)}")
+    tools = []
+    for entry in provides:
+        unknown = sorted(set(entry) - set(PROVIDES_KEYS))
+        if unknown:
+            raise AppTomlError(
+                f"provides: unknown keys {unknown}; only {list(PROVIDES_KEYS)} (the app serves "
+                f"the schemas at {TOOLS_PATH})"
+            )
+        name = entry.get("name")
+        if not isinstance(name, str) or not TOOL_NAME_RE.match(name):
+            raise AppTomlError(
+                f"provides: name {name!r}: 2 to 64 of a-z 0-9 _, starting with a letter"
+            )
+        description = _one_line(
+            entry.get("description"), f"provides {name}: description", TOOL_DESCRIPTION_MAX
+        )
+        tools.append(Provided(name, description))
+    names = [t.name for t in tools]
+    doubles = sorted({n for n in names if names.count(n) > 1})
+    if doubles:
+        raise AppTomlError(f"provides: {doubles} named more than once")
+
+    rules = _data_rules(data.get("data"))
+    if tier == "showcase" and not rules.owns:
+        raise AppTomlError(
+            'tier = "showcase" needs [data] owns: the data the app is the source of truth for'
+        )
+    return {"tier": tier, "review_by": review_by, "provides": tuple(tools), "data": rules}
+
+
+def _data_rules(table: object) -> DataRules:
+    if table is None:
+        raise AppTomlError(
+            "[data] is missing: personal = true|false, owns = [...], reads_from = [...] (D258)"
+        )
+    if not isinstance(table, dict):
+        raise AppTomlError("data: a table [data]")
+    unknown = sorted(set(table) - set(DATA_KEYS))
+    if unknown:
+        raise AppTomlError(f"data: unknown keys {unknown}; only {list(DATA_KEYS)}")
+    personal = table.get("personal")
+    if not isinstance(personal, bool):
+        raise AppTomlError(
+            f"data.personal {personal!r}: true if the app stores personal data, else false"
+        )
+    owns = table.get("owns", [])
+    if not isinstance(owns, list) or len(owns) > OWNS_MAX:
+        raise AppTomlError(f"data.owns: a list of at most {OWNS_MAX} texts")
+    owns = [_one_line(o, "data.owns:", OWNS_TEXT_MAX) for o in owns]
+    if len(set(owns)) != len(owns):
+        raise AppTomlError(f"data.owns {owns}: each one once")
+    reads_from = table.get("reads_from", [])
+    if not isinstance(reads_from, list):
+        raise AppTomlError("data.reads_from: a list")
+    for source in reads_from:
+        if not isinstance(source, str) or not READS_FROM_RE.match(source):
+            raise AppTomlError(
+                f"data.reads_from {source!r}: 'nexana:<thing>', 'keycloak:people', 'drive' "
+                "or 'app:<app>'"
+            )
+    if len(set(reads_from)) != len(reads_from):
+        raise AppTomlError(f"data.reads_from {reads_from}: each one once")
+    return DataRules(personal=personal, owns=tuple(owns), reads_from=tuple(reads_from))
+
+
 def _container(data: dict, contract: int = 1, template: str = "") -> dict:
     wrong = [k for k in STATIC_KEYS if k in data]
     if wrong:
         raise AppTomlError(f'{wrong}: only for kind = "static"')
     if contract != 1 and "health" in data:
         raise AppTomlError(
-            f"health: contract 2 has fixed endpoints ({LIVE_PATH}, {READY_PATH}); "
+            f"health: contract {contract} has fixed endpoints ({LIVE_PATH}, {READY_PATH}); "
             "remove health from app.toml"
         )
 
@@ -284,7 +469,7 @@ def _container(data: dict, contract: int = 1, template: str = "") -> dict:
 
 
 def _static(data: dict) -> dict:
-    wrong = [k for k in CONTAINER_KEYS if k in data]
+    wrong = [k for k in CONTAINER_KEYS if k in data and k != "provides"]
     if wrong:
         raise AppTomlError(f'{wrong}: only for kind = "container"')
 

@@ -7,11 +7,19 @@ static (a page with a send button). Why:
 (D203, D205, D206, D213), building on plan 023 (hosted apps). Contract 2,
 the health and metrics endpoints and the templates:
 [plan 036](https://github.com/NexPatch/infra/blob/develop/planning/036-app-templates.md)
-(D248–D252).
+(D248–D252). Contract 3, provided tools, data rules and the canary:
+[plan 037](https://github.com/NexPatch/infra/blob/develop/planning/037-app-contract-v3.md)
+(D253–D258).
+
+**The contract's only home is [contract/CONTRACT.md](contract/CONTRACT.md)**
+(the whole contract in one document, with its changelog) and
+[contract/app.schema.json](contract/app.schema.json) (D253). This README
+explains the package and the tools that implement it. Changes to the
+contract are proposed as issues here and decided in a plan.
 
 | Part | Where | Replaces (before plan 030, copied into every app) |
 |---|---|---|
-| The contract (v2, and v1 until 2027-03-31) of `app.toml` | [contract/app.schema.json](contract/app.schema.json) | the rules inside each `app/appconfig.py` |
+| The contract (v3; v2, and v1 until 2027-03-31) | [contract/CONTRACT.md](contract/CONTRACT.md), [contract/app.schema.json](contract/app.schema.json) | the rules inside each `app/appconfig.py` |
 | Python package `nexpatch-app` | [src/nexpatch_app/](src/nexpatch_app/) | `app/appconfig.py`, `app/platform.py`, `app/db.py`, `templates/base.html`, `static/style.css` |
 | CLI `nexpatch-app` | `new`, `id`, `check`, `labels`, `kind`, `bundle` | `python -m app.appconfig`, the manual "Use this template" steps |
 | Reusable workflow | [.github/workflows/app.yml](.github/workflows/app.yml) | `checks.yml`, `image.yml`, `pr-title.yml` |
@@ -21,6 +29,10 @@ This repository is public (D205), so CI, Docker builds and the offline
 sandbox install the kit without a token. It holds no secrets.
 
 ## The contract: declare in app.toml, grant in site.toml
+
+The full rules, endpoints and changelog: [contract/CONTRACT.md](contract/CONTRACT.md).
+Below is the short version of contract 2's keys; contract 3 adds `tier`,
+`review_by`, `[[provides]]` and `[data]` ([Contract 3](#contract-3-tools-and-data)).
 
 An app **declares** what it is in `app.toml`. A person **grants** what it
 may do in the installation's `site.toml` `[[apps.app]]` (NexPatch/site-nexpatch
@@ -43,8 +55,8 @@ needs = ["database"]              # container only: database, volume, model, age
 
 | Key | Kind | Rule |
 |---|---|---|
-| `contract` | all | `2`; `1` is still accepted (until every live app is on 2, at the latest 2027-03-31) |
-| `template` | all, contract 2 only (required there) | `page` for `kind = "static"`; `web` or `jobs` for `kind = "container"`. `jobs` needs `"database"` and `"volume"` in `needs` |
+| `contract` | all | `3` (current), `2` (accepted, `check` warns); `1` is still accepted until 2027-03-31 at the latest |
+| `template` | all, contracts 2 and 3 (required there) | `page` for `kind = "static"`; `web` or `jobs` for `kind = "container"`. `jobs` needs `"database"` and `"volume"` in `needs` |
 | `id` | all | `app_` and 10 characters of Crockford's base32 (`0-9 a-z` without `i l o u`); `nexpatch-app id` makes one. Unique in the installation. app-template's own id (`app_284zmvtnxm`) is refused for any other name |
 | `name` | all | `^[a-z][a-z0-9-]{1,29}$`; not `www`, `api`, `mcp`, `oauth2`, `admin`, `apps`, `bridge`, `preview` |
 | `kind` | all | `container` or `static` |
@@ -68,13 +80,56 @@ A container app's image carries app.toml as labels; apphost reads them.
 |---|---|
 | `ai.nexpatch.app.name`, `.port`, `.health`, `.needs` | as before plan 030 (`needs` comma-separated, fixed order); contract 2: `.health` is `/_app/health/ready`, for readers that only know the label |
 | `ai.nexpatch.app.contract`, `.id`, `.owner`, `.kind`, `.design` | contract v1 and v2 (`.contract` is `"1"` or `"2"`) |
-| `ai.nexpatch.app.template` | contract 2 only: `web` or `jobs` (build argument `APP_TEMPLATE`) |
+| `ai.nexpatch.app.template` | contracts 2 and 3: `page`, `web` or `jobs` (build argument `APP_TEMPLATE`) |
+| `ai.nexpatch.app.tier`, `.review_by`, `.personal` | contract 3 only (`APP_TIER`, `APP_REVIEW_BY`, `APP_PERSONAL`) |
 | `org.opencontainers.image.revision` | the full commit the image was built from |
 
 `nexpatch-app labels` prints them; `--build-args` and `--docker-args` give the
 Dockerfile's `APP_*` arguments, and `python -m nexpatch_app.config --check` in
 the Dockerfile fails the build when an argument differs from app.toml (a
 contract 2 Dockerfile without `ARG APP_TEMPLATE` fails it too).
+
+## Contract 3: tools and data
+
+Contract 3 (plan 037) adds to app.toml (details: [CONTRACT.md](contract/CONTRACT.md)):
+
+```toml
+contract = 3
+tier = "internal"                 # or "showcase" (may be shown to customers)
+review_by = "2027-06-01"          # at most 183 days ahead when checked
+
+[[provides]]                      # container only, optional, at most 20
+name = "list_customers"
+description = "Customers with open projects"
+
+[data]                            # required
+personal = false                  # true: serve /_app/data/export and /delete
+owns = ["process interviews"]
+reads_from = ["nexana:customers"] # nexana:<thing>, keycloak:people, drive, app:<app>
+```
+
+The image gets three more labels: `ai.nexpatch.app.tier`, `.review_by` and
+`.personal` (`true`/`false`), from the build arguments `APP_TIER`,
+`APP_REVIEW_BY`, `APP_PERSONAL`.
+
+| In the package | What |
+|---|---|
+| `@platform.tool(name, description)` | a function typed `(data: InModel[, call: platform.ToolCall]) -> OutModel` (Pydantic) becomes a tool: listed with its JSON Schemas at `GET /_app/tools`, run at `POST /_app/tools/<name>` (400 on bad input, 404 unknown; `platform.ToolError(message, status)` for other answers) |
+| `platform.ToolCall` | `caller` (`X-NexPatch-Caller`: an app id or `agent:<name>`), `user`, `email` (`X-Forwarded-User`/`-Email`) |
+| `await platform.call_tool(app, tool, payload, user=None)` | POST `${TOOLS_URL}/tools/<app>/<tool>` through the relay with the app's relay token (`AGENTS_API_KEY_FILE`, else `LLM_API_KEY_FILE`); the grant is `uses = ["<app>:<tool>"]` in site.toml; raises `platform.ToolError` with the status |
+| `platform.data_export(fn)`, `platform.data_delete(fn)` | `fn(email)` returns the person's records (a list of dicts) or how many were deleted (an int); served at `GET /_app/data/export?user=` and `POST /_app/data/delete?user=` when `personal = true` |
+
+`platform.setup(app)` adds the routes for a contract 3 app; the tools and
+handlers are read at each request, so they may be registered after `setup`.
+`/.well-known/nexpatch-app` adds `tier`, `review_by`, `personal` and
+`provides`.
+
+`nexpatch-app check` warns on contract 2, fails on a `review_by` that has
+passed or is more than 183 days ahead, and on `personal = true` without the
+data handlers in `app/`. `nexpatch-app check --live URL [DIR]` compares the
+served tools with app.toml's `[[provides]]` (DIR's, else the current folder's,
+else well-known's), checks each tool's schemas, and calls both data endpoints
+for an address of nobody when `personal = true`.
 
 ## Health and metrics (contract 2)
 
@@ -173,8 +228,10 @@ nexpatch-app new <name> --owner <user> [--template page|web|jobs] [--frontend] [
                  [--title T] [--description D] [--into DIR] [--source DIR_OR_TARBALL] [--ref vX.Y.Z]
 ```
 
-`new` writes the whole repository (a fresh id, a contract 2 `app.toml`,
-everything but `uv.lock`) from a release of
+`new` writes the whole repository (a fresh id, an `app.toml` of the contract
+the release's `template.toml` names: contract 3 from app-template 1.1.0 on,
+with `tier = "internal"`, `review_by` 180 days from today and an empty
+`[data]`; contract 2 from a release that names none) from a release of
 [NexPatch/app-template](https://github.com/NexPatch/app-template) (D248):
 
 | Template | For | Kind, needs |
@@ -234,7 +291,8 @@ uv pip install --system "nexpatch-app[web] @ https://github.com/NexPatch/app-kit
 | Module | What | Needs |
 |---|---|---|
 | `config` | read and check app.toml, the labels | standard library |
-| `platform` | `setup(app)` (`/_app/health/live`, `/_app/health/ready`, `/_app/metrics`, a contract 1 app's health path, `/.well-known/nexpatch-app`, `/_kit/`, `/_brand/`, security headers, request metrics, request id, JSON logs); `add_check`, `metrics`; the signed-in person from the gate; database, volume, model relay, AgenticOS agents through the relay; forms | `[web]` |
+| `platform` | `setup(app)` (`/_app/health/live`, `/_app/health/ready`, `/_app/metrics`, a contract 1 app's health path, `/.well-known/nexpatch-app`, contract 3's `/_app/tools` and `/_app/data/`, `/_kit/`, `/_brand/`, security headers, request metrics, request id, JSON logs); `add_check`, `metrics`; the signed-in person from the gate; database, volume, model relay, AgenticOS agents through the relay; `tool`, `call_tool`, `data_export`, `data_delete`; forms | `[web]` |
+| `tools` | what `platform` re-exports for contract 3's tools and data endpoints | `[web]` |
 | `telemetry` | what `platform` re-exports for health, metrics and logs | `[web]` |
 | `db` | the app's SQL migrations, in order, once each | psycopg (the app's) |
 | `design` | `templates(dir)` with `nexpatch/base.html`; `bundle()` for static pages | `[web]` for `templates` |
@@ -447,9 +505,27 @@ After the merge, the image tag is `sha-<full commit>` instead of
 ## Versions
 
 Semver releases by release-please (`v1.0.0`, `v1.1.0`, …), each with the wheel
-attached. The **major tag `v1`** moves with every v1 release: the release
+attached. The **major tag `v1`** moves with every v1 release that passes the
+**canary** (D254, [canary.yml](.github/workflows/canary.yml)): the candidate
+kit builds `page`, `web`, `jobs` and `web --frontend` from app-template's
+newest release and runs in NexPatch/app-briefing-dev and
+NexPatch/app-prozessaufnahme (checked out read-only with the secret
+`CANARY_TOKEN`): `nexpatch-app check`, the app's tests, the image with the
+candidate kit in it and `check --live` against it. Only then the release
 workflow tags the release's commit `v1` and force-pushes that tag, so every
-app's `app.yml@v1` runs the newest v1. A breaking change to the contract, the
+app's `app.yml@v1` runs the newest v1. A failing canary opens an issue and
+leaves `v1` where it was; fix the cause and re-run the failed jobs of the
+release run. `CANARY_TOKEN` is a fine-grained token with Contents: Read-only
+on exactly those two repositories; without it the canary fails.
+
+A **hotfix** may skip a canary that fails for a reason unrelated to the fix
+(plan 037, Risks): a maintainer moves the tag by hand and writes the reason
+into the release notes:
+
+```bash
+git fetch --tags && git tag -f v1 vX.Y.Z^{commit} && git push -f origin refs/tags/v1
+```
+ A breaking change to the contract, the
 check names or the labels is `v2`, a new major tag, never a move of `v1`.
 Apps pin the package itself to an exact version (the wheel URL and `uv.lock`)
 and move it in a pull request.
@@ -460,10 +536,11 @@ and move it in a pull request.
 
 | Path | What |
 |---|---|
-| `contract/app.schema.json` | the contract (v2 and v1), the published definition |
+| `contract/CONTRACT.md`, `contract/app.schema.json` | the contract (v3, v2, v1): the whole document with its changelog, and the app.toml schema |
 | `src/nexpatch_app/` | the package; `kit/` the kit's files, `brand/` the generated fallback brand, `templates/nexpatch/` the base layout |
 | `tests/fixtures/app-template/` | a small tree in app-template's layout (`template.toml` format 1) the tests build apps from |
 | `brand/`, `scripts/gen_tokens.py` | the sources of the fallback tokens and their generator |
 | `.github/workflows/app.yml` | the apps' one CI entry point |
+| `.github/workflows/canary.yml` | the canary before `v1` moves (D254) |
 | `review-app/` | the GitHub App "NexPatch Review" |
 | `tests/` | pytest |
