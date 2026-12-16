@@ -9,7 +9,19 @@ import jsonschema
 import pytest
 
 from nexpatch_app import config as appconfig
-from tests.test_config import CONTAINER, CONTAINER_V2, JOBS_V2, RULES, STATIC, STATIC_V2
+from tests.test_config import (
+    CONTAINER,
+    CONTAINER_V2,
+    CONTAINER_V3,
+    JOBS_V2,
+    MINIMAL_V3,
+    RULES,
+    SHOWCASE_V3,
+    STATIC,
+    STATIC_V2,
+    STATIC_V3,
+    V3_KIT_ONLY,
+)
 
 SCHEMA = json.loads(
     (Path(__file__).resolve().parent.parent / "contract" / "app.schema.json").read_text()
@@ -24,7 +36,20 @@ def test_the_schema_is_valid():
     jsonschema.Draft202012Validator.check_schema(SCHEMA)
 
 
-@pytest.mark.parametrize("data", [CONTAINER, STATIC, CONTAINER_V2, JOBS_V2, STATIC_V2])
+@pytest.mark.parametrize(
+    "data",
+    [
+        CONTAINER,
+        STATIC,
+        CONTAINER_V2,
+        JOBS_V2,
+        STATIC_V2,
+        CONTAINER_V3,
+        MINIMAL_V3,
+        SHOWCASE_V3,
+        STATIC_V3,
+    ],
+)
 def test_both_accept(data):
     assert VALIDATOR.is_valid(data)
     appconfig.parse(copy.deepcopy(data))
@@ -36,6 +61,14 @@ def test_both_refuse(data, message):
         appconfig.parse(data)
     if message not in KIT_ONLY:
         assert not VALIDATOR.is_valid(data), f"the schema accepts what the kit refuses: {data}"
+
+
+@pytest.mark.parametrize("data, message", V3_KIT_ONLY)
+def test_kit_only_rules_pass_the_schema(data, message):
+    """What only the kit can refuse: the schema accepts it, the kit does not."""
+    assert VALIDATOR.is_valid(data)
+    with pytest.raises(appconfig.AppTomlError, match=message):
+        appconfig.parse(data)
 
 
 def test_the_same_constants():
@@ -56,6 +89,18 @@ def test_the_same_constants():
     assert props["audience"]["enum"] == list(appconfig.AUDIENCES)
     assert props["recipient"]["pattern"] == appconfig.RECIPIENT_RE.pattern
     assert props["fields"]["pattern"] == appconfig.FIELDS_RE.pattern
+    assert props["tier"]["enum"] == list(appconfig.TIERS)
+    assert props["review_by"]["pattern"] == appconfig.DATE_RE.pattern
+    tool = props["provides"]["items"]["properties"]
+    assert tool["name"]["pattern"] == appconfig.TOOL_NAME_RE.pattern
+    assert tool["description"]["maxLength"] == appconfig.TOOL_DESCRIPTION_MAX
+    assert props["provides"]["maxItems"] == appconfig.PROVIDES_MAX
+    assert props["provides"]["items"]["required"] == list(appconfig.PROVIDES_KEYS)
+    data = props["data"]["properties"]
+    assert set(data) == set(appconfig.DATA_KEYS)
+    assert data["owns"]["maxItems"] == appconfig.OWNS_MAX
+    assert data["owns"]["items"]["maxLength"] == appconfig.OWNS_TEXT_MAX
+    assert data["reads_from"]["items"]["pattern"] == appconfig.READS_FROM_RE.pattern
     assert set(props) == appconfig.KEYS
     assert SCHEMA["required"] == list(appconfig.COMMON_KEYS)
 

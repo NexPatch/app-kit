@@ -2,6 +2,8 @@
 # (infra plan 036): the real templates live in app-template.
 format = 1
 version = "0.0.0-fixture"
+# The contract `nexpatch-app new` writes for these templates.
+contract = 3
 
 [templates.page]
 kind = "static"

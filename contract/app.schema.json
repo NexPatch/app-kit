@@ -1,42 +1,89 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/NexPatch/app-kit/blob/main/contract/app.schema.json",
-  "title": "NexPatch app contract v2 (and v1): app.toml",
-  "description": "What every NexPatch app declares (infra plan 030, D203; contract 2: plan 036, D248, D249). A person grants access, needs and limits in the installation's site.toml [[apps.app]]. nexpatch-app check implements these rules; app-kit's tests keep both in step.",
+  "title": "NexPatch app contract v3 (and v2, v1): app.toml",
+  "description": "What every NexPatch app declares (infra plan 030, D203; contract 2: plan 036, D248, D249; contract 3: plan 037, D253-D258). The whole contract, endpoints included: contract/CONTRACT.md. A person grants access, needs, limits and tool uses in the installation's site.toml [[apps.app]]. nexpatch-app check implements these rules; app-kit's tests keep both in step.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["contract", "id", "name", "kind", "owner", "title", "description", "design"],
+  "required": [
+    "contract",
+    "id",
+    "name",
+    "kind",
+    "owner",
+    "title",
+    "description",
+    "design"
+  ],
   "properties": {
     "contract": {
-      "description": "The contract version: 2 (what nexpatch-app new writes) or 1 (accepted until 2027-03-31 at the latest). Every tool refuses one it does not know.",
-      "enum": [1, 2]
+      "description": "The contract version: 3 (what nexpatch-app new writes with app-template 1.1.0 or newer), 2, or 1 (accepted until 2027-03-31 at the latest). Every tool refuses one it does not know.",
+      "enum": [
+        1,
+        2,
+        3
+      ]
     },
     "id": {
       "description": "Set once at creation (nexpatch-app new or nexpatch-app id), never changed, unique in the installation: 'app_' and 10 characters of Crockford's base32 (0-9 a-z without i, l, o, u).",
       "type": "string",
       "pattern": "^app_[0-9a-hjkmnp-tv-z]{10}$",
-      "examples": ["app_7kq2m9x4tc"]
+      "examples": [
+        "app_7kq2m9x4tc"
+      ]
     },
     "name": {
       "description": "The address <name>.apps.nexpatch.ai and the repository NexPatch/app-<name>. May be renamed; the id stays.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{1,29}$",
       "not": {
-        "enum": ["www", "api", "mcp", "oauth2", "admin", "apps", "bridge", "preview"]
+        "enum": [
+          "www",
+          "api",
+          "mcp",
+          "oauth2",
+          "admin",
+          "apps",
+          "bridge",
+          "preview"
+        ]
       }
     },
     "kind": {
       "description": "container: an image apphost runs. static: a page without a container, with a send button (plan 030, part C).",
-      "enum": ["container", "static"]
+      "enum": [
+        "container",
+        "static"
+      ]
     },
     "template": {
-      "description": "Contract 2 only, and required there: the template the app was made from (D248). page: kind static. web (the default) or jobs (web with a job queue; needs database and volume): kind container.",
-      "enum": ["page", "web", "jobs"]
+      "description": "Contracts 2 and 3, required there: the template the app was made from (D248). page: kind static. web (the default) or jobs (web with a job queue; needs database and volume): kind container.",
+      "enum": [
+        "page",
+        "web",
+        "jobs"
+      ]
     },
     "owner": {
       "description": "The accountable person's Keycloak username, never a group. Agent-built apps get the person who asked.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9._-]{1,62}$"
+    },
+    "tier": {
+      "description": "Contract 3 (D255): internal (the default) or showcase (may be shown to or installed for customers; needs [data] owns).",
+      "enum": [
+        "internal",
+        "showcase"
+      ],
+      "default": "internal"
+    },
+    "review_by": {
+      "description": "Contract 3, required (D255): the day the owner confirms the app is still needed, an ISO date. nexpatch-app check refuses a day that has passed or is more than 183 days ahead.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "examples": [
+        "2027-06-01"
+      ]
     },
     "title": {
       "description": "The app's name for people (home tile, page title). One line.",
@@ -54,7 +101,9 @@
     },
     "design": {
       "description": "The design kit and its major version the pages are built with.",
-      "enum": ["nexpatch/1"]
+      "enum": [
+        "nexpatch/1"
+      ]
     },
     "port": {
       "description": "Container only: the port the app listens on inside the container.",
@@ -72,83 +121,410 @@
     "needs": {
       "description": "Container only: what the platform must give the app. A person grants each one in site.toml.",
       "type": "array",
-      "items": { "enum": ["database", "volume", "model", "agents"] },
+      "items": {
+        "enum": [
+          "database",
+          "volume",
+          "model",
+          "agents"
+        ]
+      },
       "uniqueItems": true,
       "default": []
     },
     "audience": {
       "description": "Static only: who opens the page. members: signed-in people, the send button starts the shared send workflow. public: anyone with the link, the send button opens the app's form link.",
-      "enum": ["members", "public"]
+      "enum": [
+        "members",
+        "public"
+      ]
     },
     "recipient": {
       "description": "Static only: where the send button delivers. The send workflow takes it from its registry, never from the page.",
       "type": "string",
       "pattern": "^(mail:[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}|matrix:#[A-Za-z0-9._=-]+(:[A-Za-z0-9.-]+)?|nexana:[A-Za-z0-9][A-Za-z0-9 ._-]{0,79})$",
-      "examples": ["mail:vertrieb@nexpatch.ai", "matrix:#vertrieb-pipeline", "nexana:Vertrieb"]
+      "examples": [
+        "mail:vertrieb@nexpatch.ai",
+        "matrix:#vertrieb-pipeline",
+        "nexana:Vertrieb"
+      ]
     },
     "fields": {
       "description": "Static only: the path, in the app's folder, of a JSON Schema of what the send button delivers.",
       "type": "string",
       "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9._/-]+\\.json$",
-      "examples": ["fields.json"]
+      "examples": [
+        "fields.json"
+      ]
+    },
+    "provides": {
+      "description": "Contract 3, container only (D256): the tools the app offers other apps and agents through the relay. The app serves their input and output schemas at GET /_app/tools and runs them at POST /_app/tools/<name>; both lists must name the same tools.",
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "description"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,63}$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"
+          }
+        }
+      }
+    },
+    "data": {
+      "description": "Contract 3, required (D258): what the app keeps. personal: true if it stores personal data (then it answers /_app/data/export and /_app/data/delete). owns: the data it is the source of truth for. reads_from: shared data it reads from its source instead of copying.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "personal"
+      ],
+      "properties": {
+        "personal": {
+          "type": "boolean"
+        },
+        "owns": {
+          "type": "array",
+          "maxItems": 10,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"
+          },
+          "default": []
+        },
+        "reads_from": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(nexana:[a-z][a-z0-9_-]{0,62}|keycloak:people|drive|app:([a-z][a-z0-9-]{1,29}|app_[0-9a-hjkmnp-tv-z]{10}))$"
+          },
+          "default": [],
+          "examples": [
+            [
+              "nexana:customers",
+              "keycloak:people",
+              "drive",
+              "app:angebote"
+            ]
+          ]
+        }
+      }
     }
   },
   "allOf": [
     {
-      "if": { "properties": { "kind": { "const": "container" } }, "required": ["kind"] },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "container"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
       "then": {
         "not": {
           "anyOf": [
-            { "required": ["audience"] },
-            { "required": ["recipient"] },
-            { "required": ["fields"] }
+            {
+              "required": [
+                "audience"
+              ]
+            },
+            {
+              "required": [
+                "recipient"
+              ]
+            },
+            {
+              "required": [
+                "fields"
+              ]
+            }
           ]
         }
       }
-    },
-    {
-      "if": { "properties": { "kind": { "const": "static" } }, "required": ["kind"] },
-      "then": {
-        "required": ["audience", "recipient", "fields"],
-        "not": {
-          "anyOf": [
-            { "required": ["port"] },
-            { "required": ["health"] },
-            { "required": ["needs"] }
-          ]
-        }
-      }
-    },
-    {
-      "if": { "properties": { "contract": { "const": 1 } }, "required": ["contract"] },
-      "then": { "not": { "required": ["template"] } }
-    },
-    {
-      "if": { "properties": { "contract": { "const": 2 } }, "required": ["contract"] },
-      "then": { "required": ["template"] }
     },
     {
       "if": {
-        "properties": { "contract": { "const": 2 }, "kind": { "const": "container" } },
-        "required": ["contract", "kind"]
+        "properties": {
+          "kind": {
+            "const": "static"
+          }
+        },
+        "required": [
+          "kind"
+        ]
       },
-      "then": { "not": { "required": ["health"] } }
-    },
-    {
-      "if": { "properties": { "kind": { "const": "static" } }, "required": ["kind"] },
-      "then": { "properties": { "template": { "const": "page" } } }
-    },
-    {
-      "if": { "properties": { "kind": { "const": "container" } }, "required": ["kind"] },
-      "then": { "properties": { "template": { "enum": ["web", "jobs"] } } }
-    },
-    {
-      "if": { "properties": { "template": { "const": "jobs" } }, "required": ["template"] },
       "then": {
-        "required": ["needs"],
+        "required": [
+          "audience",
+          "recipient",
+          "fields"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "port"
+              ]
+            },
+            {
+              "required": [
+                "health"
+              ]
+            },
+            {
+              "required": [
+                "needs"
+              ]
+            },
+            {
+              "required": [
+                "provides"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "contract": {
+            "const": 1
+          }
+        },
+        "required": [
+          "contract"
+        ]
+      },
+      "then": {
+        "not": {
+          "required": [
+            "template"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "contract": {
+            "enum": [
+              2,
+              3
+            ]
+          }
+        },
+        "required": [
+          "contract"
+        ]
+      },
+      "then": {
+        "required": [
+          "template"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "contract": {
+            "enum": [
+              1,
+              2
+            ]
+          }
+        },
+        "required": [
+          "contract"
+        ]
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "tier"
+              ]
+            },
+            {
+              "required": [
+                "review_by"
+              ]
+            },
+            {
+              "required": [
+                "provides"
+              ]
+            },
+            {
+              "required": [
+                "data"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "contract": {
+            "const": 3
+          }
+        },
+        "required": [
+          "contract"
+        ]
+      },
+      "then": {
+        "required": [
+          "review_by",
+          "data"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "contract": {
+            "enum": [
+              2,
+              3
+            ]
+          },
+          "kind": {
+            "const": "container"
+          }
+        },
+        "required": [
+          "contract",
+          "kind"
+        ]
+      },
+      "then": {
+        "not": {
+          "required": [
+            "health"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "static"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "template": {
+            "const": "page"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "container"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "template": {
+            "enum": [
+              "web",
+              "jobs"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "template": {
+            "const": "jobs"
+          }
+        },
+        "required": [
+          "template"
+        ]
+      },
+      "then": {
+        "required": [
+          "needs"
+        ],
         "properties": {
           "needs": {
-            "allOf": [{ "contains": { "const": "database" } }, { "contains": { "const": "volume" } }]
+            "allOf": [
+              {
+                "contains": {
+                  "const": "database"
+                }
+              },
+              {
+                "contains": {
+                  "const": "volume"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "tier": {
+            "const": "showcase"
+          }
+        },
+        "required": [
+          "tier"
+        ]
+      },
+      "then": {
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "required": [
+              "owns"
+            ],
+            "properties": {
+              "owns": {
+                "minItems": 1
+              }
+            }
           }
         }
       }

@@ -1,0 +1,374 @@
+# The NexPatch app contract
+
+The whole contract every NexPatch app follows, in one place (NexPatch/infra
+plan 037, D253). This file and [`app.schema.json`](app.schema.json) are its
+**only home**: a plan decides a change, an app-kit issue proposes it, and it
+lands here first. Everything else (the package `nexpatch-app`, apphost, the
+templates, the team guide) implements or explains it.
+
+**The contract is the rule; the package is the easy way to obey it.** An app
+in another language follows the same rules and passes the same
+`nexpatch-app check` and `nexpatch-app check --live`.
+
+| Version | Status | Decided in |
+|---|---|---|
+| **3** | current: what `nexpatch-app new` writes with app-template 1.1.0 or newer | plan 037 (D253–D258) |
+| 2 | accepted; `nexpatch-app check` warns | plan 036 (D248–D252) |
+| 1 | accepted until 2027-03-31 at the latest; `check` fails after that day | plan 030 (D203–D213) |
+
+apphost accepts the current version N and N−1 for at least three months after
+N is released (D253). A breaking change raises N and is a decision in a plan.
+
+Contents: [app.toml](#apptoml) · [The image's labels](#the-images-labels) ·
+[The /_app/ endpoints](#the-_app-endpoints) · [Sign-in headers](#sign-in-headers) ·
+[Logs](#logs) · [Brand tokens](#brand-tokens) · [Needs and grants](#needs-and-grants) ·
+[Provided tools](#provided-tools) · [Data rules](#data-rules) ·
+[Owner, tier and review](#owner-tier-and-review) · [Static apps](#static-apps) ·
+[Checks](#checks) · [Migrate](#migrate) · [Changelog](#changelog)
+
+## app.toml
+
+An app **declares** what it is in `app.toml` at its root. A person **grants**
+what it may do in the installation's `site.toml` `[[apps.app]]`. Unknown keys
+are refused.
+
+```toml
+contract = 3
+id = "app_7kq2m9x4tc"                 # set once, never changes
+name = "angebote"                     # <name>.apps.nexpatch.ai, NexPatch/app-<name>
+kind = "container"                    # or "static"
+template = "web"                      # page (static), web or jobs (container)
+owner = "fabian"                      # a person's Keycloak username
+tier = "internal"                     # or "showcase"
+review_by = "2027-06-01"              # at most 183 days ahead
+title = "Angebote"
+description = "Track offers"
+design = "nexpatch/1"
+port = 8000                           # container only
+needs = ["database"]                  # container only
+
+[[provides]]                          # container only, optional, at most 20
+name = "list_offers"
+description = "Open offers"
+
+[data]
+personal = false
+owns = ["offers"]
+reads_from = ["nexana:customers"]
+```
+
+| Key | Versions | Kind | Rule |
+|---|---|---|---|
+| `contract` | all | all | `3`, `2` or `1` |
+| `id` | all | all | `app_` and 10 characters of Crockford's base32 (`0-9 a-z` without `i l o u`); `nexpatch-app id` makes one; unique in the installation; app-template's own id (`app_284zmvtnxm`) is refused for any other name |
+| `name` | all | all | `^[a-z][a-z0-9-]{1,29}$`; not `www`, `api`, `mcp`, `oauth2`, `admin`, `apps`, `bridge`, `preview` |
+| `kind` | all | all | `container` (an image apphost runs) or `static` (an AgenticOS page) |
+| `template` | 2, 3 (required) | all | `page` for `static`; `web` or `jobs` for `container`; `jobs` needs `database` and `volume` |
+| `owner` | all | all | a person's Keycloak username, `^[a-z][a-z0-9._-]{1,62}$`, never a group |
+| `tier` | 3 | all | `internal` (default) or `showcase`; see [Owner, tier and review](#owner-tier-and-review) |
+| `review_by` | 3 (required) | all | an ISO date as a string, `"YYYY-MM-DD"` |
+| `title`, `description` | all | all | one line, up to 60 and 200 characters |
+| `design` | all | all | `nexpatch/1` |
+| `port` | all | container | 1024–65535, default 8000 |
+| `health` | 1 only | container | a path (`/healthz`); contracts 2 and 3 refuse it (fixed endpoints) |
+| `needs` | all | container | any of `database`, `volume`, `model`, `agents` |
+| `[[provides]]` | 3 | container | see [Provided tools](#provided-tools) |
+| `[data]` | 3 (required) | all | see [Data rules](#data-rules) |
+| `audience`, `recipient`, `fields` | all | static | see [Static apps](#static-apps) |
+
+Rules that depend on the day (contract 1's end, `review_by`'s window) are
+checked by `nexpatch-app check`, never when the app reads app.toml: a running
+app never fails because a date passed.
+
+## The image's labels
+
+A container app's image carries app.toml as labels; apphost reads them at
+deploy. The Dockerfile takes each as a build argument `APP_<KEY>` and runs
+`python -m nexpatch_app.config --check`, which fails the build when an
+argument differs from app.toml. `nexpatch-app labels --docker-args` prints the
+arguments.
+
+| Label `ai.nexpatch.app.*` | Versions | Value |
+|---|---|---|
+| `name`, `port`, `needs` | all | as app.toml; `needs` comma-separated in the fixed order database, volume, model, agents |
+| `health` | all | contract 1: app.toml's path; 2 and 3: `/_app/health/ready` |
+| `contract`, `id`, `owner`, `kind`, `design` | all | as app.toml |
+| `template` | 2, 3 | as app.toml |
+| `tier`, `review_by` | 3 | as app.toml |
+| `personal` | 3 | `true` or `false` (`[data] personal`) |
+
+Plus `org.opencontainers.image.revision`: the full commit the image was built
+from. The image is one plain manifest (no provenance), pushed as
+`ghcr.io/nexpatch/<repository>:sha-<commit>` by the kit's `app.yml`.
+
+## The /_app/ endpoints
+
+Under the reserved prefix `/_app/`, served by every container app
+(`platform.setup(app)` answers them all). They are **never public**: apphost's
+Traefik answers 404 for them on public routers; only apphost and the relay
+reach them, on the app's network. Requests under `/_app/` are not counted in
+the request metrics.
+
+| Endpoint | Versions | Answer |
+|---|---|---|
+| `GET /_app/health/live` | 2, 3 (and 1 with the kit) | `200 {"status": "ok"}`; calls nothing (the image's `HEALTHCHECK`) |
+| `GET /_app/health/ready` | 2, 3 | `{"status": "ok"\|"degraded"\|"down", "checks": {"<name>": {"status", "ms", "detail"?}}, "version", "revision", "contract", "template"}`; 200 for ok and degraded, 503 for down |
+| `GET /_app/metrics` | 2, 3 | Prometheus text (`text/plain; version=0.0.4`) |
+| `GET /_app/tools` | 3 | `{"contract": 3, "app": "<id>", "tools": [{"name", "description", "input_schema", "output_schema"}]}`; an empty list when the app provides nothing |
+| `POST /_app/tools/<name>` | 3, per provided tool | see [Provided tools](#provided-tools) |
+| `GET /_app/data/export?user=<email>` | 3, `personal = true` | `200 {"user": "<email>", "app": "<id>", "records": [...]}` |
+| `POST /_app/data/delete?user=<email>` | 3, `personal = true` | `200 {"user": "<email>", "deleted": <int>}` |
+| `GET /.well-known/nexpatch-app` | all | `{"contract", "id", "name", "owner", "kind", "template", "design", "version", "revision"}`; contract 3 adds `"tier", "review_by", "personal", "provides"` (the tool names of app.toml) |
+
+Errors of the tool and data endpoints are `{"error": "<one line>"}`.
+
+**Readiness**: one check per need present in the environment, run
+concurrently (each up to 2.5 s), the answer cached 5 s; a failing critical
+check makes the app `down`, any other `degraded`.
+
+| Check | When | Critical |
+|---|---|---|
+| `database` | `DATABASE_URL_FILE` set: `SELECT 1` | yes |
+| `volume` | `DATA_DIR` set: a file can be made in it | yes |
+| `model` | `LLM_BASE_URL` set: `GET {LLM_BASE_URL}/models` | no |
+| `agents` | `AGENTS_URL` set: the relay's list of granted agents | no |
+| `jobs` | template `jobs`: the worker's heartbeat is younger than 60 s | yes |
+
+**Metrics** the contract fixes: `app_info` (gauge 1; `version`, `revision`,
+`contract`, `template`), `app_http_requests_total` (counter; `method`,
+`route`, `status` as `2xx`…), `app_http_request_duration_seconds`
+(histogram; `method`, `route`), `app_ready` (gauge), and for template `jobs`
+`app_jobs` (gauge; `state`) and `app_job_duration_seconds` (histogram;
+`kind`, `result`). An app's own metrics start with `app_` and never take one
+of these names.
+
+## Sign-in headers
+
+| Header | Set by | Where |
+|---|---|---|
+| `X-Auth-Request-User`, `-Email`, `-Groups` | the gate in front of the app (Traefik removes what the browser sent) | every request from a person; absent on public paths |
+| `X-NexPatch-Caller` | the relay | `POST /_app/tools/<name>`: the calling app's id, or `agent:<name>` |
+| `X-Forwarded-User`, `X-Forwarded-Email` | the relay, passed on from the caller | `POST /_app/tools/<name>`: the person the call is for, if any |
+| `X-Request-Id` | taken or made by the app, sent back | every request |
+
+An app trusts these headers behind apphost only. `platform.current_user`
+reads the first row, `platform.ToolCall` the next two.
+
+## Logs
+
+JSON lines on stdout: `{"ts", "level", "logger", "msg", "request_id"}`. One
+access line per counted request: method, the route's pattern, status,
+duration; never paths with values, query strings or bodies. A tool call logs
+its name, the caller, the status and the time, never its input or output.
+
+## Brand tokens
+
+`design = "nexpatch/1"` is version 1 of the `--np-*` token contract (plan 020,
+D132): `--np-page`, `--np-card`, `--np-tile`, `--np-fg`, `--np-muted`,
+`--np-sep`, `--np-line`, `--np-chev`, `--np-accent`, `--np-accent-strong`,
+`--np-green`, `--np-red`, `--np-radius`, `--np-font`. Apps use only these,
+never colour values of their own (D213). A container page loads
+`/_brand/tokens.css` first (apphost serves the installation's brand; the
+kit's copy is the fallback), then `/_kit/*.css`, then its own. Pages load
+nothing from elsewhere: no CDN, no outside fonts (the kit's
+Content-Security-Policy).
+
+## Needs and grants
+
+An app **declares** `needs`; a person **grants** them in `site.toml`
+`[[apps.app]]` (with who may open the app, public paths and limits). apphost
+gives each granted need as environment:
+
+| Need | Environment |
+|---|---|
+| `database` | `DATABASE_URL_FILE` (a file holding the URL of the app's own Postgres database) |
+| `volume` | `DATA_DIR` (`/data`, the only writable place besides `/tmp`) |
+| `model` | `LLM_BASE_URL`, `LLM_API_KEY_FILE`, `LLM_MODEL` (the relay to the company model) |
+| `agents` | `AGENTS_URL`, `AGENTS_API_KEY_FILE` (the relay to granted AgenticOS agents) |
+| tools of other apps | `TOOLS_URL` (the relay), with the relay token of `AGENTS_API_KEY_FILE` or `LLM_API_KEY_FILE` |
+
+Grants in `site.toml` (contract 3 adds the last two):
+
+```toml
+[[apps.app]]
+name = "angebote"
+agents = ["Nora"]                       # agents it may ask (plan 032)
+uses = ["crm:list_customers"]           # tools of other apps it may call, at most 20
+tools_for_agents = false                # on the providing app: offer its tools to agents
+```
+
+The image runs as uid 10001 with a read-only root file system and a tmpfs at
+`/tmp`; apps never reach each other's network (D159).
+
+## Provided tools
+
+Contract 3, container apps (D256, D257). A tool is an exact, typed interface
+one app offers other apps and agents: **exact, repeated data exchange goes
+through tools; an agent is for judgement** (summarise, decide, write).
+
+1. **Declare** it in app.toml: `[[provides]]` with `name`
+   (`^[a-z][a-z0-9_]{1,63}$`, unique in the app) and `description` (one line,
+   1–200 characters); at most 20. Static apps provide nothing.
+2. **Serve** it: `GET /_app/tools` lists each tool with its `input_schema` and
+   `output_schema`, JSON Schema draft 2020-12 objects (`"type": "object"`).
+   `POST /_app/tools/<name>` takes the input as the JSON body and answers
+   200 with the output; 400 `{"error"}` for input that is not JSON or breaks
+   the schema; 404 for an unknown tool; bodies are at most 1 MiB. The two
+   lists (app.toml and served) must name the same tools.
+3. **Grant** it: the calling app's `[[apps.app]]` names `uses =
+   ["<app>:<tool>"]` in a reviewed pull request. For agents, the providing
+   app's entry sets `tools_for_agents = true`; the relay then offers its tools
+   as an MCP server at `/mcp/<app>`, an organisation connection (D171).
+
+A call goes **only through the relay**: `POST ${TOOLS_URL}/tools/<app>/<tool>`
+with the caller's relay token. The relay answers 403 without the grant,
+checks the body against the target's input schema, adds
+`X-NexPatch-Caller`, passes on `X-Forwarded-User`/`-Email`, allows 60 calls a
+minute per caller and 1 MiB each way, and logs caller, target, tool, status
+and time, never bodies.
+
+Removing or changing a tool's input incompatibly is a breaking change of the
+providing app (its major version).
+
+In Python, with the kit:
+
+```python
+from pydantic import BaseModel
+from nexpatch_app import platform
+
+
+class CustomersIn(BaseModel):
+    open_only: bool = True
+
+
+class CustomersOut(BaseModel):
+    customers: list[str]
+
+
+@platform.tool("list_customers", "Customers with open projects")
+def list_customers(data: CustomersIn, call: platform.ToolCall) -> CustomersOut:
+    # call.caller, call.user, call.email: who asked
+    ...
+
+
+# in another app, granted uses = ["crm:list_customers"]:
+out = await platform.call_tool(
+    "crm", "list_customers", {"open_only": True}, user=platform.current_user(request)
+)
+```
+
+The input model's and the output model's JSON Schemas are what
+`/_app/tools` serves. The kit validates the input (400), answers a
+`platform.ToolError(message, status)` raised in the tool with that status,
+and answers 500 when the output does not fit its model or the tool fails.
+
+## Data rules
+
+Contract 3 (D258): `[data]` is required.
+
+| Key | Rule |
+|---|---|
+| `personal` | required, `true` if the app stores personal data |
+| `owns` | the data this app is the source of truth for: at most 10 one-line texts |
+| `reads_from` | shared data it reads from its source instead of copying: each `nexana:<thing>`, `keycloak:people`, `drive` or `app:<app>` |
+
+Shared company data has **one source**: customers and projects in Nexana,
+people in Keycloak, documents in Drive. An app reads them through a provided
+tool or a connection and keeps at most a cache.
+
+An app with `personal = true` answers `GET /_app/data/export?user=<email>`
+(every record it keeps about that person) and `POST
+/_app/data/delete?user=<email>` (deletes or anonymises them; the number in
+`deleted`). apphost calls them for a data request across all apps (`app_data`;
+a delete needs a person's approval). In Python:
+`platform.data_export(fn)` and `platform.data_delete(fn)`, each `fn(email)`
+returning a list of dicts and an int. `check --live` calls both for an
+address that belongs to nobody; apphost refuses the deploy without them.
+
+## Owner, tier and review
+
+Contract 3 (D255).
+
+- `owner` answers for the app. A person, never a group.
+- `tier = "internal"` (default): for the team. `tier = "showcase"`: may be
+  shown to or installed for customers; needs `[data]` with `owns` filled in
+  and, with `personal = true`, the data endpoints. Beyond the kit's checks a
+  showcase app also needs a passing `grace / review` and a person's approval on
+  every change, the design check, an Uptime Kuma monitor and a page in the
+  team guide.
+- `review_by`: the day the owner confirms the app is still needed, at most 183
+  days ahead when checked. After it passes, apphost tells #ops (and the owner's
+  department lead) on that day and 7, 14 and 21 days later; after 30 days it
+  stops the app (containers down, data and volume kept). Deploying a version
+  with a new future `review_by` starts it again. A leaver as owner is
+  reported the same way by the nightly drift check.
+
+## Static apps
+
+`kind = "static"`, `template = "page"`: an AgenticOS page with a send button,
+never run by apphost. Keys: `audience` (`members` or `public`), `recipient`
+(`mail:<address>`, `matrix:#<room>` or `nexana:<project>`; the send workflow
+takes it from its registry, never from the page) and `fields` (the path of a
+JSON Schema of what the button delivers). The page loads nothing from
+elsewhere and its form's `data-app` is the app's id. Contract 3's `tier`,
+`review_by` and `[data]` apply; `[[provides]]` does not.
+
+## Checks
+
+| Check | What it refuses |
+|---|---|
+| `nexpatch-app check [DIR]` | an app.toml that breaks the schema; missing files; a Dockerfile without the labels or the build check; contract 1 after 2027-03-31; a `review_by` that has passed or is more than 183 days ahead; `personal = true` without the data handlers in `app/`. Warns on contracts 1 and 2 |
+| `nexpatch-app check --live URL [DIR]` | a running app whose endpoints, metrics or well-known break the contract; for contract 3 also a `/_app/tools` that names other tools than app.toml (DIR's, else the current folder's, else well-known's `provides`), a tool without object schemas, an unknown tool not answered 404, a body that is not JSON not answered 400, and missing or wrong data endpoints when `personal = true` |
+| app-kit's canary (D254) | a kit release that breaks the templates or the canary apps: `v1` moves only when all pass |
+| apphost `deploy_app` | an image without the contract labels, a digest not from the `image` check run, an app not in `[[apps.app]]`, a contract it no longer accepts, missing data endpoints |
+| Nightly drift check | an app not on `app.yml@v1`, an owner who left, a passed `review_by`, a grant to a tool nobody provides |
+
+## Migrate
+
+**Contract 2 → 3**
+
+1. app.toml: `contract = 3`; add `tier = "internal"`, `review_by = "<a day
+   within 183 days>"` and a `[data]` table (`personal`, `owns`,
+   `reads_from`); `[[provides]]` for each tool the app offers.
+2. pyproject.toml: the kit's wheel 1.5.0 or newer, `uv lock`.
+3. Dockerfile: add `APP_TIER APP_REVIEW_BY APP_PERSONAL` to both `ARG`
+   lines and the labels `ai.nexpatch.app.tier="$APP_TIER"`,
+   `ai.nexpatch.app.review_by="$APP_REVIEW_BY"`,
+   `ai.nexpatch.app.personal="$APP_PERSONAL"` (copy from a new app's
+   Dockerfile).
+4. With `personal = true`: `platform.data_export` and `platform.data_delete`.
+5. `uv run nexpatch-app check`, `uv run pytest`, then run the app and
+   `nexpatch-app check --live http://127.0.0.1:8000 .`.
+
+**Contract 1 → 2**: the app-kit README, "Migrate an app (contract 1 → 2)";
+then the steps above.
+
+## Changelog
+
+### v3 (app-kit 1.5.0, plan 037, D253–D258)
+
+- This document and `app.schema.json` are the contract's only home (D253);
+  the kit's releases are tested by a canary before `v1` moves (D254).
+- New keys `tier`, `review_by` (required) and the labels
+  `ai.nexpatch.app.tier`, `.review_by`, `.personal` (D255).
+- `[[provides]]`, `GET /_app/tools`, `POST /_app/tools/<name>`, the relay's
+  `/tools/` and `/mcp/` routes, grants `uses` and `tools_for_agents` (D256,
+  D257).
+- `[data]` (required) with `personal`, `owns`, `reads_from`;
+  `/_app/data/export` and `/_app/data/delete` for personal data (D258).
+- well-known adds `tier`, `review_by`, `personal`, `provides`.
+- `nexpatch-app check` warns on contract 2.
+
+### v2 (app-kit 1.4.0, plan 036, D248–D252)
+
+- `template` (required): `page`, `web` or `jobs`.
+- Fixed endpoints `/_app/health/live`, `/_app/health/ready`, `/_app/metrics`
+  replace the `health` key; the `app_*` metrics, JSON logs and request ids.
+- The label `ai.nexpatch.app.template`; well-known adds `template`.
+
+### v1 (app-kit 1.0.0, plan 030, D203–D213)
+
+- `contract`, `id`, `kind`, `owner`, `title`, `description`, `design`; static
+  apps with `audience`, `recipient`, `fields`.
+- The labels `ai.nexpatch.app.*`, the build check, `/.well-known/nexpatch-app`.
+- The design kit: `--np-*` tokens only, `/_kit/`, `/_brand/`.

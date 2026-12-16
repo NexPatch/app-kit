@@ -3,7 +3,7 @@
 # The app's image. apphost (NexPatch/infra plan 023) runs it as uid 10001
 # with a read-only root file system, a tmpfs at /tmp and, if granted, /data.
 #
-# The labels apphost reads (ai.nexpatch.app.*, NexPatch app contract v2) come
+# The labels apphost reads (ai.nexpatch.app.*, NexPatch app contract v3) come
 # from app.toml: the build arguments APP_* are app.toml's values, and the build
 # fails if they differ from it. CI fills them (NexPatch/app-kit's app.yml); by
 # hand:
@@ -31,14 +31,16 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY app.toml ./
 COPY app ./app
 COPY migrations ./migrations
-ARG APP_NAME APP_PORT APP_HEALTH APP_NEEDS APP_CONTRACT APP_ID APP_OWNER APP_KIND APP_DESIGN APP_TEMPLATE
+ARG APP_NAME APP_PORT APP_HEALTH APP_NEEDS APP_CONTRACT APP_ID APP_OWNER APP_KIND APP_DESIGN APP_TEMPLATE \
+    APP_TIER APP_REVIEW_BY APP_PERSONAL
 # Build arguments are in RUN's environment: the kit compares them to app.toml.
 RUN /opt/venv/bin/python -m nexpatch_app.config --check \
  && /opt/venv/bin/python -m compileall -q app
 
 # --- the image ---------------------------------------------------------------
 FROM base
-ARG APP_NAME APP_PORT APP_HEALTH APP_NEEDS APP_CONTRACT APP_ID APP_OWNER APP_KIND APP_DESIGN APP_TEMPLATE
+ARG APP_NAME APP_PORT APP_HEALTH APP_NEEDS APP_CONTRACT APP_ID APP_OWNER APP_KIND APP_DESIGN APP_TEMPLATE \
+    APP_TIER APP_REVIEW_BY APP_PERSONAL
 ARG VERSION=0.0.0
 ARG REVISION=unknown
 ARG SOURCE=
@@ -69,6 +71,9 @@ LABEL ai.nexpatch.app.name="$APP_NAME" \
       ai.nexpatch.app.kind="$APP_KIND" \
       ai.nexpatch.app.design="$APP_DESIGN" \
       ai.nexpatch.app.template="$APP_TEMPLATE" \
+      ai.nexpatch.app.tier="$APP_TIER" \
+      ai.nexpatch.app.review_by="$APP_REVIEW_BY" \
+      ai.nexpatch.app.personal="$APP_PERSONAL" \
       org.opencontainers.image.title="$APP_NAME" \
       org.opencontainers.image.source="$SOURCE" \
       org.opencontainers.image.version="$VERSION" \

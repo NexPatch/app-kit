@@ -16,6 +16,9 @@ Use these helpers instead of reading either directly.
 | ``llm_chat(messages)`` | ``model`` | ``LLM_BASE_URL``, ``LLM_API_KEY_FILE``, ``LLM_MODEL`` |
 | ``run_agent(name, prompt)``, ``answer_agent(...)``, ``list_agents()`` | ``agents`` | ``AGENTS_URL``, ``AGENTS_API_KEY_FILE`` |
 | ``read_form(request)`` | – | a posted HTML form (no python-multipart needed) |
+| ``@tool(name, description)``, ``ToolCall``, ``ToolError`` | contract 3, ``[[provides]]`` | the app's tools at ``/_app/tools`` (``nexpatch_app.tools``) |
+| ``call_tool(app, tool, payload, user=None)`` | a grant ``uses`` in site.toml | ``TOOLS_URL`` and the relay token (``AGENTS_API_KEY_FILE`` or ``LLM_API_KEY_FILE``) |
+| ``data_export(fn)``, ``data_delete(fn)`` | contract 3, ``[data] personal = true`` | the handlers of ``/_app/data/export`` and ``/_app/data/delete`` |
 
 Needs the ``web`` extra: ``nexpatch-app[web]``.
 """
@@ -38,6 +41,7 @@ from fastapi.staticfiles import StaticFiles
 
 from nexpatch_app import config as appconfig
 from nexpatch_app import telemetry
+from nexpatch_app import tools as _tools
 from nexpatch_app.design import BRAND_DIR, BRAND_PATH, KIT_DIR, KIT_PATH
 from nexpatch_app.telemetry import (
     JobMetrics,
@@ -48,15 +52,29 @@ from nexpatch_app.telemetry import (
     remove_check,
     request_id,
 )
+from nexpatch_app.tools import (
+    ToolCall,
+    ToolError,
+    call_tool,
+    data_delete,
+    data_export,
+    tool,
+)
 
 __all__ = [
     "JobMetrics",
     "Metrics",
+    "ToolCall",
+    "ToolError",
     "add_check",
+    "call_tool",
+    "data_delete",
+    "data_export",
     "heartbeat_check",
     "metrics",
     "remove_check",
     "request_id",
+    "tool",
 ]
 
 if TYPE_CHECKING:
@@ -117,7 +135,12 @@ def setup(
       ``/_brand/`` and ``/static/`` is counted by route pattern;
     - a contract 1 app also keeps its health path from app.toml (``/healthz``);
     - ``/.well-known/nexpatch-app``: contract, id, name, owner, kind, template,
-      version, revision;
+      version, revision (contract 3 also tier, review_by, personal, provides);
+    - contract 3: ``GET /_app/tools`` and ``POST /_app/tools/<name>`` for the
+      tools registered with ``@platform.tool`` (an empty list without any),
+      and with ``[data] personal = true`` ``GET /_app/data/export?user=`` and
+      ``POST /_app/data/delete?user=`` for the handlers registered with
+      ``platform.data_export`` and ``platform.data_delete``;
     - the design kit's files under ``/_kit/`` (``design.templates()`` links them);
     - the fallback brand under ``/_brand/`` (tokens.css, logos), generated from
       NexPatch's brand: in production apphost answers ``/_brand/`` with the
@@ -160,6 +183,8 @@ def setup(
     if config.kind == "container" and config.health not in (LIVE_PATH, READY_PATH, METRICS_PATH):
         app.add_api_route(config.health, healthz, methods=["GET"], include_in_schema=False)
     app.add_api_route(WELL_KNOWN, well_known, methods=["GET"], include_in_schema=False)
+    if config.contract >= 3 and config.kind == "container":
+        _tools.mount(app, config)
     app.mount(KIT_PATH, StaticFiles(directory=KIT_DIR), name="nexpatch-kit")
     app.mount(BRAND_PATH, StaticFiles(directory=BRAND_DIR), name="nexpatch-brand")
 
@@ -181,8 +206,17 @@ def setup(
 def about(config: appconfig.AppConfig | None = None) -> dict[str, object]:
     """What ``/.well-known/nexpatch-app`` answers. Version and revision come from
     the image (``APP_VERSION``, ``APP_REVISION``, set by the Dockerfile);
-    ``template`` is None in a contract 1 app."""
+    ``template`` is None in a contract 1 app. Contract 3 adds ``tier``,
+    ``review_by``, ``personal`` and ``provides`` (the tool names of app.toml)."""
     config = config or appconfig.load()
+    v3: dict[str, object] = {}
+    if config.contract >= 3:
+        v3 = {
+            "tier": config.tier,
+            "review_by": config.review_by,
+            "personal": config.personal,
+            "provides": list(config.tool_names),
+        }
     return {
         "contract": config.contract,
         "id": config.id,
@@ -193,6 +227,7 @@ def about(config: appconfig.AppConfig | None = None) -> dict[str, object]:
         "design": config.design,
         "version": os.environ.get("APP_VERSION") or "0.0.0",
         "revision": os.environ.get("APP_REVISION") or "unknown",
+        **v3,
     }
 
 

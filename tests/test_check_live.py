@@ -162,8 +162,10 @@ def test_unreachable_and_bad_addresses(monkeypatch, capsys):
     problems = cli.check_live("http://app.test:8000")
     assert len(problems) == 4 and all("ConnectionRefusedError" in p for p in problems)
     assert cli.check_live("ftp://x") == ["ftp://x: an http:// or https:// address"]
+    assert cli.main(["check", ".", "..", "--live", "http://x"]) == 1
+    assert "the app's address and one folder" in capsys.readouterr().err
     assert cli.main(["check", ".", "--live", "http://x"]) == 1
-    assert "only the app's address" in capsys.readouterr().err
+    assert ".: no app.toml" in capsys.readouterr().err
 
 
 def test_live_get_against_nothing():

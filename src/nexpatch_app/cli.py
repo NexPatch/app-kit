@@ -6,7 +6,7 @@
                      [--source DIR_OR_TARBALL] [--ref vX.Y.Z]
     nexpatch-app id                       a fresh app id
     nexpatch-app check [DIR ...] [--site site.toml]
-    nexpatch-app check --live BASE_URL    a running app against contract v2's endpoints
+    nexpatch-app check --live BASE_URL [DIR]   a running app against the /_app/ endpoints
     nexpatch-app labels [--build-args | --docker-args | --check | --json]
     nexpatch-app kind [DIR]               container, static or folders (for CI)
     nexpatch-app bundle DIR [-o FILE]     a static app's page as one HTML file
@@ -20,12 +20,16 @@ overlays. The templates come from, first found: ``--source``,
 ``check`` takes app folders (default: the current one). A folder without
 app.toml but with ``*/app.toml`` inside (NexPatch/static-apps) is checked app
 by app. A folder with ``week.toml`` (a briefing app, infra plan 031) also has
-that file checked.
+that file checked. It warns on contract 2, refuses contract 1 after
+2027-03-31 and a contract 3 ``review_by`` that has passed or is more than 183
+days ahead. ``check --live`` also compares the served tools and data endpoints
+with DIR's app.toml (default: the current folder, when it has one).
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import hashlib
 import json
 import os
@@ -35,6 +39,7 @@ import tarfile
 import tempfile
 import tomllib
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from html.parser import HTMLParser
@@ -60,6 +65,13 @@ REF_RE = re.compile(r"^v(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)$")
 MANIFEST = "template.toml"
 MANIFEST_FORMAT = 1
 DOWNLOAD_LIMIT = 50 * 1024 * 1024
+# The contract `new` writes when template.toml names none (app-template 1.0.x).
+MANIFEST_DEFAULT_CONTRACT = 2
+
+
+def today() -> dt.date:
+    """The day the checks count from (the tests replace it)."""
+    return dt.date.today()
 
 
 # --- new -----------------------------------------------------------------------
@@ -91,6 +103,19 @@ def app_toml(cfg: appconfig.AppConfig) -> str:
     lines += [
         "# The accountable person's Keycloak username (a person, not a group).",
         f"owner = {_toml_string(cfg.owner)}",
+    ]
+    if cfg.contract >= 3:
+        lines += [
+            '# "internal", or "showcase": may be shown to or installed for customers (then',
+            "# [data] owns is required, and a review, the design check, a monitor and a",
+            "# page in the guide).",
+            f"tier = {_toml_string(cfg.tier)}",
+            "# The day the owner confirms the app is still needed: at most 183 days ahead.",
+            "# After it passes, #ops hears of it weekly; 30 days later apphost stops the",
+            "# app (its data stays) until a version with a new date is deployed.",
+            f"review_by = {_toml_string(cfg.review_by)}",
+        ]
+    lines += [
         f"title = {_toml_string(cfg.title)}",
         f"description = {_toml_string(cfg.description)}",
         f"design = {_toml_string(cfg.design)}",
@@ -122,7 +147,51 @@ def app_toml(cfg: appconfig.AppConfig) -> str:
             "# The JSON Schema of what the send button delivers.",
             f"fields = {_toml_string(cfg.fields)}",
         ]
+    if cfg.contract >= 3:
+        lines += _v3_tables(cfg)
     return "\n".join(lines) + "\n"
+
+
+def _toml_list(values: tuple[str, ...]) -> str:
+    return "[" + ", ".join(_toml_string(v) for v in values) + "]"
+
+
+def _v3_tables(cfg: appconfig.AppConfig) -> list[str]:
+    """Contract 3's tables: the tools the app provides, then [data]."""
+    lines = [""]
+    if cfg.kind == "container":
+        for tool in cfg.provides:
+            lines += [
+                "[[provides]]",
+                f"name = {_toml_string(tool.name)}",
+                f"description = {_toml_string(tool.description)}",
+                "",
+            ]
+        if not cfg.provides:
+            lines += [
+                "# Tools this app offers other apps and agents, through the relay (D256). Each",
+                "# is a function with @platform.tool in the code, which serves its input and",
+                "# output schemas at /_app/tools; both must name the same tools. Who may call",
+                '# one is granted in site.toml (uses = ["<this app>:<tool>"]). For example:',
+                "#",
+                "# [[provides]]",
+                '# name = "list_customers"',
+                '# description = "Customers with open projects"',
+                "",
+            ]
+    data = cfg.data or appconfig.DataRules()
+    lines += [
+        "# What the app keeps (D258). personal = true: it stores personal data, and",
+        "# answers /_app/data/export and /_app/data/delete (platform.data_export and",
+        "# platform.data_delete). owns: the data it is the source of truth for.",
+        "# reads_from: shared data it reads from its source instead of copying it:",
+        '# "nexana:<thing>", "keycloak:people", "drive", "app:<app>".',
+        "[data]",
+        f"personal = {'true' if data.personal else 'false'}",
+        f"owns = {_toml_list(data.owns)}",
+        f"reads_from = {_toml_list(data.reads_from)}",
+    ]
+    return lines
 
 
 def _target(rel: Path) -> str:
@@ -155,6 +224,8 @@ class Manifest:
     version: str
     templates: dict[str, Template]
     overlays: dict[str, Overlay]
+    # The contract `new` writes for these templates (2 when template.toml names none).
+    contract: int = MANIFEST_DEFAULT_CONTRACT
 
 
 def _rel_dir(root: Path, rel: object, what: str) -> str:
@@ -211,7 +282,13 @@ def load_manifest(root: Path) -> Manifest:
             _rel_dir(root, entry.get("path"), f"overlay {name}"),
             _strings(entry.get("templates", []), f"overlays.{name}.templates"),
         )
-    return Manifest(root, str(data.get("version") or ""), templates, overlays)
+    contract = data.get("contract", MANIFEST_DEFAULT_CONTRACT)
+    if isinstance(contract, bool) or contract not in appconfig.CONTRACTS or contract < 2:
+        raise appconfig.AppTomlError(
+            f"{MANIFEST}: contract {contract!r}; this kit writes contracts "
+            f"{[c for c in appconfig.CONTRACTS if c >= 2]} (update nexpatch-app)"
+        )
+    return Manifest(root, str(data.get("version") or ""), templates, overlays, contract)
 
 
 def _layer_files(base: Path, values: dict[str, str]) -> dict[str, tuple[bytes, bool]]:
@@ -379,14 +456,16 @@ def new_config(
     description: str | None = None,
     app_id: str | None = None,
     needs: list[str] | tuple[str, ...] | None = None,
+    contract: int = MANIFEST_DEFAULT_CONTRACT,
 ) -> appconfig.AppConfig:
-    """A contract 2 app.toml for a new app of ``template``."""
+    """A new app's app.toml for ``template``, of ``contract`` (2 or 3; 3 gets
+    tier internal, review_by today + 180 days and an empty [data])."""
     if template not in appconfig.TEMPLATES:
         raise appconfig.AppTomlError(f"template {template!r}: one of {list(appconfig.TEMPLATES)}")
     kind = "static" if template == "page" else "container"
     title = title or name.replace("-", " ").capitalize()
     data: dict = {
-        "contract": appconfig.CONTRACT,
+        "contract": contract,
         "id": app_id or appconfig.new_id(),
         "name": name,
         "kind": kind,
@@ -404,6 +483,13 @@ def new_config(
             "audience": "members",
             "recipient": f"mail:{owner}@nexpatch.ai",
             "fields": "fields.json",
+        }
+    if contract >= 3:
+        review_by = today() + dt.timedelta(days=appconfig.REVIEW_NEW_DAYS)
+        data |= {
+            "tier": appconfig.DEFAULT_TIER,
+            "review_by": review_by.isoformat(),
+            "data": {"personal": False, "owns": [], "reads_from": []},
         }
     return appconfig.parse(data)
 
@@ -448,6 +534,7 @@ def cmd_new(args: argparse.Namespace) -> int:
             args.title,
             args.description,
             needs=manifest.templates[template].needs,
+            contract=manifest.contract,
         )
         into = Path(args.into or (f"app-{cfg.name}" if cfg.kind == "container" else cfg.name))
         if into.exists() and any(into.iterdir()):
@@ -462,13 +549,15 @@ def cmd_new(args: argparse.Namespace) -> int:
     extra = "".join(f" + {o}" for o in overlays)
     version = f" {manifest.version}" if manifest.version else ""
     print(
-        f"{into}: {template}{extra} app {cfg.name} ({cfg.id}), owner {cfg.owner}"
-        f" (app-template{version} from {origin})"
+        f"{into}: {template}{extra} app {cfg.name} ({cfg.id}), owner {cfg.owner}, "
+        f"contract {cfg.contract} (app-template{version} from {origin})"
     )
     if args.briefing:
-        print("Next: cd into it, `uv lock`, `git init`, write week.toml, then see its README.md.")
+        print(
+            "Next: cd into it, `git init`, write week.toml, then see its README.md (uv.lock is included)."
+        )
     elif cfg.kind == "container":
-        print("Next: cd into it, `uv lock`, `git init`, then see its README.md.")
+        print("Next: cd into it, `git init`, then see its README.md (uv.lock is included).")
     else:
         print("Next: edit index.html and fields.json, set recipient in app.toml.")
     return 0
@@ -611,14 +700,80 @@ def app_folders(folder: Path) -> list[Path]:
     return sorted(p.parent for p in folder.glob("*/app.toml"))
 
 
+def check_dates(cfg: appconfig.AppConfig, on: dt.date | None = None) -> tuple[list[str], list[str]]:
+    """(problems, warnings) that depend on the day: contract 1's end, contract 2
+    (still accepted), contract 3's review_by window."""
+    on = on or today()
+    problems: list[str] = []
+    warnings: list[str] = []
+    if cfg.contract == 1:
+        if on > appconfig.CONTRACT_1_UNTIL:
+            problems.append(
+                f"contract 1 ended on {appconfig.CONTRACT_1_UNTIL}: move to contract 3 "
+                "(contract/CONTRACT.md, 'Migrate')"
+            )
+        else:
+            warnings.append(
+                f"warning: contract 1 is accepted until {appconfig.CONTRACT_1_UNTIL}; "
+                "move to contract 3 (contract/CONTRACT.md, 'Migrate')"
+            )
+    elif cfg.contract == 2:
+        warnings.append(
+            "warning: contract 2 is still accepted; move to contract 3 (tier, review_by, "
+            "[data]; contract/CONTRACT.md, 'Migrate')"
+        )
+    else:
+        review_by = appconfig.parse_date(cfg.review_by)
+        limit = on + dt.timedelta(days=appconfig.REVIEW_MAX_DAYS)
+        if review_by < on:
+            problems.append(
+                f"review_by {cfg.review_by} has passed: the owner confirms the app is still "
+                f"needed by setting a new day, at most {appconfig.REVIEW_MAX_DAYS} days ahead "
+                f"(by {limit})"
+            )
+        elif review_by > limit:
+            problems.append(
+                f"review_by {cfg.review_by} is more than {appconfig.REVIEW_MAX_DAYS} days "
+                f"ahead: {limit} at the latest"
+            )
+    return problems, warnings
+
+
+def _check_code(folder: Path, cfg: appconfig.AppConfig) -> list[str]:
+    """What a look at the code can tell: data handlers for personal = true.
+    ``check --live`` is the real test; this only catches the obvious miss."""
+    if cfg.kind != "container" or not cfg.personal:
+        return []
+    code = "".join(
+        p.read_text(encoding="utf-8", errors="replace")
+        for p in sorted(folder.glob("app/**/*.py"))
+        if "__pycache__" not in p.parts
+    )
+    missing = [f for f in ("data_export", "data_delete") if f not in code]
+    if not code or not missing:
+        return []
+    return [
+        f"[data] personal = true, but app/ never calls {['platform.' + m for m in missing]}: "
+        f"the app must answer {appconfig.DATA_EXPORT_PATH} and {appconfig.DATA_DELETE_PATH}"
+    ]
+
+
 def check_folder(folder: Path, site_apps: list[dict] | None = None) -> tuple[list[str], list[str]]:
-    """(problems, notes) of one app folder."""
+    """(problems, notes) of one app folder; notes starting with "warning:" are warnings."""
     try:
         cfg = appconfig.load(folder / "app.toml")
     except appconfig.AppTomlError as e:
         return [f"app.toml: {e}"], []
     problems = (_check_container if cfg.kind == "container" else _check_static)(folder, cfg)
-    notes = [f"{cfg.kind} app {cfg.name} ({cfg.id}), owner {cfg.owner}"]
+    problems += _check_code(folder, cfg)
+    dated, warnings = check_dates(cfg)
+    problems += dated
+    about = f"{cfg.kind} app {cfg.name} ({cfg.id}), owner {cfg.owner}, contract {cfg.contract}"
+    if cfg.contract >= 3:
+        about += f", tier {cfg.tier}, review by {cfg.review_by}"
+        if cfg.provides:
+            about += f", provides {list(cfg.tool_names)}"
+    notes = [about, *warnings]
     if site_apps is not None:
         more, extra = _check_site(cfg, site_apps)
         problems += more
@@ -639,6 +794,9 @@ REQUIRED_METRICS = {
 }
 JOBS_METRICS = {"app_jobs": "gauge", "app_job_duration_seconds": "histogram"}
 WELL_KNOWN_KEYS = ("contract", "id", "name", "owner", "kind", "version", "revision")
+WELL_KNOWN_KEYS_V3 = ("tier", "review_by", "personal", "provides")
+# Who check --live asks the data endpoints about: nobody's address (RFC 2606).
+LIVE_DATA_USER = "nexpatch-app-check@example.invalid"
 _SAMPLE_RE = re.compile(r"^([a-zA-Z_:][a-zA-Z0-9_:]*)(\{(.*)\})?\s+(\S+)")
 _LABEL_RE = re.compile(r'([a-zA-Z_][a-zA-Z0-9_]*)="((?:[^"\\]|\\.)*)"')
 
@@ -646,6 +804,23 @@ _LABEL_RE = re.compile(r'([a-zA-Z_][a-zA-Z0-9_]*)="((?:[^"\\]|\\.)*)"')
 def _live_get(url: str) -> tuple[int, str, bytes]:
     """(status, content type, body) of a GET; status 0 when unreachable."""
     request = urllib.request.Request(url, headers={"User-Agent": f"nexpatch-app/{__version__}"})  # noqa: S310 - http(s) checked by the caller
+    try:
+        with urllib.request.urlopen(request, timeout=LIVE_TIMEOUT) as response:  # noqa: S310
+            return response.status, response.headers.get("Content-Type", ""), response.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers.get("Content-Type", ""), e.read()
+    except (OSError, ValueError) as e:
+        return 0, "", type(e).__name__.encode()
+
+
+def _live_post(url: str, body: bytes) -> tuple[int, str, bytes]:
+    """(status, content type, body) of a POST of JSON; status 0 when unreachable."""
+    request = urllib.request.Request(  # noqa: S310 - http(s) checked by the caller
+        url,
+        data=body,
+        method="POST",
+        headers={"User-Agent": f"nexpatch-app/{__version__}", "Content-Type": "application/json"},
+    )
     try:
         with urllib.request.urlopen(request, timeout=LIVE_TIMEOUT) as response:  # noqa: S310
             return response.status, response.headers.get("Content-Type", ""), response.read()
@@ -684,8 +859,10 @@ def parse_metrics(text: str) -> tuple[dict[str, str], list[tuple[str, dict[str, 
     return types, samples
 
 
-def check_live(base_url: str) -> list[str]:
-    """The problems of a running app against contract v2's endpoints."""
+def check_live(base_url: str, cfg: appconfig.AppConfig | None = None) -> list[str]:
+    """The problems of a running app against the contract's endpoints (v2 and v3).
+    With ``cfg`` (the app's app.toml), also that the app is that app and serves
+    the tools and data endpoints app.toml declares."""
     base = base_url.rstrip("/")
     if not re.match(r"^https?://[^/\s]+", base):
         return [f"{base_url}: an http:// or https:// address"]
@@ -723,11 +900,15 @@ def check_live(base_url: str) -> list[str]:
                 problems.append(f"/.well-known/nexpatch-app: {missing} missing")
             if about.get("contract") not in appconfig.CONTRACTS:
                 problems.append(f"/.well-known/nexpatch-app: contract {about.get('contract')!r}")
-            elif about.get("contract") == 2 and about.get("template") not in appconfig.TEMPLATES:
+            elif about.get("contract") >= 2 and about.get("template") not in appconfig.TEMPLATES:
                 problems.append(
                     f"/.well-known/nexpatch-app: template {about.get('template')!r} "
-                    f"(contract 2: one of {list(appconfig.TEMPLATES)})"
+                    f"(contract {about.get('contract')}: one of {list(appconfig.TEMPLATES)})"
                 )
+            elif about.get("contract") == 3:
+                missing = [k for k in WELL_KNOWN_KEYS_V3 if k not in about]
+                if missing:
+                    problems.append(f"/.well-known/nexpatch-app: {missing} missing (contract 3)")
 
     status, content_type, body = _live_get(base + appconfig.METRICS_PATH)
     if status != 200:
@@ -744,6 +925,133 @@ def check_live(base_url: str) -> list[str]:
                 problems.append(
                     f"{appconfig.READY_PATH}: {key} {ready[key]!r}, well-known says {about.get(key)!r}"
                 )
+    if cfg is not None and about is not None:
+        problems += _app_toml_problems(cfg, about)
+    contract = cfg.contract if cfg is not None else (about or {}).get("contract")
+    if contract == 3:
+        problems += _v3_live_problems(base, cfg, about)
+    return problems
+
+
+def _app_toml_problems(cfg: appconfig.AppConfig, about: dict) -> list[str]:
+    """The running app is the one app.toml describes."""
+    want: dict[str, object] = {"id": cfg.id, "contract": cfg.contract}
+    if cfg.contract >= 3:
+        want |= {
+            "tier": cfg.tier,
+            "review_by": cfg.review_by,
+            "personal": cfg.personal,
+            "provides": list(cfg.tool_names),
+        }
+    return [
+        f"/.well-known/nexpatch-app: {key} {about.get(key)!r}, app.toml says {value!r}"
+        for key, value in want.items()
+        if key in about and about.get(key) != value
+    ]
+
+
+def _v3_live_problems(base: str, cfg: appconfig.AppConfig | None, about: dict | None) -> list[str]:
+    """Contract 3: /_app/tools names what app.toml provides, each tool's schemas,
+    and the data endpoints when the app stores personal data."""
+    problems: list[str] = []
+    about = about or {}
+    app_id = cfg.id if cfg is not None else about.get("id")
+    declared = list(cfg.tool_names) if cfg is not None else about.get("provides")
+    personal = cfg.personal if cfg is not None else about.get("personal") is True
+
+    path = appconfig.TOOLS_PATH
+    status, _, body = _live_get(base + path)
+    served: list[str] = []
+    if status != 200:
+        problems.append(f"{path}: answered {status or body.decode()}, not 200 (contract 3)")
+    else:
+        listing = _json_of(problems, path, body)
+        if not isinstance(listing, dict) or not isinstance(listing.get("tools"), list):
+            problems.append(f'{path}: not {{"contract": 3, "app", "tools": [...]}}')
+        else:
+            if listing.get("contract") != 3:
+                problems.append(f"{path}: contract {listing.get('contract')!r}, not 3")
+            if listing.get("app") != app_id:
+                problems.append(f"{path}: app {listing.get('app')!r}, not {app_id!r}")
+            for tool in listing["tools"]:
+                problem = _tool_problem(tool)
+                if problem:
+                    problems.append(f"{path}: {problem}")
+                elif isinstance(tool, dict):
+                    served.append(tool["name"])
+    if status == 200 and isinstance(declared, list):
+        if sorted(served) != sorted(declared):
+            only_served = sorted(set(served) - set(declared))
+            only_declared = sorted(set(declared) - set(served))
+            problems.append(
+                f"{path}: the served tools and app.toml's [[provides]] differ: "
+                f"served only {only_served}, declared only {only_declared}"
+            )
+        if served:
+            # Neither call runs a tool: an unknown name, then a body that is not JSON.
+            status, _, _ = _live_post(base + f"{path}/nexpatch_app_check_unknown", b"{}")
+            if status != 404:
+                problems.append(f"{path}/<unknown tool>: answered {status}, not 404")
+            status, _, _ = _live_post(base + f"{path}/{served[0]}", b"{not json")
+            if status != 400:
+                problems.append(
+                    f"{path}/{served[0]}: a body that is not JSON got {status}, not 400"
+                )
+
+    if personal:
+        problems += _data_live_problems(base, app_id)
+    return problems
+
+
+def _tool_problem(tool: object) -> str | None:
+    if not isinstance(tool, dict):
+        return "a tool is not an object"
+    name = tool.get("name")
+    if not isinstance(name, str) or not appconfig.TOOL_NAME_RE.match(name):
+        return f"tool name {name!r}"
+    description = tool.get("description")
+    if not isinstance(description, str) or not description.strip() or len(description) > 200:
+        return f"tool {name}: description is not a text of 1 to 200 characters"
+    for key in ("input_schema", "output_schema"):
+        schema = tool.get(key)
+        if not isinstance(schema, dict) or schema.get("type") != "object":
+            return f'tool {name}: {key} is not a JSON Schema with "type": "object"'
+    return None
+
+
+def _data_live_problems(base: str, app_id: object) -> list[str]:
+    """personal = true: both data endpoints answer, for nobody's address."""
+    problems: list[str] = []
+    query = "?user=" + urllib.parse.quote(LIVE_DATA_USER)
+    path = appconfig.DATA_EXPORT_PATH
+    status, _, body = _live_get(base + path + query)
+    if status != 200:
+        problems.append(f"{path}: answered {status or body.decode()}, not 200 (personal = true)")
+    else:
+        answer = _json_of(problems, path, body)
+        if not (
+            isinstance(answer, dict)
+            and answer.get("user") == LIVE_DATA_USER
+            and answer.get("app") == app_id
+            and isinstance(answer.get("records"), list)
+        ):
+            problems.append(
+                f'{path}: not {{"user": "<email>", "app": "{app_id}", "records": [...]}}'
+            )
+    path = appconfig.DATA_DELETE_PATH
+    status, _, body = _live_post(base + path + query, b"")
+    if status != 200:
+        problems.append(f"{path}: answered {status or body.decode()}, not 200 (personal = true)")
+    else:
+        answer = _json_of(problems, path, body)
+        deleted = answer.get("deleted") if isinstance(answer, dict) else None
+        if (
+            not isinstance(answer, dict)
+            or answer.get("user") != LIVE_DATA_USER
+            or isinstance(deleted, bool)
+            or not isinstance(deleted, int)
+        ):
+            problems.append(f'{path}: not {{"user": "<email>", "deleted": <int>}}')
     return problems
 
 
@@ -814,13 +1122,20 @@ def _metrics_problems(text: str, about: dict | None) -> list[str]:
 
 def cmd_check(args: argparse.Namespace) -> int:
     if args.live:
-        if args.dirs or args.site:
-            raise appconfig.AppTomlError("check --live takes only the app's address")
-        problems = check_live(args.live)
+        if len(args.dirs) > 1 or args.site:
+            raise appconfig.AppTomlError("check --live takes the app's address and one folder")
+        folder = Path(args.dirs[0] if args.dirs else ".")
+        cfg = None
+        if (folder / "app.toml").is_file():
+            cfg = appconfig.load(folder / "app.toml")
+        elif args.dirs:
+            raise appconfig.AppTomlError(f"{folder}: no app.toml")
+        problems = check_live(args.live, cfg)
         for problem in problems:
             print(problem, file=sys.stderr)
         if not problems:
-            print(f"ok: {args.live.rstrip('/')} follows contract v2's endpoints")
+            against = f", as {folder / 'app.toml'} says" if cfg else ""
+            print(f"ok: {args.live.rstrip('/')} follows the contract's endpoints{against}")
         return 1 if problems else 0
     site_apps = _site_apps(Path(args.site)) if args.site else None
     failed = False
@@ -933,7 +1248,8 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument(
         "--live",
         metavar="BASE_URL",
-        help="check a running app's /_app/ endpoints, metrics and well-known (contract v2)",
+        help="check a running app's /_app/ endpoints, metrics and well-known (contracts 2 "
+        "and 3); with a folder (default: the current one, if it has app.toml), against its app.toml",
     )
     c.set_defaults(func=cmd_check)
 
