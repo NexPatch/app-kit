@@ -104,7 +104,15 @@ jobs:
 
       - name: Generate from app-template's newest release (nexpatch-app new ${{ matrix.new }})
         if: ${{ !matrix.repository }}
-        run: nexpatch-app new demo --owner ci ${{ matrix.new }} --into "$APP"
+        env:
+          # The newest release's tag with the job's token: GitHub's API limits
+          # unauthenticated calls from shared runners.
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ref=$(gh release view --repo NexPatch/app-template --json tagName --jq .tagName)
+          echo "app-template $ref"
+          nexpatch-app new demo --owner ci ${{ matrix.new }} --ref "$ref" --into "$APP"
 
       - name: Check out ${{ matrix.repository }} (read-only)
         if: matrix.repository
