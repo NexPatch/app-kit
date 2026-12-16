@@ -57,7 +57,11 @@ jobs:
           - { name: jobs, new: --template jobs }
           - { name: web-frontend, new: --template web --frontend }
           - { name: briefing-dev, repository: NexPatch/app-briefing-dev }
-          - { name: prozessaufnahme, repository: NexPatch/app-prozessaufnahme }
+          # Its doctor test compares the environment with uv.lock; the canary
+          # installs the candidate kit over the lock on purpose, so it cannot pass.
+          - name: prozessaufnahme
+            repository: NexPatch/app-prozessaufnahme
+            deselect: tests/test_doctor.py::test_the_repositorys_uv_lock_matches_the_environment
     services:
       postgres:
         # postgres:17-alpine, by digest. Only for the tests and the running image.
@@ -169,14 +173,19 @@ jobs:
       - name: Tests
         if: steps.kind.outputs.kind == 'container'
         working-directory: ${{ env.APP }}
+        env:
+          DESELECT: ${{ matrix.deselect }}
         run: |
           set -euo pipefail
+          args=()
+          for t in $DESELECT; do args+=(--deselect "$t"); done
           if [ -n "$PRIVATE" ]; then
-            uv run --no-sync pytest -q --no-header -p no:cacheprovider > "$RUNNER_TEMP/pytest.log" 2>&1 \
-              || { tail -n 3 "$RUNNER_TEMP/pytest.log" | grep -E '(passed|failed|error)' || true; echo "::error::the app's tests failed with the candidate kit"; exit 1; }
+            # Only the names of failed tests and the totals: a private app's output stays private.
+            uv run --no-sync pytest -q --no-header -p no:cacheprovider "${args[@]}" > "$RUNNER_TEMP/pytest.log" 2>&1 \
+              || { grep -E '^(FAILED|ERROR) [^ ]+' -o "$RUNNER_TEMP/pytest.log" || true; tail -n 3 "$RUNNER_TEMP/pytest.log" | grep -E '(passed|failed|error)' || true; echo "::error::the app's tests failed with the candidate kit"; exit 1; }
             tail -n 1 "$RUNNER_TEMP/pytest.log"
           else
-            uv run --no-sync pytest -rs
+            uv run --no-sync pytest -rs "${args[@]}"
           fi
 
       # Docker Hub refused GitHub's runners on 2026-12-16 ("429 too many failed
@@ -204,9 +213,13 @@ jobs:
         working-directory: ${{ env.APP }}
         run: |
           set -euo pipefail
+          # The app's own release version when it has one (release-please), as its
+          # release build sets it: an app may answer its well-known from its own
+          # version file. Generated apps have none.
+          version=$(jq -r '."." // empty' .release-please-manifest.json 2>/dev/null || true)
           # shellcheck disable=SC2046 # one word per flag
           docker build $(uv run --no-sync nexpatch-app labels --docker-args) \
-            --build-arg VERSION=0.0.0-canary --build-arg REVISION="$GITHUB_SHA" -t canary-app:base .
+            --build-arg VERSION="${version:-0.0.0-canary}" --build-arg REVISION="$GITHUB_SHA" -t canary-app:base .
           # The app's own image, then the candidate kit over its locked one.
           ctx="$RUNNER_TEMP/kit-layer"; mkdir -p "$ctx"; cp "$WHEEL" "$ctx/"
           cat > "$ctx/Dockerfile" <<EOF
