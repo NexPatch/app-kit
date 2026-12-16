@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from nexpatch_app import briefing, cli, design
 from nexpatch_app.briefing import web
 from nexpatch_app.briefing.week import ANSWER_FORMAT
+from tests.conftest import FIXTURE_TEMPLATES
 
 TOKEN = "stack-token"
 SHA = hashlib.sha256(TOKEN.encode()).hexdigest()
@@ -139,7 +140,7 @@ def test_visible_to_ignores_a_leading_slash():
 
 
 def test_the_skeleton_week_is_valid():
-    week = briefing.load_week(cli.SKELETON / "briefing" / "week.toml")
+    week = briefing.load_week(FIXTURE_TEMPLATES / "overlays" / "briefing" / "week.toml")
     assert week.department == "dev"
     assert {s.agent for s in week.slots} == {"Otto"}
 
@@ -524,10 +525,15 @@ def test_the_page_uses_only_brand_tokens():
 
 
 def test_briefing_skeleton_files():
+    """The briefing overlay over web replaces whole files (no patching)."""
     cfg = cli.new_config("briefing-dev", "fabian", needs=["database"], app_id="app_7kq2m9x4tc")
-    files = cli.skeleton_files(cfg, briefing=True)
+    files = {
+        k: v[0]
+        for k, v in cli.template_files(
+            cfg, cli.load_manifest(FIXTURE_TEMPLATES), ("briefing",)
+        ).items()
+    }
     assert "week.toml" in files
-    assert "app/templates/index.html" not in files
     assert b"briefing.mount" in files["app/main.py"]
     dockerfile = files["Dockerfile"].decode()
     assert "COPY app.toml week.toml ./" in dockerfile
@@ -535,6 +541,7 @@ def test_briefing_skeleton_files():
     # .dockerignore lets in only what it names: without this the build fails.
     assert "!week.toml" in files[".dockerignore"].decode().splitlines()
     assert 'needs = ["database"]' in files["app.toml"].decode()
+    assert 'template = "web"' in files["app.toml"].decode()
 
 
 def test_briefing_is_a_container_app(tmp_path, capsys):

@@ -19,13 +19,14 @@ What CI runs (`.github/workflows/checks.yml`):
 ```bash
 uv run ruff check .
 uv run ruff format --check .
-shellcheck .githooks/pre-push src/nexpatch_app/skeleton/container/dot-githooks/pre-push
+shellcheck .githooks/pre-push tests/fixtures/app-template/base/dot-githooks/pre-push
 uv run python scripts/gen_tokens.py --check   # the fallback tokens are current
 uv run pytest                                 # database tests skipped without TEST_DATABASE_URL
 uv build --wheel
 ```
 
-`tests/test_skeleton.py` writes a new app with `nexpatch-app new` and runs its
+`tests/test_skeleton.py` writes new apps with `nexpatch-app new` from the
+fixture template tree `tests/fixtures/app-template/` and runs their
 own tests and lint against this checkout of the kit.
 
 ## The brand tokens

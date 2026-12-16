@@ -38,7 +38,7 @@ packages. The Python standard library is fine. Some things that follow:
 
 ## Start
 
-1. **Describe the app** in `app.toml` (contract v1):
+1. **Describe the app** in `app.toml` (contract v2):
    - `name = "offers"`: lowercase letters, digits and `-`, 2 to 30
      characters, starting with a letter; not `www`, `api`, `mcp`, `oauth2`,
      `admin`, `apps`, `bridge` or `preview`. The app will be at
@@ -64,13 +64,13 @@ packages. The Python standard library is fine. Some things that follow:
    signed-in staff only, no public paths and no model. If the app needs the
    model or a public page, say so in the summary of your proposal; a person
    decides.
-3. Leave `contract`, `kind`, `design`, `port` and `health` as they are.
+3. Leave `contract`, `kind`, `template`, `design` and `port` as they are.
 
 ## What the platform gives the app
 
 Use the kit's helpers (`from nexpatch_app import platform`); don't read
 headers, files or variables yourself. `platform.setup(app)` in `app/main.py`
-already gives the app `/healthz`, `/.well-known/nexpatch-app` and `/_kit/`.
+already gives the app `/_app/health/live`, `/_app/health/ready`, `/_app/metrics`, `/.well-known/nexpatch-app` and `/_kit/`.
 
 - **Who is signed in:** `platform.current_user(request)` returns a `User`
   (`name`, `email`, `groups`) or `None`. It comes from the headers

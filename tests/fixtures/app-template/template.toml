@@ -1,0 +1,26 @@
+# A small copy of NexPatch/app-template's layout for app-kit's tests
+# (infra plan 036): the real templates live in app-template.
+format = 1
+version = "0.0.0-fixture"
+
+[templates.page]
+kind = "static"
+layers = ["templates/page"]
+
+[templates.web]
+kind = "container"
+layers = ["base", "templates/web"]
+needs = ["database"]
+
+[templates.jobs]
+kind = "container"
+layers = ["base", "templates/web", "templates/jobs"]
+needs = ["database", "volume"]
+
+[overlays.frontend]
+path = "overlays/frontend"
+templates = ["web", "jobs"]
+
+[overlays.briefing]
+path = "overlays/briefing"
+templates = ["web"]

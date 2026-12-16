@@ -9,7 +9,7 @@ import jsonschema
 import pytest
 
 from nexpatch_app import config as appconfig
-from tests.test_config import CONTAINER, RULES, STATIC
+from tests.test_config import CONTAINER, CONTAINER_V2, JOBS_V2, RULES, STATIC, STATIC_V2
 
 SCHEMA = json.loads(
     (Path(__file__).resolve().parent.parent / "contract" / "app.schema.json").read_text()
@@ -24,7 +24,7 @@ def test_the_schema_is_valid():
     jsonschema.Draft202012Validator.check_schema(SCHEMA)
 
 
-@pytest.mark.parametrize("data", [CONTAINER, STATIC])
+@pytest.mark.parametrize("data", [CONTAINER, STATIC, CONTAINER_V2, JOBS_V2, STATIC_V2])
 def test_both_accept(data):
     assert VALIDATOR.is_valid(data)
     appconfig.parse(copy.deepcopy(data))
@@ -46,7 +46,9 @@ def test_the_same_constants():
     assert props["owner"]["pattern"] == appconfig.OWNER_RE.pattern
     assert props["kind"]["enum"] == list(appconfig.KINDS)
     assert props["design"]["enum"] == list(appconfig.DESIGNS)
-    assert props["contract"]["const"] == appconfig.CONTRACT
+    assert props["contract"]["enum"] == list(appconfig.CONTRACTS)
+    assert appconfig.CONTRACT in appconfig.CONTRACTS
+    assert props["template"]["enum"] == list(appconfig.TEMPLATES)
     assert props["title"]["maxLength"] == appconfig.TITLE_MAX
     assert props["description"]["maxLength"] == appconfig.DESCRIPTION_MAX
     assert props["health"]["pattern"] == appconfig.HEALTH_RE.pattern
@@ -56,3 +58,18 @@ def test_the_same_constants():
     assert props["fields"]["pattern"] == appconfig.FIELDS_RE.pattern
     assert set(props) == appconfig.KEYS
     assert SCHEMA["required"] == list(appconfig.COMMON_KEYS)
+
+
+def test_the_same_template_pairs():
+    """kind <-> template and the jobs template's needs, in both."""
+    rules = SCHEMA["allOf"]
+    pairs = {}
+    for rule in rules:
+        kind = rule["if"]["properties"].get("kind", {}).get("const")
+        template = rule.get("then", {}).get("properties", {}).get("template")
+        if kind and template and len(rule["if"]["properties"]) == 1:
+            pairs[kind] = tuple(template.get("enum") or [template["const"]])
+    assert pairs == appconfig.KIND_TEMPLATES
+    (jobs,) = [r for r in rules if r["if"]["properties"].get("template") == {"const": "jobs"}]
+    needs = [c["contains"]["const"] for c in jobs["then"]["properties"]["needs"]["allOf"]]
+    assert tuple(needs) == appconfig.TEMPLATE_NEEDS["jobs"]

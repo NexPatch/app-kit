@@ -1,6 +1,7 @@
 """The briefing engine (NexPatch/infra plan 031, D215–D221): a department's
 fixed week in ``week.toml``, the agents' answers as cards, and a Today page
-per person. A briefing app is the skeleton ``nexpatch-app new --briefing``:
+per person. A briefing app is ``nexpatch-app new --briefing`` (the web
+template with app-template's overlay ``briefing``):
 
     from nexpatch_app import briefing
 

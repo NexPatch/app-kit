@@ -1,7 +1,9 @@
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from nexpatch_app import config as appconfig
+from nexpatch_app import platform
 
 from app.main import CONFIG, app
 
@@ -13,17 +15,32 @@ def test_app_toml_follows_the_contract():
     assert CONFIG.kind == "container"
 
 
-def test_healthz(client):
-    response = client.get(CONFIG.health)
+def test_live(client):
+    response = client.get("/_app/health/live")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_ready_without_needs(client):
+    response = client.get("/_app/health/ready")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+    assert response.json()["template"] == CONFIG.template
+
+
+def test_metrics(client):
+    client.get("/")
+    text = client.get("/_app/metrics").text
+    assert 'app_http_requests_total{method="GET",route="/",status="2xx"}' in text
+    assert "app_info{" in text
 
 
 def test_well_known(client):
     about = client.get("/.well-known/nexpatch-app").json()
     assert about["id"] == CONFIG.id
     assert about["owner"] == CONFIG.owner
-    assert about["contract"] == 1
+    assert about["contract"] == 2
+    assert about["template"] == "@@TEMPLATE@@"
 
 
 def test_home_greets_the_signed_in_person(client, signed_in):
@@ -59,6 +76,8 @@ def test_static_files_are_served(client):
         assert "text/css" in response.headers["content-type"]
 
 
-def test_start_up_without_needs():
-    with TestClient(app) as started:
-        assert started.get(CONFIG.health).status_code == 200
+def test_start_up_names_the_missing_needs():
+    """Without the environment of its needs the app does not start."""
+    with pytest.raises(platform.PlatformError, match="DATABASE_URL_FILE"):
+        with TestClient(app):
+            pass

@@ -1,6 +1,6 @@
 """The app: routes and start-up.
 
-``platform.setup`` gives it what every NexPatch app has (``/healthz``,
+``platform.setup`` gives it what every NexPatch app has (``/_app/health/...``, ``/_app/metrics``,
 ``/.well-known/nexpatch-app``, the design kit under ``/_kit/`` and the
 security headers). Start-up checks that every need in app.toml came with its
 environment (failing with the variable's name) and, when the app has a

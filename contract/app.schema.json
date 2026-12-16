@@ -1,15 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/NexPatch/app-kit/blob/main/contract/app.schema.json",
-  "title": "NexPatch app contract v1: app.toml",
-  "description": "What every NexPatch app declares (infra plan 030, D203). A person grants access, needs and limits in the installation's site.toml [[apps.app]]. nexpatch-app check implements these rules; app-kit's tests keep both in step.",
+  "title": "NexPatch app contract v2 (and v1): app.toml",
+  "description": "What every NexPatch app declares (infra plan 030, D203; contract 2: plan 036, D248, D249). A person grants access, needs and limits in the installation's site.toml [[apps.app]]. nexpatch-app check implements these rules; app-kit's tests keep both in step.",
   "type": "object",
   "additionalProperties": false,
   "required": ["contract", "id", "name", "kind", "owner", "title", "description", "design"],
   "properties": {
     "contract": {
-      "description": "The contract version. Every tool refuses one it does not know.",
-      "const": 1
+      "description": "The contract version: 2 (what nexpatch-app new writes) or 1 (accepted until 2027-03-31 at the latest). Every tool refuses one it does not know.",
+      "enum": [1, 2]
     },
     "id": {
       "description": "Set once at creation (nexpatch-app new or nexpatch-app id), never changed, unique in the installation: 'app_' and 10 characters of Crockford's base32 (0-9 a-z without i, l, o, u).",
@@ -28,6 +28,10 @@
     "kind": {
       "description": "container: an image apphost runs. static: a page without a container, with a send button (plan 030, part C).",
       "enum": ["container", "static"]
+    },
+    "template": {
+      "description": "Contract 2 only, and required there: the template the app was made from (D248). page: kind static. web (the default) or jobs (web with a job queue; needs database and volume): kind container.",
+      "enum": ["page", "web", "jobs"]
     },
     "owner": {
       "description": "The accountable person's Keycloak username, never a group. Agent-built apps get the person who asked.",
@@ -60,7 +64,7 @@
       "default": 8000
     },
     "health": {
-      "description": "Container only: a path that answers 200 when the app is ready.",
+      "description": "Contract 1, container only: a path that answers 200 when the app is ready. Contract 2 has fixed endpoints (/_app/health/live, /_app/health/ready) and no health key.",
       "type": "string",
       "pattern": "^/[A-Za-z0-9._~/-]*$",
       "default": "/healthz"
@@ -112,6 +116,40 @@
             { "required": ["health"] },
             { "required": ["needs"] }
           ]
+        }
+      }
+    },
+    {
+      "if": { "properties": { "contract": { "const": 1 } }, "required": ["contract"] },
+      "then": { "not": { "required": ["template"] } }
+    },
+    {
+      "if": { "properties": { "contract": { "const": 2 } }, "required": ["contract"] },
+      "then": { "required": ["template"] }
+    },
+    {
+      "if": {
+        "properties": { "contract": { "const": 2 }, "kind": { "const": "container" } },
+        "required": ["contract", "kind"]
+      },
+      "then": { "not": { "required": ["health"] } }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "static" } }, "required": ["kind"] },
+      "then": { "properties": { "template": { "const": "page" } } }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "container" } }, "required": ["kind"] },
+      "then": { "properties": { "template": { "enum": ["web", "jobs"] } } }
+    },
+    {
+      "if": { "properties": { "template": { "const": "jobs" } }, "required": ["template"] },
+      "then": {
+        "required": ["needs"],
+        "properties": {
+          "needs": {
+            "allOf": [{ "contains": { "const": "database" } }, { "contains": { "const": "volume" } }]
+          }
         }
       }
     }

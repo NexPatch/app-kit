@@ -28,8 +28,8 @@ def test_week_toml_is_valid():
     assert WEEK.slots, "a briefing app has at least one slot"
 
 
-def test_healthz(client):
-    assert client.get(CONFIG.health).json() == {"status": "ok"}
+def test_live(client):
+    assert client.get("/_app/health/live").json() == {"status": "ok"}
 
 
 def test_today_without_sign_in(client):

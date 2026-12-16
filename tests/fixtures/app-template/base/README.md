@@ -5,7 +5,7 @@
 A NexPatch **hosted app** at `https://@@NAME@@.apps.nexpatch.ai`, behind the
 Keycloak sign-in, without internet. apphost runs it
 ([NexPatch/infra plan 023](https://github.com/NexPatch/infra/blob/develop/planning/023-hosted-apps.md));
-it follows the app contract v1 and uses the kit
+it follows the app contract v2 (template `@@TEMPLATE@@`) and uses the kit
 [NexPatch/app-kit](https://github.com/NexPatch/app-kit) (plan 030).
 [AGENTS.md](AGENTS.md) is what a coding agent reads before changing it.
 
@@ -18,7 +18,7 @@ it follows the app contract v1 and uses the kit
 ## app.toml
 
 What the app **declares**: its id, name, owner, title, description, design,
-port, health path and needs ([app.toml](app.toml); the contract is the kit's
+port and needs ([app.toml](app.toml); the contract is the kit's
 `contract/app.schema.json`). What a person **grants** (who may open it, public
 paths, the needs, limits) is in the installation's `site.toml`
 (`[[apps.app]]` in NexPatch/site-nexpatch), else apphost refuses the deploy.
@@ -93,8 +93,8 @@ docker build $(uv run nexpatch-app labels --docker-args) -t app:local .
 
 | Path | What |
 |---|---|
-| `app.toml` | the contract: id, name, owner, title, port, health, needs |
-| `app/main.py` | routes and start-up; `platform.setup(app)` adds `/healthz`, `/.well-known/nexpatch-app`, `/_kit/` |
+| `app.toml` | the contract: id, name, owner, title, template, port, needs |
+| `app/main.py` | routes and start-up; `platform.setup(app)` adds `/_app/health/live`, `/_app/health/ready`, `/_app/metrics`, `/.well-known/nexpatch-app`, `/_kit/` |
 | `app/templates/` | the pages; each extends the kit's `nexpatch/base.html` |
 | `app/static/` | the app's own CSS and JavaScript, after the kit's |
 | `migrations/` | the SQL migrations, `NNNN_what.sql` |

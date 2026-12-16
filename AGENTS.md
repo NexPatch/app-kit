@@ -12,7 +12,8 @@ What is true of this repository alone:
 - **It is public.** Nothing internal goes in: no secret, no internal
   hostname or IP address (public `*.nexpatch.ai` addresses are fine), no
   customer data, no names of people beyond the owner examples.
-- **Decisions live in NexPatch/infra plan 030** (D203, D205, D206, D213) and
+- **Decisions live in NexPatch/infra plan 030** (D203, D205, D206, D213),
+  plan 036 (D248–D252: contract 2, the `/_app/` endpoints, the templates) and
   plan 023. The contract (`contract/app.schema.json`, `nexpatch_app.config`),
   the labels, the check names `app / checks` and `app / image` and the check
   run `image` are interfaces apphost, site-nexpatch and the deploy workflow
@@ -24,8 +25,8 @@ What is true of this repository alone:
 - **`config` and `cli` stay standard library only**: CI and Dockerfiles run
   them with a bare Python.
 - **Third-party actions are pinned by commit** in every workflow.
-- **The skeleton** (`src/nexpatch_app/skeleton/`) is what `nexpatch-app new`
-  writes and what NexPatch/app-template is; a change there is followed by the
-  same change in app-template. Not the briefing variant
-  (`skeleton/briefing/`, laid over `container/` by `new --briefing`,
-  infra plan 031): no template repository follows it.
+- **The templates live in NexPatch/app-template** (infra plan 036, D248):
+  `nexpatch-app new` builds apps from its releases (`template.toml` format 1,
+  layers, overlays). `tests/fixtures/app-template/` is a small tree in the
+  same layout for the kit's tests, not a template anyone uses; a change to
+  the manifest format or the placeholders is made in both repositories.
