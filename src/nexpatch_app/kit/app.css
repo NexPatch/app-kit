@@ -58,6 +58,7 @@ body {
 .np-menu-who span { font-size: 13px; color: var(--np-muted); overflow: hidden; text-overflow: ellipsis; }
 .np-menu-panel a { display: block; padding: 10px 12px; border-radius: var(--np-radius); color: var(--np-fg); text-decoration: none; font-size: 15px; }
 .np-menu-panel a:hover { background: var(--np-tile); }
+.np-menu-panel .np-menu-out { margin-top: 4px; border-top: 0.5px solid var(--np-sep); border-radius: 0 0 var(--np-radius) var(--np-radius); }
 
 main {
   flex: 1;

@@ -96,6 +96,7 @@ WORDS = {
         "more": "More",
         "style_guide": "Style guide",
         "sections": "Sections",
+        "sign_out": "Sign out",
     },
     "de": {
         "main": "Hauptmenü",
@@ -105,6 +106,7 @@ WORDS = {
         "more": "Mehr",
         "style_guide": "Styleguide",
         "sections": "Bereiche",
+        "sign_out": "Abmelden",
     },
 }
 

@@ -328,4 +328,5 @@ def test_the_initials_open_the_persons_menu(monkeypatch, signed_in):
     assert '<summary class="np-avatar"' in menu and ">AN</summary>" in menu
     assert "anna@nexpatch.ai" in menu
     assert '<a href="https://id.example.org/realms/x/account">Your account</a>' in menu
+    assert '<a class="np-menu-out" href="/oauth2/sign_out">Sign out</a>' in menu
     assert "<script" not in menu

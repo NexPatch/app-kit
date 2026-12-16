@@ -195,7 +195,9 @@ for contracts 1 and 2 ("an error from contract 3").
 **One header and one navigation.** `base.html` brings the platform's shell
 (plan 020, D133), the same as home's, docs' and people's: the logo back to
 Home, then Home, Docs and the app as the current item, the person's
-initials; the footer with Home, Docs, Your account and the style guide; in
+initials, which open the person's menu as on home (who is signed in, Your
+account, Home, Sign out: the gate's `/oauth2/sign_out`, which ends the
+Keycloak session too); the footer with Home, Docs, Your account and the style guide; in
 the installation's language (`NEXPATCH_LANGUAGE`: `en`, `de`). An app's own
 pages are navigated with the kit's side bar: the page passes `app_nav` (a
 list of `design.NavGroup` of `design.NavItem`) and `nav_current`; on phones
@@ -398,6 +400,7 @@ then the steps above.
 - One header and one navigation: the shell as the platform's (app as the
   current item, style guide in the footer, `NEXPATCH_LANGUAGE`), the side
   bar `app_nav`; `check` refuses a page with a `<header>` of its own.
+- The person's menu behind the initials, with Sign out (app-kit 1.8.0).
 
 ### v3 (app-kit 1.5.0, plan 037, D253–D258)
 
