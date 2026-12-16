@@ -24,3 +24,16 @@ def no_app_checks():
     yield
     telemetry._checks.clear()
     telemetry._checks.update(saved)
+
+
+@pytest.fixture(autouse=True)
+def no_app_tools():
+    """Tools and data handlers registered in a test stay within it."""
+    from nexpatch_app import tools
+
+    saved, saved_data = dict(tools._tools), dict(tools._data)
+    yield
+    tools._tools.clear()
+    tools._tools.update(saved)
+    tools._data.clear()
+    tools._data.update(saved_data)

@@ -3,9 +3,10 @@ NexPatch app (NexPatch/app-kit, infra plans 030 and 036).
 
 | Module | What | Needs |
 |---|---|---|
-| ``config`` | read and check app.toml (contract v1 and v2), the image's labels | standard library |
+| ``config`` | read and check app.toml (contracts 1, 2 and 3), the image's labels | standard library |
 | ``platform`` | the signed-in person, database, volume, model, agents, forms; ``setup(app)`` | ``[web]`` |
 | ``telemetry`` | contract v2's ``/_app/`` health and metrics, request ids, JSON logs | ``[web]`` |
+| ``tools`` | contract v3's provided tools, ``call_tool`` and the data endpoints | ``[web]`` |
 | ``db`` | the app's SQL migrations | psycopg (the app's) |
 | ``design`` | base layout, tokens and CSS (``nexpatch/1``); ``bundle`` for static pages | ``[web]`` for templates |
 | ``send`` | the send button of static apps | standard library |

@@ -22,7 +22,7 @@ def test_web_is_the_default(tmp_path):
     assert code == 0
     cfg = appconfig.load(target / "app.toml")
     assert (cfg.contract, cfg.kind, cfg.template, cfg.needs) == (
-        2,
+        3,
         "container",
         "web",
         ("database",),
@@ -51,7 +51,7 @@ def test_page_and_its_alias(tmp_path):
         code, target = _new(tmp_path, *args, name=name)
         assert code == 0
         cfg = appconfig.load(target / "app.toml")
-        assert (cfg.kind, cfg.template, cfg.contract) == ("static", "page", 2)
+        assert (cfg.kind, cfg.template, cfg.contract) == ("static", "page", 3)
         assert not (target / "Dockerfile").exists()
         assert cli.main(["check", str(target)]) == 0
 
@@ -217,3 +217,61 @@ def test_unpack_refuses_a_tarball_without_manifest(tmp_path):
         tar.addfile(info, io.BytesIO(b"hi"))
     with pytest.raises(appconfig.AppTomlError, match="template.toml"):
         cli._unpack(path, tmp_path / "out")
+
+
+def _copy_templates(tmp_path, app_templates, contract_line):
+    """The fixture tree with another ``contract`` line in template.toml."""
+    tree = tmp_path / "tree"
+    shutil.copytree(app_templates, tree)
+    manifest = tree / "template.toml"
+    text = manifest.read_text().replace("contract = 3\n", contract_line)
+    manifest.write_text(text)
+    return tree
+
+
+def test_contract_3_app_toml(tmp_path, monkeypatch):
+    """template.toml says contract 3: tier internal, review_by in 180 days, empty [data]."""
+    import datetime as dt
+
+    monkeypatch.setattr(cli, "today", lambda: dt.date(2026, 12, 16))
+    code, target = _new(tmp_path)
+    assert code == 0
+    cfg = appconfig.load(target / "app.toml")
+    assert (cfg.contract, cfg.tier, cfg.review_by) == (3, "internal", "2027-06-14")
+    assert cfg.data == appconfig.DataRules(False, (), ())
+    assert cfg.provides == ()
+    text = (target / "app.toml").read_text()
+    assert '# name = "list_customers"' in text and "\n[[provides]]" not in text
+    assert text.index("# [[provides]]") < text.index("\n[data]")
+    labels = cfg.labels()
+    assert labels["ai.nexpatch.app.review_by"] == "2027-06-14"
+    dockerfile = (target / "Dockerfile").read_text()
+    assert all(label in dockerfile for label in labels)
+
+
+def test_contract_3_page_has_no_provides(tmp_path):
+    code, target = _new(tmp_path, "--template", "page")
+    assert code == 0
+    text = (target / "app.toml").read_text()
+    assert "provides" not in text and "[data]" in text
+    assert appconfig.load(target / "app.toml").contract == 3
+
+
+def test_a_template_without_contract_gets_contract_2(tmp_path, monkeypatch, app_templates):
+    """app-template 1.0.x names no contract: new writes contract 2 as before."""
+    tree = _copy_templates(tmp_path, app_templates, "")
+    monkeypatch.setenv("NEXPATCH_APP_TEMPLATES", str(tree))
+    code, target = _new(tmp_path)
+    assert code == 0
+    cfg = appconfig.load(target / "app.toml")
+    assert (cfg.contract, cfg.tier, cfg.data) == (2, "", None)
+    text = (target / "app.toml").read_text()
+    assert "review_by" not in text and "[data]" not in text
+
+
+@pytest.mark.parametrize("line", ["contract = 1\n", "contract = 4\n", 'contract = "3"\n'])
+def test_a_template_with_another_contract_is_refused(tmp_path, monkeypatch, app_templates, line):
+    tree = _copy_templates(tmp_path, app_templates, line)
+    monkeypatch.setenv("NEXPATCH_APP_TEMPLATES", str(tree))
+    with pytest.raises(appconfig.AppTomlError, match="update nexpatch-app"):
+        cli.load_manifest(tree)

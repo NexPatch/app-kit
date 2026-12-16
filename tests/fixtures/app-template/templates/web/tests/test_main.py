@@ -39,7 +39,7 @@ def test_well_known(client):
     about = client.get("/.well-known/nexpatch-app").json()
     assert about["id"] == CONFIG.id
     assert about["owner"] == CONFIG.owner
-    assert about["contract"] == 2
+    assert about["contract"] == 3
     assert about["template"] == "@@TEMPLATE@@"
 
 

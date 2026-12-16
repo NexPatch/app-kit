@@ -37,6 +37,23 @@ STATIC = {
 
 STATIC_V2 = STATIC | {"contract": 2, "template": "page"}
 
+# Contract 3 (infra plan 037): tier, review_by, [[provides]], [data].
+DATA = {"personal": False, "owns": [], "reads_from": []}
+CONTAINER_V3 = CONTAINER_V2 | {
+    "contract": 3,
+    "tier": "internal",
+    "review_by": "2027-06-01",
+    "provides": [{"name": "list_offers", "description": "Open offers"}],
+    "data": {
+        "personal": True,
+        "owns": ["offers"],
+        "reads_from": ["nexana:customers", "keycloak:people", "drive", "app:crm"],
+    },
+}
+SHOWCASE_V3 = CONTAINER_V3 | {"tier": "showcase"}
+MINIMAL_V3 = CONTAINER_V2 | {"contract": 3, "review_by": "2027-06-01", "data": {"personal": False}}
+STATIC_V3 = STATIC_V2 | {"contract": 3, "review_by": "2027-06-01", "data": DATA}
+
 
 def test_labels():
     cfg = appconfig.parse(CONTAINER)
@@ -94,7 +111,7 @@ def _without(data, key):
 # (app.toml, what the error says): every rule, also checked against the schema.
 RULES = [
     (_without(CONTAINER, "contract"), "contract is missing"),
-    (CONTAINER | {"contract": 3}, "contract"),
+    (CONTAINER | {"contract": 4}, "contract"),
     (CONTAINER | {"contract": 0}, "contract"),
     (CONTAINER | {"template": "web"}, "contract 2"),
     (STATIC | {"template": "page"}, "contract 2"),
@@ -145,10 +162,68 @@ RULES = [
     (STATIC | {"fields": "/etc/x.json"}, "fields"),
     (STATIC | {"fields": "../x.json"}, "fields"),
     (STATIC | {"fields": "fields.yaml"}, "fields"),
+    # contract 3
+    (CONTAINER_V2 | {"tier": "internal"}, "contract 3"),
+    (CONTAINER_V2 | {"review_by": "2027-06-01"}, "contract 3"),
+    (CONTAINER_V2 | {"data": DATA}, "contract 3"),
+    (CONTAINER_V2 | {"provides": []}, "contract 3"),
+    (STATIC_V2 | {"data": DATA}, "contract 3"),
+    (_without(CONTAINER_V3, "review_by"), "review_by is missing"),
+    (_without(CONTAINER_V3, "template"), "one of"),
+    (_without(CONTAINER_V3, "data"), r"\[data\] is missing"),
+    (_without(STATIC_V3, "data"), r"\[data\] is missing"),
+    (CONTAINER_V3 | {"health": "/healthz"}, "fixed endpoints"),
+    (CONTAINER_V3 | {"tier": "public"}, "tier"),
+    (CONTAINER_V3 | {"review_by": "1.6.2027"}, "YYYY-MM-DD"),
+    (CONTAINER_V3 | {"review_by": 20270601}, "YYYY-MM-DD"),
+    (STATIC_V3 | {"provides": [{"name": "x_y", "description": "d"}]}, "container"),
+    (CONTAINER_V3 | {"provides": {"name": "x_y", "description": "d"}}, "provides"),
+    (CONTAINER_V3 | {"provides": [{"name": "List", "description": "d"}]}, "name"),
+    (CONTAINER_V3 | {"provides": [{"name": "x", "description": "d"}]}, "name"),
+    (CONTAINER_V3 | {"provides": [{"name": "list-offers", "description": "d"}]}, "name"),
+    (CONTAINER_V3 | {"provides": [{"name": "list_offers"}]}, "description"),
+    (CONTAINER_V3 | {"provides": [{"name": "list_offers", "description": ""}]}, "description"),
+    (CONTAINER_V3 | {"provides": [{"name": "a_b", "description": "x" * 201}]}, "description"),
+    (
+        CONTAINER_V3 | {"provides": [{"name": "a_b", "description": "d", "input": {}}]},
+        "unknown keys",
+    ),
+    (
+        CONTAINER_V3 | {"provides": [{"name": f"tool_{i}", "description": "d"} for i in range(21)]},
+        "at most 20",
+    ),
+    (CONTAINER_V3 | {"data": DATA | {"shared": True}}, "unknown keys"),
+    (CONTAINER_V3 | {"data": {"owns": []}}, "personal"),
+    (CONTAINER_V3 | {"data": DATA | {"personal": "no"}}, "personal"),
+    (CONTAINER_V3 | {"data": DATA | {"owns": "offers"}}, "owns"),
+    (CONTAINER_V3 | {"data": DATA | {"owns": [f"o{i}" for i in range(11)]}}, "owns"),
+    (CONTAINER_V3 | {"data": DATA | {"owns": [""]}}, "owns"),
+    (CONTAINER_V3 | {"data": DATA | {"owns": ["a", "a"]}}, "once"),
+    (CONTAINER_V3 | {"data": DATA | {"reads_from": ["sap:customers"]}}, "reads_from"),
+    (CONTAINER_V3 | {"data": DATA | {"reads_from": ["keycloak:groups"]}}, "reads_from"),
+    (CONTAINER_V3 | {"data": DATA | {"reads_from": ["drive", "drive"]}}, "once"),
+    (CONTAINER_V3 | {"data": "none"}, "table"),
+    (SHOWCASE_V3 | {"data": DATA}, "showcase"),
+    (SHOWCASE_V3 | {"data": {"personal": False}}, "showcase"),
+]
+
+# Rules only the kit can check (the schema has no calendar and no "unique by name").
+V3_KIT_ONLY = [
+    (CONTAINER_V3 | {"review_by": "2027-02-30"}, "calendar"),
+    (
+        CONTAINER_V3
+        | {
+            "provides": [
+                {"name": "list_offers", "description": "a"},
+                {"name": "list_offers", "description": "b"},
+            ]
+        },
+        "more than once",
+    ),
 ]
 
 
-@pytest.mark.parametrize("data, message", RULES)
+@pytest.mark.parametrize("data, message", RULES + V3_KIT_ONLY)
 def test_rules(data, message):
     with pytest.raises(appconfig.AppTomlError, match=message):
         appconfig.parse(data)
@@ -258,3 +333,46 @@ def test_module_command_line_v2(tmp_path, monkeypatch, capsys):
     assert appconfig.main(["--check"]) == 0
     monkeypatch.setenv("APP_TEMPLATE", "jobs")
     assert appconfig.main(["--check"]) == 1
+
+
+def test_contract_3():
+    cfg = appconfig.parse(CONTAINER_V3)
+    assert (cfg.contract, cfg.tier, cfg.review_by) == (3, "internal", "2027-06-01")
+    assert cfg.provides == (appconfig.Provided("list_offers", "Open offers"),)
+    assert cfg.tool_names == ("list_offers",)
+    assert cfg.personal is True
+    assert cfg.data.owns == ("offers",)
+    assert cfg.data.reads_from == ("nexana:customers", "keycloak:people", "drive", "app:crm")
+    labels = cfg.labels()
+    assert labels["ai.nexpatch.app.contract"] == "3"
+    assert labels["ai.nexpatch.app.tier"] == "internal"
+    assert labels["ai.nexpatch.app.review_by"] == "2027-06-01"
+    assert labels["ai.nexpatch.app.personal"] == "true"
+    assert set(cfg.build_args()) == {"APP_" + k.upper() for k in appconfig.LABEL_KEYS_V3}
+
+
+def test_contract_3_defaults():
+    cfg = appconfig.parse(MINIMAL_V3)
+    assert (cfg.tier, cfg.provides, cfg.personal) == ("internal", (), False)
+    assert cfg.data == appconfig.DataRules(False, (), ())
+    assert cfg.labels()["ai.nexpatch.app.personal"] == "false"
+    static = appconfig.parse(STATIC_V3)
+    assert (static.tier, static.review_by, static.personal) == ("internal", "2027-06-01", False)
+
+
+def test_contract_2_labels_are_unchanged():
+    assert set(appconfig.parse(CONTAINER_V2).labels()) == {
+        appconfig.LABEL_PREFIX + k for k in appconfig.LABEL_KEYS_V2
+    }
+
+
+def test_showcase_with_owns():
+    assert appconfig.parse(SHOWCASE_V3).tier == "showcase"
+
+
+def test_review_by_written_as_a_toml_date(tmp_path):
+    import datetime as dt
+
+    data = CONTAINER_V3 | {"review_by": dt.date(2027, 6, 1)}
+    with pytest.raises(appconfig.AppTomlError, match="in quotes"):
+        appconfig.parse(data)
