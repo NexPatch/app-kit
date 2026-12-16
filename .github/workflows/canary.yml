@@ -23,6 +23,7 @@
 name: canary
 
 on:
+  pull_request: {}  # TEMPORARY: try the canary on its own pull request
   workflow_call:
     inputs:
       ref:
