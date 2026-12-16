@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.1](https://github.com/NexPatch/app-kit/compare/v1.5.0...v1.5.1) (2026-12-16)
+
+
+### Fehlerbehebungen
+
+* align contract 3 with apphost 0.11.0 (provides label, TOOLS_API_KEY_FILE) ([#37](https://github.com/NexPatch/app-kit/issues/37)) ([0067205](https://github.com/NexPatch/app-kit/commit/0067205e19d4442cf2840de825cc6daa0c26f145))
+
 ## [1.5.0](https://github.com/NexPatch/app-kit/compare/v1.4.0...v1.5.0) (2026-12-16)
 
 
