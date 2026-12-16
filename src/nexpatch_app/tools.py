@@ -66,9 +66,9 @@ BODY_LIMIT = 1024 * 1024
 CALLER_HEADER = "X-NexPatch-Caller"
 USER_HEADER = "X-Forwarded-User"
 EMAIL_HEADER = "X-Forwarded-Email"
-# The relay token: the file apphost gives the app for the agents or the model
-# (the same relay); the first one set.
-TOKEN_FILES = ("AGENTS_API_KEY_FILE", "LLM_API_KEY_FILE")
+# The relay token: TOOLS_API_KEY_FILE, which apphost gives an app with a grant
+# `uses`; else the agents' or the model's file (the same relay). The first set.
+TOKEN_FILES = ("TOOLS_API_KEY_FILE", "AGENTS_API_KEY_FILE", "LLM_API_KEY_FILE")
 _EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}$")
 
 
@@ -353,7 +353,9 @@ async def call_tool(
         out = await platform.call_tool("crm", "list_customers", {"open_only": True},
                                        user=platform.current_user(request))
 
-    The relay checks that a person granted this app ``"<app>:<tool>"`` in
+    ``TOOLS_URL`` and ``TOOLS_API_KEY_FILE`` come from apphost for an app with
+    a grant ``uses`` (``TOOLS`` lists the grants). The relay checks that a
+    person granted this app ``"<app>:<tool>"`` in
     site.toml (else 403), checks ``payload`` against the tool's input schema
     (else 400) and passes on who the call is for: ``user`` is a
     ``platform.User`` or an email address (take it from the signed-in person,

@@ -348,6 +348,7 @@ def test_contract_3():
     assert labels["ai.nexpatch.app.tier"] == "internal"
     assert labels["ai.nexpatch.app.review_by"] == "2027-06-01"
     assert labels["ai.nexpatch.app.personal"] == "true"
+    assert labels["ai.nexpatch.app.provides"] == "list_offers"
     assert set(cfg.build_args()) == {"APP_" + k.upper() for k in appconfig.LABEL_KEYS_V3}
 
 
@@ -356,6 +357,7 @@ def test_contract_3_defaults():
     assert (cfg.tier, cfg.provides, cfg.personal) == ("internal", (), False)
     assert cfg.data == appconfig.DataRules(False, (), ())
     assert cfg.labels()["ai.nexpatch.app.personal"] == "false"
+    assert cfg.labels()["ai.nexpatch.app.provides"] == ""
     static = appconfig.parse(STATIC_V3)
     assert (static.tier, static.review_by, static.personal) == ("internal", "2027-06-01", False)
 

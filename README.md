@@ -81,7 +81,7 @@ A container app's image carries app.toml as labels; apphost reads them.
 | `ai.nexpatch.app.name`, `.port`, `.health`, `.needs` | as before plan 030 (`needs` comma-separated, fixed order); contract 2: `.health` is `/_app/health/ready`, for readers that only know the label |
 | `ai.nexpatch.app.contract`, `.id`, `.owner`, `.kind`, `.design` | contract v1 and v2 (`.contract` is `"1"` or `"2"`) |
 | `ai.nexpatch.app.template` | contracts 2 and 3: `page`, `web` or `jobs` (build argument `APP_TEMPLATE`) |
-| `ai.nexpatch.app.tier`, `.review_by`, `.personal` | contract 3 only (`APP_TIER`, `APP_REVIEW_BY`, `APP_PERSONAL`) |
+| `ai.nexpatch.app.tier`, `.review_by`, `.personal`, `.provides` | contract 3 only (`APP_TIER`, `APP_REVIEW_BY`, `APP_PERSONAL`, `APP_PROVIDES`) |
 | `org.opencontainers.image.revision` | the full commit the image was built from |
 
 `nexpatch-app labels` prints them; `--build-args` and `--docker-args` give the
@@ -108,15 +108,16 @@ owns = ["process interviews"]
 reads_from = ["nexana:customers"] # nexana:<thing>, keycloak:people, drive, app:<app>
 ```
 
-The image gets three more labels: `ai.nexpatch.app.tier`, `.review_by` and
-`.personal` (`true`/`false`), from the build arguments `APP_TIER`,
-`APP_REVIEW_BY`, `APP_PERSONAL`.
+The image gets four more labels: `ai.nexpatch.app.tier`, `.review_by`,
+`.personal` (`true`/`false`) and `.provides` (the tool names, comma-separated),
+from the build arguments `APP_TIER`, `APP_REVIEW_BY`, `APP_PERSONAL`,
+`APP_PROVIDES`.
 
 | In the package | What |
 |---|---|
 | `@platform.tool(name, description)` | a function typed `(data: InModel[, call: platform.ToolCall]) -> OutModel` (Pydantic) becomes a tool: listed with its JSON Schemas at `GET /_app/tools`, run at `POST /_app/tools/<name>` (400 on bad input, 404 unknown; `platform.ToolError(message, status)` for other answers) |
 | `platform.ToolCall` | `caller` (`X-NexPatch-Caller`: an app id or `agent:<name>`), `user`, `email` (`X-Forwarded-User`/`-Email`) |
-| `await platform.call_tool(app, tool, payload, user=None)` | POST `${TOOLS_URL}/tools/<app>/<tool>` through the relay with the app's relay token (`AGENTS_API_KEY_FILE`, else `LLM_API_KEY_FILE`); the grant is `uses = ["<app>:<tool>"]` in site.toml; raises `platform.ToolError` with the status |
+| `await platform.call_tool(app, tool, payload, user=None)` | POST `${TOOLS_URL}/tools/<app>/<tool>` through the relay with the app's relay token (`TOOLS_API_KEY_FILE`, which apphost gives an app with a grant `uses`; else `AGENTS_API_KEY_FILE`); the grant is `uses = ["<app>:<tool>"]` in site.toml; raises `platform.ToolError` with the status |
 | `platform.data_export(fn)`, `platform.data_delete(fn)` | `fn(email)` returns the person's records (a list of dicts) or how many were deleted (an int); served at `GET /_app/data/export?user=` and `POST /_app/data/delete?user=` when `personal = true` |
 
 `platform.setup(app)` adds the routes for a contract 3 app; the tools and
