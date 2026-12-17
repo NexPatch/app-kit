@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.2](https://github.com/NexPatch/app-kit/compare/v1.11.1...v1.11.2) (2026-12-17)
+
+
+### Fehlerbehebungen
+
+* **check:** a page may extend the kit's job page ([#88](https://github.com/NexPatch/app-kit/issues/88)) ([4ff1d50](https://github.com/NexPatch/app-kit/commit/4ff1d502e485aef488f1ad4d469a03e52741af34))
+
 ## [1.11.1](https://github.com/NexPatch/app-kit/compare/v1.11.0...v1.11.1) (2026-12-17)
 
 
