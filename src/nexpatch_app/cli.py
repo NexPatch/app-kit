@@ -45,7 +45,7 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 
-from nexpatch_app import __version__, design
+from nexpatch_app import __version__, design, uxcheck
 from nexpatch_app import config as appconfig
 
 BINARY_SUFFIXES = {".woff2", ".woff", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".pdf"}
@@ -775,6 +775,13 @@ def check_folder(folder: Path, site_apps: list[dict] | None = None) -> tuple[lis
             *warnings,
             *(f"warning: style (an error from contract 3): {s}" for s in styled),
         ]
+    # The UX rules (contract/UX.md, plan 042): warnings for now; the firm ones
+    # become errors for contract 3 with the kit release of plan 042 step 9.
+    warnings += [
+        f"warning: UX {f}"
+        + (f" (an error for contract 3 from {uxcheck.FIRM_FROM})" if f.firm else "")
+        for f in uxcheck.ux_findings(folder, cfg.kind)
+    ]
     problems += dated
     about = f"{cfg.kind} app {cfg.name} ({cfg.id}), owner {cfg.owner}, contract {cfg.contract}"
     if cfg.contract >= 3:
