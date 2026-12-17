@@ -41,11 +41,13 @@ own tests and lint against this checkout of the kit.
 The kit has no colour values (D213). The fallback `/_brand/tokens.css` is
 generated: `brand/tokens.css.j2` is a copy of NexPatch/infra's
 `ansible/roles/stack/templates/brand/tokens.css.j2`, `brand/brand.toml` holds
-site-nexpatch's `site/site.toml` `[brand]` values. To take a new brand or
-template, with fresh clones of both repositories:
+the `[brand]` values of NexPatch/brand's `brand.toml`, NexPatch's company
+style (infra plan 044, D303). To take a new brand or template, with a fresh
+infra clone and a brand clone at the release you want:
 
 ```bash
-uv run python scripts/gen_tokens.py --from ../infra ../site-nexpatch
+git -C ../brand checkout v0.1.0
+uv run python scripts/gen_tokens.py --from ../infra ../brand
 ```
 
 It copies the template, the values and the three logos, then writes

@@ -1,7 +1,7 @@
-# The brand the kit falls back to: the values of NexPatch/site-nexpatch
-# site/site.toml [brand] that brand/tokens.css.j2 (a copy of NexPatch/infra
+# The brand the kit falls back to: the values of NexPatch/brand's
+# brand.toml [brand] that brand/tokens.css.j2 (a copy of NexPatch/infra
 # ansible/roles/stack/templates/brand/tokens.css.j2) uses. Copied, never
-# invented: refresh both with scripts/gen_tokens.py --from <infra> <site-nexpatch>.
+# invented: refresh both with scripts/gen_tokens.py --from <infra> <brand> (infra plan 044).
 [brand]
 name = "NexPatch"
 accent = "#932d09"
