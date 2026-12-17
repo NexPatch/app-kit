@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.13.0](https://github.com/NexPatch/app-kit/compare/v1.12.0...v1.13.0) (2026-12-17)
+
+
+### Neue Funktionen
+
+* **briefing:** a person's data by e-mail, and new briefing apps keep it as personal ([#97](https://github.com/NexPatch/app-kit/issues/97)) ([6e13f7f](https://github.com/NexPatch/app-kit/commit/6e13f7f217f4e9518af8431fbce8e8b7663fcf27))
+
 ## [1.12.0](https://github.com/NexPatch/app-kit/compare/v1.11.2...v1.12.0) (2026-12-17)
 
 
