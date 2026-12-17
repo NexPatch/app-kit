@@ -436,6 +436,49 @@ in its language, never JSON; `raise platform.PageError(404)` or
 `testing.assert_words_complete(WORDS)` refuses differing keys, empty words and
 "du"; `testing.contrast_ratio(fg, bg)` measures a token pair.
 
+## Jobs: slow work, one queue for every app (plan 042)
+
+`nexpatch_app.jobs` is the job queue of every app with work that takes
+longer than a page load (template `jobs`): the table `jobs` in the app's
+Postgres, a worker in the app's lifespan, local and remote executors, and the
+page `nexpatch/job.html`. An app keeps only its kinds of job.
+
+```python
+from nexpatch_app import db, jobs, platform
+
+KINDS = {"offer": jobs.Kind("Offer", (jobs.Step("draft", run=draft),), review=True)}
+jobs.register(KINDS)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    with platform.connect() as conn:
+        jobs.migrate(conn)  # the table jobs, before the app's own migrations
+        db.migrate(conn, HERE.parent / "migrations")
+    worker = jobs.Worker()
+    worker.start()
+    platform.add_check("jobs", platform.heartbeat_check(worker.last_beat, max_age=60))
+    yield
+    await worker.stop()
+```
+
+| Call | What |
+|---|---|
+| `jobs.create(kind, input, created_by)` | queue a job; its id |
+| `jobs.retry(job_id, created_by)` | a failed job again (same kind and input); the new id, or None |
+| `jobs.get`, `recent`, `files`, `approve`, `counts` | read and approve; `recent` lists the jobs that need a person first |
+| `raise jobs.Failure("offer_too_long", detail)` | in a step: the job's page says the word in the person's language; `detail` goes to the log |
+| `jobs.RemoteExecutor(render=fn)` | a step with `executor="remote"` and `render` is drawn by the platform's render service through `fn(html, width, height, format) -> bytes` |
+
+A failed job keeps `error` (technical, in the log) apart from `failure` (the
+word a person reads; none: the kit's general text). The page: `{% extends
+"nexpatch/job.html" %}` with the blocks `job_head`, `result` and `decision`; it
+shows the state in words, "Step 2 of 3" while it works (reloading every 10 s
+only then), the failure with *Start again* (`POST /jobs/<id>/retry`), the steps
+(an app's word `step_<name>` if it has one), the files and the log. An app that
+made the table itself (the template's `0001_tables.sql`) keeps it:
+`jobs.migrate` only adds what is missing.
+
 ## CI: one entry point
 
 Every app has one workflow file, `.github/workflows/app.yml`:

@@ -69,6 +69,21 @@ UI_WORDS: dict[str, dict[str, str]] = {
         "error_title_other": "Something went wrong",
         "error_text_other": "Please try again. If it happens again, tell an admin.",
         "to_start": "To the start page",
+        "job": "Job",
+        "job_started_by": "Started by {who}, {when}",
+        "job_progress": "Step {n} of {total}.",
+        "job_running_note": "You can leave this page; it updates every 10 seconds.",
+        "job_review_note": "Finished; it waits for you to check it.",
+        "job_failed_text": "It stopped before the end. Start it again; if it happens again,"
+        " tell an admin.",
+        "job_cut_off": "The app restarted while it ran. Start it again.",
+        "job_no_render": "The pictures could not be drawn right now. Start it again later;"
+        " if it happens again, tell an admin.",
+        "job_steps": "Steps",
+        "job_files": "Files",
+        "job_log": "Log",
+        "retry": "Start again",
+        "starting": "Starting …",
         "date_time_format": "%d %b %Y, %H:%M",
         "date_format": "%d %b %Y",
     },
@@ -104,6 +119,22 @@ UI_WORDS: dict[str, dict[str, str]] = {
         "error_text_other": "Bitte versuchen Sie es noch einmal. Wenn es wieder passiert,"
         " sagen Sie einem Admin Bescheid.",
         "to_start": "Zur Startseite",
+        "job": "Auftrag",
+        "job_started_by": "Gestartet von {who}, {when}",
+        "job_progress": "Schritt {n} von {total}.",
+        "job_running_note": "Sie können die Seite verlassen; sie aktualisiert sich alle"
+        " 10 Sekunden.",
+        "job_review_note": "Fertig; es wartet auf Ihre Prüfung.",
+        "job_failed_text": "Es ist vor dem Ende stehen geblieben. Starten Sie es erneut; wenn"
+        " es wieder passiert, sagen Sie einem Admin Bescheid.",
+        "job_cut_off": "Die App wurde neu gestartet, während es lief. Starten Sie es erneut.",
+        "job_no_render": "Die Bilder konnten gerade nicht erstellt werden. Starten Sie es"
+        " später erneut; wenn es wieder passiert, sagen Sie einem Admin Bescheid.",
+        "job_steps": "Schritte",
+        "job_files": "Dateien",
+        "job_log": "Protokoll",
+        "retry": "Erneut starten",
+        "starting": "Wird gestartet …",
         "date_time_format": "%d.%m.%Y, %H:%M",
         "date_format": "%d.%m.%Y",
     },
@@ -118,6 +149,20 @@ class Words(Mapping):
 
     def __init__(self, own: Mapping[str, Mapping[str, str]] | None = None):
         self._own = own or {}
+
+    @property
+    def own(self) -> Mapping[str, Mapping[str, str]]:
+        """The app's own words, by language."""
+        return self._own
+
+    def under(self, defaults: Mapping[str, Mapping[str, str]]) -> Words:
+        """These words over ``defaults`` (a part's own, like the briefing
+        engine's): the app's word wins where both have one."""
+        merged = {
+            lang: {**defaults.get(lang, {}), **self._own.get(lang, {})}
+            for lang in set(defaults) | set(self._own)
+        }
+        return Words(merged)
 
     def _tables(self) -> tuple[Mapping[str, str], ...]:
         language = design.language()
