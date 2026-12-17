@@ -55,7 +55,7 @@ UNMATCHED = "<unmatched>"
 METRICS_CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
 HTTP_BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10)
 JOB_BUCKETS = (1, 5, 15, 30, 60, 120, 300, 600, 1800, 3600)
-JOB_STATES = ("queued", "running", "needs_review", "done", "failed")
+JOB_STATES = ("queued", "running", "needs_review", "done", "failed", "cancelled")
 METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
 
 # The contract's own metrics: an app's metric must not take one of these names.

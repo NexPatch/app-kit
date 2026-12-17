@@ -13,6 +13,9 @@ app's, ``needs = ["database", "volume"]``).
 | ``create(kind, input, created_by)`` | queue a job; its id |
 | ``retry(job_id, created_by)`` | a failed job again, same kind and input; the new id, or None |
 | ``get(id)``, ``recent()``, ``files(job)``, ``approve(id)``, ``counts()`` | read and approve; ``recent`` lists the ones that need a person first |
+| ``cancel(id)`` | a person stops a job: "cancelled" at once when queued, "stopping" when running (it ends ``cancelled`` before its next step, its result not offered), None otherwise |
+| ``cancel_requested(id)`` | for a long step that can stop in between |
+| ``typical(kind)`` | how long the kind usually runs, ``(low, high)`` seconds from its last runs, or None: the job page's time range |
 | ``Worker(executors=None, kinds=None)`` | ``start()`` and ``await stop()`` in the lifespan; ``last_beat`` for the ready check |
 | ``Step``, ``Kind``, ``StepResult``, ``RenderRequest`` | what a kind is made of (``steps.py``) |
 | ``Failure(word, detail)`` | raised in a step: the job fails with ``word`` (a key of the app's or the kit's words) on its page, ``detail`` in the log |
@@ -20,6 +23,9 @@ app's, ``needs = ["database", "volume"]``).
 
 The page: ``{% extends "nexpatch/job.html" %}`` (state, steps, failure in
 words with *Start again*, files, log; blocks ``result`` and ``decision``).
+Pass ``typical=jobs.typical(job.kind)`` for the time range and
+``cancel_url`` for *Cancel* (a POST route calling ``jobs.cancel``); without
+them the page shows neither.
 
     from nexpatch_app import jobs
 
@@ -40,7 +46,17 @@ from uuid import UUID
 
 from nexpatch_app.jobs import queue
 from nexpatch_app.jobs.executors import Executor, LocalExecutor, RemoteExecutor
-from nexpatch_app.jobs.queue import Job, approve, counts, files, get, recent
+from nexpatch_app.jobs.queue import (
+    Job,
+    approve,
+    cancel,
+    cancel_requested,
+    counts,
+    files,
+    get,
+    recent,
+    typical,
+)
 from nexpatch_app.jobs.steps import Failure, Kind, RenderRequest, Step, StepResult
 from nexpatch_app.jobs.worker import Worker
 
@@ -59,6 +75,8 @@ __all__ = [
     "StepResult",
     "Worker",
     "approve",
+    "cancel",
+    "cancel_requested",
     "counts",
     "create",
     "files",
@@ -68,6 +86,7 @@ __all__ = [
     "recent",
     "register",
     "retry",
+    "typical",
 ]
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"

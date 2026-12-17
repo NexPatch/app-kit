@@ -8,8 +8,10 @@
 
     Context: job (jobs.Job), files (jobs.files(job)), user; optional
     job_title (default the kit's word), retry_url and files_url (defaults
-    /jobs/<id>/retry and /jobs/<id>/files/). A step's name shows as the word
-    "step_<name>" when the app has one. -#}
+    /jobs/<id>/retry and /jobs/<id>/files/), typical (jobs.typical(job.kind):
+    "This usually takes 2–4 minutes") and cancel_url (a POST route calling
+    jobs.cancel: the button "Cancel job" while it works). A step's name shows
+    as the word "step_<name>" when the app has one. -#}
 {% extends "nexpatch/base.html" %}
 {% from "nexpatch/ui.html" import state_badge with context %}
 {%- set working = job.state in ("queued", "running") %}
@@ -28,7 +30,21 @@
   {% if working %}
     {%- set total = job.steps | length %}
     {%- set done = job.steps | selectattr("state", "equalto", "done") | list | length %}
-    <p class="muted" role="status">{% if total > 1 %}{{ say.job_progress.format(n=[done + 1, total] | min, total=total) }} {% endif %}{{ say.job_running_note }}</p>
+    {%- set now_step = job.steps | selectattr("state", "equalto", "running") | first %}
+    <p class="muted" role="status">
+      {%- if now_step and ("step_" ~ now_step.name) in say %}{{ say.job_now.format(step=say["step_" ~ now_step.name]) }} {% endif %}
+      {%- if total > 1 %}{{ say.job_progress.format(n=[done + 1, total] | min, total=total) }} {% endif %}
+      {%- if typical %}{{ say.job_typical.format(span=typical | span) }} {% endif %}
+      {{- say.job_running_note }}</p>
+    {% if job.cancel_requested_at %}
+      <p class="muted">{{ say.job_stopping_note }}</p>
+    {% elif cancel_url and user %}
+      <form method="post" action="{{ cancel_url }}" data-np-busy>
+        <button type="submit" class="secondary" data-np-busy-label="{{ say.cancelling }}">{{ say.cancel_job }}</button>
+      </form>
+    {% endif %}
+  {% elif job.state == "cancelled" %}
+    <p class="muted">{{ say.job_cancelled_text }}</p>
   {% elif job.state == "needs_review" %}
     <p class="muted">{{ say.job_review_note }}</p>
   {% elif job.state == "failed" %}

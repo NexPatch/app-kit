@@ -14,8 +14,16 @@ from nexpatch_app.jobs import worker
 
 ROOT = Path(__file__).resolve().parent.parent
 WORDS = {
-    "en": {"step_draft": "Write the draft", "offer_too_long": "The offer is too long."},
-    "de": {"step_draft": "Entwurf schreiben", "offer_too_long": "Das Angebot ist zu lang."},
+    "en": {
+        "step_draft": "Write the draft",
+        "step_check": "Check the offer",
+        "offer_too_long": "The offer is too long.",
+    },
+    "de": {
+        "step_draft": "Entwurf schreiben",
+        "step_check": "Angebot prüfen",
+        "offer_too_long": "Das Angebot ist zu lang.",
+    },
 }
 
 
@@ -120,6 +128,7 @@ class FakeQueue:
         q = jobs.queue
         monkeypatch.setattr(q, "claim", lambda: self.job if not self.finished else None)
         monkeypatch.setattr(q, "progress", lambda job_id, steps, line: self.lines.append(line))
+        monkeypatch.setattr(q, "cancel_requested", lambda job_id: False)
         monkeypatch.setattr(
             q,
             "finish",
@@ -223,3 +232,49 @@ def test_the_jobs_files_link_to_the_app(monkeypatch):
     job = a_job(state="done")
     html = page(monkeypatch, job, files=["result.txt"], files_url="/x/")
     assert '<a href="/x/result.txt">result.txt</a>' in html
+
+
+def test_a_running_job_names_its_step_and_its_usual_time(monkeypatch):
+    html = page(monkeypatch, a_job(steps=STEPS), typical=(130.0, 250.0))
+    assert "Now: Check the offer." in html
+    assert "This usually takes 2–5 minutes." in html
+    german = page(monkeypatch, a_job(steps=STEPS), "de", typical=(40.0, 55.0))
+    assert "Gerade: Angebot prüfen." in german and "Das dauert meist 40–60 Sekunden." in german
+
+
+def test_without_past_runs_the_page_promises_no_time(monkeypatch):
+    assert "usually takes" not in page(monkeypatch, a_job(steps=STEPS), typical=None)
+
+
+def test_a_running_job_can_be_cancelled_where_the_app_offers_it(monkeypatch):
+    job = a_job(steps=STEPS)
+    assert "Cancel job" not in page(monkeypatch, job)  # no cancel_url: no button
+    html = page(monkeypatch, job, cancel_url=f"/jobs/{job.id}/cancel")
+    assert f'action="/jobs/{job.id}/cancel" data-np-busy' in html
+    assert 'class="secondary" data-np-busy-label="Cancelling …">Cancel job</button>' in html
+    asked = a_job(steps=STEPS, cancel_requested_at=datetime(2026, 12, 17, 10, 0, tzinfo=UTC))
+    html = page(monkeypatch, asked, cancel_url="/x")
+    assert "it stops after the step that runs now" in html and "Cancel job" not in html
+
+
+def test_a_cancelled_job_says_so_and_does_not_reload(monkeypatch):
+    html = page(monkeypatch, a_job(state="cancelled"), "de")
+    assert "np-state-off" in html and "Abgebrochen" in html
+    assert "wird nicht verwendet" in html and "http-equiv" not in html
+
+
+@pytest.mark.parametrize(
+    ("seconds", "en", "de"),
+    [
+        ((35, 52), "40–60 seconds", "40–60 Sekunden"),
+        ((60, 60), "about 60 seconds", "etwa 60 Sekunden"),
+        ((50, 100), "1–2 minutes", "1–2 Minuten"),
+        ((100, 110), "about 2 minutes", "etwa 2 Minuten"),
+        (None, "", ""),
+    ],
+)
+def test_a_time_range_in_words(monkeypatch, seconds, en, de):
+    monkeypatch.setenv("NEXPATCH_LANGUAGE", "en")
+    assert pages.span(seconds) == en
+    monkeypatch.setenv("NEXPATCH_LANGUAGE", "de")
+    assert pages.span(seconds) == de

@@ -9,6 +9,7 @@ person's language, times in the company's time, and one way to render
 | ``{{ say.start }}``, ``{{ say["state_" ~ x] }}`` | a word in the installation's language (``NEXPATCH_LANGUAGE``): the app's own ``WORDS`` first, then the kit's page words (``UI_WORDS``), then the shell's |
 | ``{{ say_json("js_") }}`` | the words starting with ``js_`` (without it) as JSON, for ``<script type="application/json">`` |
 | ``{{ moment \\| when }}``, ``{{ moment \\| day }}`` | date and time, or the date, in the company's time zone (``NEXPATCH_TIMEZONE``, default Europe/Berlin) and the language's format |
+| ``{{ seconds \\| span }}`` | a time range in words ("2–4 minutes"), for ``jobs.typical`` |
 
 and in Python ``pages.render(templates, request, "page.html", **context)``
 adds ``user``, ``app_name`` and ``app_title``.
@@ -22,6 +23,7 @@ words below are the ones its parts (``nexpatch/ui.html``), its error pages and
 from __future__ import annotations
 
 import json
+import math
 import os
 from collections.abc import Mapping
 from datetime import datetime
@@ -50,6 +52,7 @@ UI_WORDS: dict[str, dict[str, str]] = {
         "state_needs": "Needs you",
         "state_done": "Done",
         "state_failed": "Failed",
+        "state_cancelled": "Cancelled",
         "problem": "There is a problem",
         "error_prefix": "Error: ",
         "optional": "optional",
@@ -84,6 +87,16 @@ UI_WORDS: dict[str, dict[str, str]] = {
         "job_log": "Log",
         "retry": "Start again",
         "starting": "Starting …",
+        "cancel_job": "Cancel job",
+        "cancelling": "Cancelling …",
+        "job_now": "Now: {step}.",
+        "job_typical": "This usually takes {span}.",
+        "job_stopping_note": "Cancelled: it stops after the step that runs now.",
+        "job_cancelled_text": "It was cancelled; what it made is not used.",
+        "span_seconds": "{a}–{b} seconds",
+        "span_minutes": "{a}–{b} minutes",
+        "span_about_seconds": "about {a} seconds",
+        "span_about_minutes": "about {a} minutes",
         "date_time_format": "%d %b %Y, %H:%M",
         "date_format": "%d %b %Y",
     },
@@ -96,6 +109,7 @@ UI_WORDS: dict[str, dict[str, str]] = {
         "state_needs": "Wartet auf Sie",
         "state_done": "Fertig",
         "state_failed": "Fehlgeschlagen",
+        "state_cancelled": "Abgebrochen",
         "problem": "Es gibt ein Problem",
         "error_prefix": "Fehler: ",
         "optional": "optional",
@@ -135,6 +149,16 @@ UI_WORDS: dict[str, dict[str, str]] = {
         "job_log": "Protokoll",
         "retry": "Erneut starten",
         "starting": "Wird gestartet …",
+        "cancel_job": "Auftrag abbrechen",
+        "cancelling": "Wird abgebrochen …",
+        "job_now": "Gerade: {step}.",
+        "job_typical": "Das dauert meist {span}.",
+        "job_stopping_note": "Abgebrochen: es stoppt nach dem Schritt, der gerade läuft.",
+        "job_cancelled_text": "Es wurde abgebrochen; was es erstellt hat, wird nicht verwendet.",
+        "span_seconds": "{a}–{b} Sekunden",
+        "span_minutes": "{a}–{b} Minuten",
+        "span_about_seconds": "etwa {a} Sekunden",
+        "span_about_minutes": "etwa {a} Minuten",
         "date_time_format": "%d.%m.%Y, %H:%M",
         "date_format": "%d.%m.%Y",
     },
@@ -233,8 +257,31 @@ def day(moment: datetime | None) -> str:
     return _local(moment).strftime(Words()["date_format"])
 
 
+def span(seconds: tuple[float, float] | None, words: Mapping[str, str] | None = None) -> str:
+    """A time range in words, for ``jobs.typical``: "2–4 minutes", "about 40
+    seconds", "etwa 3 Minuten"; "" without one. Seconds in tens below 90 s,
+    else whole minutes (the upper end rounded up: an honest range, UX F2)."""
+    if not seconds:
+        return ""
+    say = words or Words()
+    low, high = sorted(seconds)
+    if high < 90:
+        a = max(10, round(low / 10) * 10)
+        b = max(a, math.ceil(high / 10) * 10)
+        return (
+            say["span_about_seconds"].format(a=a)
+            if a == b
+            else say["span_seconds"].format(a=a, b=b)
+        )
+    a = max(1, round(low / 60))
+    b = max(a, math.ceil(high / 60))
+    if a == b:  # 2 or more: a range from 90 s up never rounds to one minute
+        return say["span_about_minutes"].format(a=a)
+    return say["span_minutes"].format(a=a, b=b)
+
+
 def install(templates: Jinja2Templates, words: Mapping[str, Mapping[str, str]] | None) -> None:
-    """Put ``say``, ``say_json``, ``|when`` and ``|day`` into ``templates``."""
+    """Put ``say``, ``say_json``, ``|when``, ``|day`` and ``|span`` into ``templates``."""
     from markupsafe import Markup
 
     say = Words(words)
@@ -246,6 +293,7 @@ def install(templates: Jinja2Templates, words: Mapping[str, Mapping[str, str]] |
     )
     templates.env.filters["when"] = when
     templates.env.filters["day"] = day
+    templates.env.filters["span"] = lambda seconds: span(seconds, say)
 
 
 def render(
