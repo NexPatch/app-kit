@@ -213,6 +213,8 @@ def test_container_pages_extend_the_kit(tmp_path):
             "layout.html": '{% extends "nexpatch/base.html" %}',
             "index.html": '{% extends "layout.html" %}{% block page %}x{% endblock %}',
             "parts/row.html": "<tr><td>{{ x }}</td></tr>",
+            # A kit page that extends base: the job page of nexpatch_app.jobs.
+            "job.html": '{% extends "nexpatch/job.html" %}{% block result %}x{% endblock %}',
         },
         ".a { color: var(--np-fg); }",
     )
