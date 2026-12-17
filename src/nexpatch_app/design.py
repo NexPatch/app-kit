@@ -197,6 +197,19 @@ def words() -> dict[str, str]:
     return WORDS[language()]
 
 
+class _Kit(dict):
+    """The page's ``kit``. Its language and the shell's words are read on every
+    page, as ``say`` reads its words, so ``<html lang>``, the top bar and the
+    app's words always speak the same language, also in a test that changes
+    ``NEXPATCH_LANGUAGE`` after the app was imported."""
+
+    _LIVE = {"language": language, "words": words}
+
+    def __getitem__(self, key):
+        live = self._LIVE.get(key)
+        return live() if live else super().__getitem__(key)
+
+
 @dataclass(frozen=True)
 class NavItem:
     """One link of an app's own navigation (the side bar of base.html).
@@ -238,15 +251,13 @@ def templates(directory: Path | str, app_words=None) -> Jinja2Templates:
     result.env.loader = ChoiceLoader(
         [FileSystemLoader(str(directory)), FileSystemLoader(str(TEMPLATES_DIR))]
     )
-    result.env.globals["kit"] = {
-        "path": KIT_PATH,
-        "brand": BRAND_PATH,
-        "design": DESIGN,
-        "shell": shell(),
-        "skin": skin(),
-        "language": language(),
-        "words": words(),
-    }
+    result.env.globals["kit"] = _Kit(
+        path=KIT_PATH,
+        brand=BRAND_PATH,
+        design=DESIGN,
+        shell=shell(),
+        skin=skin(),
+    )
     menu = apps_menu()
     # apps_menu(user) in base.html: the person's part of the menu.
     result.env.globals["apps_menu"] = lambda user: menu_for(menu, user)

@@ -68,6 +68,24 @@ def test_words_follow_the_installations_language(monkeypatch):
     assert 'data-np-busy="Wird gesendet …"' in html  # the kit's own word for forms.js
 
 
+def test_the_page_language_follows_a_change_after_import(monkeypatch):
+    """An app makes its templates on import; a test sets the language later.
+    <html lang>, the top bar and the app's words still agree."""
+    monkeypatch.setenv("NEXPATCH_LANGUAGE", "en")
+    templates = design.templates(ROOT / "tests" / "pages", app_words=WORDS)
+    monkeypatch.setenv("NEXPATCH_LANGUAGE", "de")
+    app = FastAPI()
+
+    @app.get("/")
+    def home(request: Request):
+        ctx = dict(errors=[], states=[], value="", error="", checks=[], moment=MOMENT)
+        return pages.render(templates, request, "parts.html", app_name="offers", **ctx)
+
+    html = TestClient(app).get("/").text
+    assert 'lang="de"' in html and "<h1>Angebote</h1>" in html
+    assert "Hauptmenü" in html or "Styleguide" in html  # the shell's words
+
+
 def test_the_apps_words_win_then_the_kits_then_the_shells(monkeypatch):
     monkeypatch.setenv("NEXPATCH_LANGUAGE", "de")
     say = pages.Words(WORDS)
