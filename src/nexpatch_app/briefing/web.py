@@ -199,7 +199,9 @@ def mount(
     def get_store() -> Store:
         if not chosen:
             chosen.append(PostgresStore() if platform.has_database() else MemoryStore())
-            use(chosen[0])  # the same store answers the platform's data requests
+        # The store that serves the pages answers the platform's data requests
+        # (an app mounts once; a test may mount a second app in the same process).
+        use(chosen[0])
         return chosen[0]
 
     def name() -> str:

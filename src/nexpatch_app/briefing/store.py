@@ -356,7 +356,8 @@ class PostgresStore:
         return deleted
 
 
-# The store the app's pages use (mount sets it), for the platform's data requests.
+# The store the app's pages use (mount sets it, and each page request), for
+# the platform's data requests.
 _IN_USE: list[Store] = []
 
 

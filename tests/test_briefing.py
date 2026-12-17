@@ -704,3 +704,16 @@ def test_a_new_briefing_app_keeps_personal_data(tmp_path):
     main = (target / "app/main.py").read_text()
     assert "platform.data_export(briefing.data_export)" in main
     assert "platform.data_delete(briefing.data_delete)" in main
+
+
+def test_data_requests_read_the_store_that_serves_the_pages(client, store):
+    """A second briefing app in the same process (as in an app's tests) does
+    not take the data requests away from the first once it serves a page."""
+    other = FastAPI()
+    briefing.mount(
+        other, briefing.parse_week(week_data()), store=briefing.MemoryStore(), app_name="other"
+    )
+    TestClient(other).get("/", headers=DEV)
+    client.get("/", headers=DEV)
+    assert any(r["table"] == "people" for r in briefing.data_export(DEV["X-Auth-Request-Email"]))
+    assert store.export(DEV["X-Auth-Request-Email"])
