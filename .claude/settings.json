@@ -1,0 +1,14 @@
+{
+  "enabledPlugins": {
+    "nexpatch-development@nexpatch-skills": true,
+    "nexpatch-ui@nexpatch-skills": true
+  },
+  "extraKnownMarketplaces": {
+    "nexpatch-skills": {
+      "source": {
+        "source": "github",
+        "repo": "NexPatch/skills"
+      }
+    }
+  }
+}

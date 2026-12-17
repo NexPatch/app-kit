@@ -12,6 +12,13 @@ git config core.hooksPath .githooks   # refuses pushes to main and develop
 uv sync --extra web --extra crypto     # Python 3.12, the extras and the dev tools
 ```
 
+Claude Code offers NexPatch's skills for coding agents when you open this
+repository (`.claude/settings.json`): the plugins `nexpatch-development` and
+`nexpatch-ui` from the marketplace `NexPatch/skills`, for example
+`refactoring-ui` for the kit's CSS and `release-it` for the readiness checks.
+That repository is private to NexPatch; without access, Claude Code can't
+fetch it and you can ignore the prompt.
+
 ## Checks
 
 What CI runs (`.github/workflows/checks.yml`):
