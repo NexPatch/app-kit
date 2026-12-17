@@ -600,13 +600,23 @@ a card. Each person can pin, hide and reorder cards, tick items as seen
 (on the page only, never in Nexana, D219), add their own recurring items,
 and sees yesterday's unticked to-dos folded away. No script: every button
 is a small form posted to `/me/…` (`platform.read_form`, so a post from
-another origin is refused) that redirects back. The page is German.
+another origin is refused) that redirects back. The page speaks the
+installation's language (`NEXPATCH_LANGUAGE`; German says "Sie").
 
 **Storage**: `PostgresStore` with the app's database; its tables start with
 `briefing_` and come from `briefing.migrate(conn)`, recorded in the app's
 `schema_migrations` next to the app's own files. Without a database
 (`DATABASE_URL_FILE` unset) `mount` keeps everything in memory, for tests
 and a laptop.
+
+**A person's data** (contract 3, D258): each person's page (pins, ticks,
+own items) is personal, so a briefing app has `[data] personal = true`
+(`nexpatch-app new --briefing` writes it) and passes the engine's handlers
+on: `platform.data_export(briefing.data_export)` and
+`platform.data_delete(briefing.data_delete)`. The platform asks by e-mail; the
+engine notes at each visit of the Today page which e-mail a person key
+(the gate username) belongs to (`briefing_people`), so a person not seen since
+kit 1.13 is found only where their key is their e-mail.
 
 ## Migrate an app (contract 1 → 2)
 

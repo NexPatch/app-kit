@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from nexpatch_app import briefing, cli, design
+from nexpatch_app import config as appconfig
 from nexpatch_app.briefing import web
 from nexpatch_app.briefing.week import ANSWER_FORMAT
 from tests.conftest import FIXTURE_TEMPLATES
@@ -663,3 +664,43 @@ def test_deleting_takes_a_second_step_that_names_the_item(client, store):
         '<button class="bf-danger bf-small" type="submit">„Inbox leeren“ endgültig löschen</button>'
         in html
     )
+
+
+# --- contract 3: a person's data by e-mail (D258) --------------------------------
+
+
+def test_the_memory_store_finds_a_person_by_e_mail():
+    store = briefing.MemoryStore()
+    store.remember("anna", "anna@nexpatch.ai")
+    store.set_pref("anna", "prs", pinned=True)
+    store.add_own_item("anna", "Call Ben", ["mon"])
+    store.set_pref("ben", "prs", hidden=True)
+    assert {r["table"] for r in store.export("ANNA@nexpatch.ai")} == {
+        "people",
+        "prefs",
+        "own_items",
+    }
+    assert store.forget("anna@nexpatch.ai") == 3
+    assert store.export("anna@nexpatch.ai") == [] and store.prefs("ben")
+
+
+def test_a_visit_tells_the_store_who_the_person_is(client, store):
+    client.get("/", headers=DEV)
+    records = briefing.data_export(DEV["X-Auth-Request-Email"])
+    assert {
+        "table": "people",
+        "person": DEV["X-Auth-Request-User"],
+        "email": DEV["X-Auth-Request-Email"],
+    } in records
+    assert briefing.data_delete(DEV["X-Auth-Request-Email"]) >= 1
+
+
+def test_a_new_briefing_app_keeps_personal_data(tmp_path):
+    target = tmp_path / "app-briefing-dev"
+    args = ["new", "briefing-dev", "--owner", "fabian", "--briefing", "--into", str(target)]
+    assert cli.main(args) == 0
+    cfg = appconfig.load(target / "app.toml")
+    assert cfg.personal and cfg.data.owns == (cli.BRIEFING_OWNS,)
+    main = (target / "app/main.py").read_text()
+    assert "platform.data_export(briefing.data_export)" in main
+    assert "platform.data_delete(briefing.data_delete)" in main

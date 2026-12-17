@@ -5,7 +5,10 @@ made by ``migrate(conn)``; ``MemoryStore`` keeps everything in the process,
 for tests and for running the app on a laptop without a database.
 
 A person is their gate username (``X-Auth-Request-User``), or their e-mail
-when the gate sends no username.
+when the gate sends no username. ``remember(person, email)`` notes who a key
+is at each visit, so ``export(email)`` and ``forget(email)`` find a person's
+records when the platform asks by e-mail (contract 3, D258): an app passes
+``briefing.data_export`` and ``briefing.data_delete`` to ``platform``.
 """
 
 from __future__ import annotations
@@ -52,6 +55,12 @@ class Store(Protocol):
 
     def delete_own_item(self, person: str, item_id: int) -> None: ...
 
+    def remember(self, person: str, email: str) -> None: ...
+
+    def export(self, email: str) -> list[dict]: ...
+
+    def forget(self, email: str) -> int: ...
+
 
 PREF_DEFAULT = {"pinned": False, "hidden": False, "position": None}
 
@@ -65,6 +74,7 @@ class MemoryStore:
         self._prefs: dict[tuple[str, str], dict] = {}
         self._ticks: set[tuple[str, str, datetime.date, int]] = set()
         self._own: dict[int, dict] = {}
+        self._people: dict[str, str] = {}
         self._next = 1
 
     def put_card(self, slot, day, card, run):
@@ -123,6 +133,56 @@ class MemoryStore:
         with self._lock:
             if self._own.get(item_id, {}).get("person") == person:
                 del self._own[item_id]
+
+    def remember(self, person, email):
+        if email:
+            with self._lock:
+                self._people[person] = email
+
+    def _keys(self, email: str) -> set[str]:
+        email = email.lower()
+        return {email} | {p for p, e in self._people.items() if e.lower() == email}
+
+    def export(self, email):
+        with self._lock:
+            keys = self._keys(email)
+            records = [
+                {"table": "people", "person": p, "email": e}
+                for p, e in self._people.items()
+                if p in keys
+            ]
+            records += [
+                {"table": "prefs", "person": who, "slot": slot, **pref}
+                for (who, slot), pref in self._prefs.items()
+                if who in keys
+            ]
+            records += [
+                {"table": "ticks", "person": who, "slot": slot, "day": day, "item": item}
+                for (who, slot, day, item) in sorted(self._ticks)
+                if who in keys
+            ]
+            records += [
+                {"table": "own_items", "id": i, **o}
+                for i, o in sorted(self._own.items())
+                if o["person"] in keys
+            ]
+        return records
+
+    def forget(self, email):
+        with self._lock:
+            keys = self._keys(email)
+            gone = [k for k in self._prefs if k[0] in keys]
+            gone_ticks = [t for t in self._ticks if t[0] in keys]
+            gone_own = [i for i, o in self._own.items() if o["person"] in keys]
+            gone_people = [p for p in self._people if p in keys]
+            for k in gone:
+                del self._prefs[k]
+            self._ticks -= set(gone_ticks)
+            for i in gone_own:
+                del self._own[i]
+            for p in gone_people:
+                del self._people[p]
+        return len(gone) + len(gone_ticks) + len(gone_own) + len(gone_people)
 
 
 class PostgresStore:
@@ -250,3 +310,74 @@ class PostgresStore:
             conn.execute(
                 "DELETE FROM briefing_own_items WHERE id = %s AND person = %s", (item_id, person)
             )
+
+    def remember(self, person, email):
+        if not email:
+            return
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO briefing_people (person, email) VALUES (%s, %s)"
+                " ON CONFLICT (person) DO UPDATE SET email = EXCLUDED.email, seen_at = now()",
+                (person, email),
+            )
+
+    # The keys of a person: their e-mail itself, and every key seen with it.
+    _KEYS = (
+        "SELECT lower(%(email)s) UNION"
+        " SELECT person FROM briefing_people WHERE lower(email) = lower(%(email)s)"
+    )
+
+    def export(self, email):
+        from psycopg.rows import dict_row
+
+        args = {"email": email}
+        records: list[dict] = []
+        with self._connect() as conn:
+            cur = conn.cursor(row_factory=dict_row)
+            for table, sql in (
+                ("people", "SELECT person, email, seen_at FROM briefing_people"),
+                ("prefs", "SELECT person, slot, pinned, hidden, position FROM briefing_prefs"),
+                ("ticks", "SELECT person, slot, day, item FROM briefing_ticks"),
+                ("own_items", "SELECT id, person, text, days, created_at FROM briefing_own_items"),
+            ):
+                rows = cur.execute(f"{sql} WHERE person IN ({self._KEYS})", args).fetchall()  # noqa: S608 - fixed table names
+                records += [{"table": table, **row} for row in rows]
+        return records
+
+    def forget(self, email):
+        args = {"email": email}
+        deleted = 0
+        with self._connect() as conn:
+            for table in ("briefing_prefs", "briefing_ticks", "briefing_own_items"):
+                done = conn.execute(f"DELETE FROM {table} WHERE person IN ({self._KEYS})", args)  # noqa: S608 - fixed table names
+                deleted += done.rowcount
+            done = conn.execute(f"DELETE FROM briefing_people WHERE person IN ({self._KEYS})", args)  # noqa: S608 - fixed table name
+            deleted += done.rowcount
+        return deleted
+
+
+# The store the app's pages use (mount sets it), for the platform's data requests.
+_IN_USE: list[Store] = []
+
+
+def use(store: Store) -> None:
+    """The store ``mount`` chose: ``data_export``/``data_delete`` read the same."""
+    _IN_USE[:] = [store]
+
+
+def _store() -> Store:
+    if not _IN_USE:
+        from nexpatch_app import platform
+
+        use(PostgresStore() if platform.has_database() else MemoryStore())
+    return _IN_USE[0]
+
+
+def data_export(email: str) -> list[dict]:
+    """Every record of the person with ``email``: for ``platform.data_export``."""
+    return _store().export(email)
+
+
+def data_delete(email: str) -> int:
+    """Delete them, return how many: for ``platform.data_delete``."""
+    return _store().forget(email)

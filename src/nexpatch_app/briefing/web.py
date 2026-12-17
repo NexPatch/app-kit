@@ -38,7 +38,7 @@ from starlette.concurrency import run_in_threadpool
 from nexpatch_app import design, pages, platform
 from nexpatch_app.briefing import answer as answers
 from nexpatch_app.briefing import markdown
-from nexpatch_app.briefing.store import OWN_PREFIX, MemoryStore, PostgresStore, Store
+from nexpatch_app.briefing.store import OWN_PREFIX, MemoryStore, PostgresStore, Store, use
 from nexpatch_app.briefing.week import DAYS, Week
 from nexpatch_app.briefing.words import WORDS
 
@@ -90,6 +90,8 @@ def today_view(week: Week, store: Store, user: platform.User, now: datetime.date
     """What the Today page shows the person: their cards in their order, the
     hidden ones, yesterday's open to-dos and their own items."""
     person = person_of(user)
+    if user.email and person != user.email:
+        store.remember(person, user.email)  # who the key is, for data requests by e-mail
     day = now.date()
     day_name = DAYS[now.weekday()]
     clock = now.strftime("%H:%M")
@@ -191,10 +193,13 @@ def mount(
     pages.install(templates, pages.Words(own_words).under(WORDS).own)
     templates.env.globals["week_days"] = DAYS
     chosen: list[Store] = [store] if store is not None else []
+    if store is not None:
+        use(store)  # the same store answers the platform's data requests
 
     def get_store() -> Store:
         if not chosen:
             chosen.append(PostgresStore() if platform.has_database() else MemoryStore())
+            use(chosen[0])  # the same store answers the platform's data requests
         return chosen[0]
 
     def name() -> str:
