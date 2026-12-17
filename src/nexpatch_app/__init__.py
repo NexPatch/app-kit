@@ -11,6 +11,8 @@ NexPatch app (NexPatch/app-kit, infra plans 030 and 036).
 | ``design`` | base layout, tokens and CSS (``nexpatch/1``); ``bundle`` for static pages | ``[web]`` for templates |
 | ``send`` | the send button of static apps | standard library |
 | ``briefing`` | briefing apps: week.toml, cards, the Today page (infra plan 031) | ``[web]`` |
+| ``pages`` | words in the installation's language (``say``), ``|when``, ``render`` (infra plan 042) | ``[web]`` |
+| ``jobs`` | the job queue, worker and job page of apps with slow work (infra plans 036, 042) | ``[web]``, psycopg (the app's) |
 | ``testing`` | pytest fixtures | pytest |
 | ``cli`` | ``nexpatch-app new / id / check / labels / bundle`` | standard library |
 """
