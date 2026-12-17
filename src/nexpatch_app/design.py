@@ -40,6 +40,7 @@ Static apps link the same paths and ``nexpatch-app bundle`` inlines them
 from __future__ import annotations
 
 import base64
+import json
 import os
 import re
 from dataclasses import dataclass
@@ -82,6 +83,75 @@ def shell() -> dict[str, str]:
     return {key: os.environ.get(var, default) for key, (var, default) in SHELL_DEFAULTS.items()}
 
 
+# The top bar's Apps menu (NEXPATCH_APPS; apphost writes it from the
+# installation's site.toml): every tool of the installation in home's sections,
+# each with the groups that see it (none: everyone signed in). The kit shows a
+# person the entries of their groups, so the same menu leads from any app to
+# every other one and to home's tools. An entry that is not one is left out.
+APPS_ENV = "NEXPATCH_APPS"
+# The menu's sections, in home's order, and the word that heads each.
+MENU_SECTIONS = {"apps": "apps", "custom": "custom_apps", "admin": "admin"}
+MENU_MAX = 60
+
+
+@dataclass(frozen=True)
+class MenuEntry:
+    """One tool in the Apps menu; ``name`` is a hosted app's, for "current"."""
+
+    section: str
+    title: str
+    href: str
+    name: str = ""
+    groups: tuple[str, ...] = ()
+
+
+def apps_menu() -> tuple[MenuEntry, ...]:
+    """The installation's Apps menu from NEXPATCH_APPS, or () (no menu)."""
+    try:
+        data = json.loads(os.environ.get(APPS_ENV, "") or "[]")
+    except ValueError:
+        return ()
+    if not isinstance(data, list):
+        return ()
+    out = []
+    for raw in data[:MENU_MAX]:
+        if not isinstance(raw, dict):
+            continue
+        section, title, href = raw.get("section"), raw.get("title"), raw.get("href")
+        if section not in MENU_SECTIONS or not isinstance(title, str) or not title.strip():
+            continue
+        if not isinstance(href, str) or not href.startswith("https://"):
+            continue
+        name = raw.get("name") if isinstance(raw.get("name"), str) else ""
+        groups = raw.get("groups") if isinstance(raw.get("groups"), list) else []
+        out.append(
+            MenuEntry(
+                section,
+                title.strip()[:60],
+                href,
+                name,
+                tuple(g for g in groups if isinstance(g, str) and g),
+            )
+        )
+    return tuple(out)
+
+
+def menu_for(menu, user) -> list[tuple[str, list[MenuEntry]]]:
+    """The person's part of ``menu``: [(word of the section, [entries])], the
+    sections in home's order, empty ones left out; nobody signed in: []."""
+    if user is None:
+        return []
+    mine = set(user.groups)
+    out = []
+    for section, word in MENU_SECTIONS.items():
+        entries = [
+            e for e in menu if e.section == section and (not e.groups or mine & set(e.groups))
+        ]
+        if entries:
+            out.append((word, entries))
+    return out
+
+
 # The shell's own words, the same as the platform's (NexPatch/infra
 # ansible/roles/stack/files/brand/words.toml): the top bar and footer of an
 # app read exactly like home's, docs' and people's. A language the kit does
@@ -97,6 +167,9 @@ WORDS = {
         "style_guide": "Style guide",
         "sections": "Sections",
         "sign_out": "Sign out",
+        "apps": "Apps",
+        "custom_apps": "Custom apps",
+        "admin": "Admin",
     },
     "de": {
         "main": "Hauptmenü",
@@ -107,6 +180,9 @@ WORDS = {
         "style_guide": "Styleguide",
         "sections": "Bereiche",
         "sign_out": "Abmelden",
+        "apps": "Apps",
+        "custom_apps": "Eigene Apps",
+        "admin": "Verwaltung",
     },
 }
 
@@ -166,6 +242,9 @@ def templates(directory: Path | str) -> Jinja2Templates:
         "language": language(),
         "words": words(),
     }
+    menu = apps_menu()
+    # apps_menu(user) in base.html: the person's part of the menu.
+    result.env.globals["apps_menu"] = lambda user: menu_for(menu, user)
     return result
 
 
