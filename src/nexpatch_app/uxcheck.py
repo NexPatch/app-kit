@@ -275,7 +275,8 @@ def words_findings(source: str, where: str) -> list[Finding]:
             return []
         out = []
         de, en = words.get("de") or {}, words.get("en") or {}
-        if not de or not en:
+        # Both empty is fine: an app whose words are all the kit's (a briefing app).
+        if "de" not in words or "en" not in words or bool(de) != bool(en):
             out.append(Finding("N4", where, "WORDS needs both de and en", True))
         elif set(de) != set(en):
             missing = sorted(set(de) ^ set(en))[:5]
