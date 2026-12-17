@@ -467,6 +467,8 @@ async def lifespan(_: FastAPI):
 | `jobs.create(kind, input, created_by)` | queue a job; its id |
 | `jobs.retry(job_id, created_by)` | a failed job again (same kind and input); the new id, or None |
 | `jobs.get`, `recent`, `files`, `approve`, `counts` | read and approve; `recent` lists the jobs that need a person first |
+| `jobs.cancel(job_id)` | a person stops a job: `"cancelled"` at once when queued; `"stopping"` when running (it ends `cancelled` before its next step, and its result is not offered for review); None otherwise |
+| `jobs.typical(kind)` | how long the kind usually runs, `(low, high)` seconds from its last runs; None with fewer than three |
 | `raise jobs.Failure("offer_too_long", detail)` | in a step: the job's page says the word in the person's language; `detail` goes to the log |
 | `jobs.RemoteExecutor(render=fn)` | a step with `executor="remote"` and `render` is drawn by the platform's render service through `fn(html, width, height, format) -> bytes` |
 
@@ -475,9 +477,14 @@ word a person reads; none: the kit's general text). The page: `{% extends
 "nexpatch/job.html" %}` with the blocks `job_head`, `result` and `decision`; it
 shows the state in words, "Step 2 of 3" while it works (reloading every 10 s
 only then), the failure with *Start again* (`POST /jobs/<id>/retry`), the steps
-(an app's word `step_<name>` if it has one), the files and the log. An app that
-made the table itself (the template's `0001_tables.sql`) keeps it:
-`jobs.migrate` only adds what is missing.
+(an app's word `step_<name>` if it has one), the files and the log. While it
+works it also names the step that runs now ("Now: Check the offer."). Two
+things the app passes when it offers them (UX rule F2): `typical=jobs.typical(job.kind)`
+("This usually takes 2–4 minutes", the `|span` filter) and `cancel_url` (a
+POST route calling `jobs.cancel`: the secondary button *Cancel job*). An app
+that made the table itself (the template's `0001_tables.sql`) keeps it:
+`jobs.migrate` only adds what is missing, and `0002_jobs_cancel.sql` adds the
+state `cancelled`.
 
 ## CI: one entry point
 

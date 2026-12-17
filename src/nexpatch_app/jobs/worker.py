@@ -80,6 +80,10 @@ class Worker:
                 raise ValueError(f"unknown kind of job {job.kind!r}")
             job.folder.mkdir(parents=True, exist_ok=True)
             for step in kind.steps:
+                if queue.cancel_requested(job.id):
+                    state = "cancelled"
+                    queue.progress(job.id, job.steps, "cancelled by a person")
+                    break
                 current = next(s for s in job.steps if s["name"] == step.name)
                 current.update(state="running", started=queue.now())
                 queue.progress(job.id, job.steps, f"{step.name}: started")
@@ -91,7 +95,12 @@ class Worker:
                     failure = result.failure
                     break
             else:
-                state = "needs_review" if kind.review else "done"
+                # Asked to stop during the last step: nothing to review or keep.
+                if queue.cancel_requested(job.id):
+                    state = "cancelled"
+                    queue.progress(job.id, job.steps, "cancelled by a person")
+                else:
+                    state = "needs_review" if kind.review else "done"
         except Failure as e:  # the step said why, in words for people
             log.warning("job %s failed: %s", job.id, e.word)
             state, error, failure = "failed", (e.detail or e.word)[: queue.LOG_LINE_MAX], e.word
