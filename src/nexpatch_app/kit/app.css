@@ -251,6 +251,7 @@ code {
 .np-state-needs { color: var(--np-state-needs); }
 .np-state-done { color: var(--np-state-done); }
 .np-state-failed { color: var(--np-red); }
+.np-state-off { color: var(--np-muted); }
 .np-ring {
   display: inline-block;
   width: 0.8em;

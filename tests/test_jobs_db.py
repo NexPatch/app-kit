@@ -29,7 +29,7 @@ def queue_db(database_url, tmp_path, monkeypatch):
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     drop_queue()
     with platform.connect() as conn:
-        assert jobs.migrate(conn) == ["0001_jobs_queue.sql"]
+        assert jobs.migrate(conn) == ["0001_jobs_queue.sql", "0002_jobs_cancel.sql"]
     with platform.connect() as conn:
         assert jobs.migrate(conn) == []
     jobs.register(KINDS)
@@ -98,7 +98,92 @@ def test_an_app_that_made_the_table_itself_keeps_it(database_url):
         )
         conn.execute("INSERT INTO jobs (kind, created_by) VALUES ('old', 'anna')")
     with platform.connect() as conn:
-        assert jobs.migrate(conn) == ["0001_jobs_queue.sql"]
+        assert jobs.migrate(conn) == ["0001_jobs_queue.sql", "0002_jobs_cancel.sql"]
     old = jobs.recent()[0]
-    assert old.kind == "old" and old.failure is None
+    assert old.kind == "old" and old.failure is None and old.cancel_requested_at is None
     drop_queue()
+
+
+def test_an_app_table_with_its_own_state_check_learns_cancelled(database_url):
+    """Studio's and the old template's table had an inline CHECK on state."""
+    drop_queue()
+    with platform.connect() as conn:
+        conn.execute(
+            "CREATE TABLE jobs (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),"
+            " kind text NOT NULL, state text NOT NULL DEFAULT 'queued'"
+            " CHECK (state IN ('queued', 'running', 'needs_review', 'done', 'failed')),"
+            " input jsonb NOT NULL DEFAULT '{}', steps jsonb NOT NULL DEFAULT '[]',"
+            " log text NOT NULL DEFAULT '', created_by text NOT NULL,"
+            " created_at timestamptz NOT NULL DEFAULT now(), started_at timestamptz,"
+            " finished_at timestamptz, beat_at timestamptz, error text)"
+        )
+    with platform.connect() as conn:
+        jobs.migrate(conn)
+    jobs.register(KINDS)
+    try:
+        job_id = jobs.create("offer", {}, "anna")
+        assert jobs.cancel(job_id) == "cancelled"
+    finally:
+        jobs.register({})
+        drop_queue()
+
+
+def test_a_queued_job_is_cancelled_at_once(queue_db):
+    job_id = jobs.create("offer", {}, "anna")
+    assert jobs.cancel(job_id) == "cancelled"
+    job = jobs.get(job_id)
+    assert job.state == "cancelled" and job.finished_at and job.cancel_requested_at
+    assert jobs.Worker().run_one() is None  # nothing left to claim
+    assert jobs.cancel(job_id) is None  # not twice
+
+
+def test_a_running_job_stops_before_its_next_step(queue_db):
+    ran = []
+
+    def draft(job, folder):
+        assert jobs.cancel(job.id) == "stopping"  # a person clicks while it runs
+        assert jobs.cancel_requested(job.id)
+        ran.append("draft")
+        return "drafted"
+
+    def check(job, folder):
+        ran.append("check")
+
+    jobs.register(
+        {
+            "offer": jobs.Kind(
+                "Offer", (jobs.Step("draft", run=draft), jobs.Step("check", run=check)), review=True
+            )
+        }
+    )
+    job_id = jobs.create("offer", {}, "anna")
+    jobs.Worker().run_one()
+    job = jobs.get(job_id)
+    assert ran == ["draft"] and job.state == "cancelled"
+    assert "cancelled by a person" in job.log
+
+
+def test_cancelled_in_the_last_step_is_not_offered_for_review(queue_db):
+    def only(job, folder):
+        jobs.cancel(job.id)
+
+    jobs.register({"offer": jobs.Kind("Offer", (jobs.Step("only", run=only),), review=True)})
+    job_id = jobs.create("offer", {}, "anna")
+    jobs.Worker().run_one()
+    assert jobs.get(job_id).state == "cancelled"
+    assert jobs.cancel(job_id) is None and jobs.retry(job_id, "anna") is None
+
+
+def test_the_usual_time_comes_from_past_runs(queue_db):
+    assert jobs.typical("offer") is None
+    for minutes in (2, 3, 4, 5, 30):
+        job_id = jobs.create("offer", {}, "anna")
+        with platform.connect() as conn:
+            conn.execute(
+                "UPDATE jobs SET state = 'done', started_at = now() - make_interval(mins => %s),"
+                " finished_at = now() WHERE id = %s",
+                (minutes, job_id),
+            )
+    low, high = jobs.typical("offer")
+    assert 120 <= low < 180 and 300 <= high < 1800
+    assert jobs.typical("letter") is None

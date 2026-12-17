@@ -18,7 +18,10 @@ from psycopg.types.json import Jsonb
 
 from nexpatch_app import platform
 
-STATES = ("queued", "running", "needs_review", "done", "failed")
+STATES = ("queued", "running", "needs_review", "done", "failed", "cancelled")
+# How many finished runs of a kind ``typical`` reads, and how many it needs.
+TYPICAL_RUNS = 20
+TYPICAL_MIN_RUNS = 3
 STALE_SECONDS = 120
 LOG_LINE_MAX = 1000
 # The word a person reads for a job the app's restart cut off.
@@ -40,6 +43,7 @@ class Job:
     beat_at: datetime | None
     error: str | None
     failure: str | None = None
+    cancel_requested_at: datetime | None = None
 
     @classmethod
     def from_row(cls, row: dict) -> Job:
@@ -115,6 +119,52 @@ def beat(job_ids: list[UUID]) -> None:
             " WHERE state = 'running' AND beat_at < now() - make_interval(secs => %s)",
             (CUT_OFF, STALE_SECONDS),
         )
+
+
+def cancel(job_id: UUID) -> str | None:
+    """A person cancels a job: a queued one is ``cancelled`` at once (returns
+    "cancelled"); a running one stops before its next step, and what it made
+    is not offered for review (returns "stopping"). None: the job is neither."""
+    with platform.connect() as conn:
+        row = conn.execute(
+            "UPDATE jobs SET cancel_requested_at = now(),"
+            " state = CASE WHEN state = 'queued' THEN 'cancelled' ELSE state END,"
+            " finished_at = CASE WHEN state = 'queued' THEN now() ELSE finished_at END"
+            " WHERE id = %s AND state IN ('queued', 'running') AND cancel_requested_at IS NULL"
+            " RETURNING state",
+            (job_id,),
+        ).fetchone()
+    if row is None:
+        return None
+    return "cancelled" if row[0] == "cancelled" else "stopping"
+
+
+def cancel_requested(job_id: UUID) -> bool:
+    """Whether a person asked to stop the job (a long step may ask in between)."""
+    with platform.connect() as conn:
+        row = conn.execute(
+            "SELECT cancel_requested_at IS NOT NULL FROM jobs WHERE id = %s", (job_id,)
+        ).fetchone()
+    return bool(row and row[0])
+
+
+def typical(kind: str) -> tuple[float, float] | None:
+    """How long a job of ``kind`` usually runs, in seconds: the 20th and 80th
+    percentile of its last finished runs (done or waiting for review). None
+    with fewer than three: the page then promises nothing (UX rule F2)."""
+    with platform.connect() as conn:
+        row = conn.execute(
+            "SELECT count(*), percentile_cont(0.2) WITHIN GROUP (ORDER BY s),"
+            " percentile_cont(0.8) WITHIN GROUP (ORDER BY s) FROM ("
+            "  SELECT extract(epoch FROM finished_at - started_at) AS s FROM jobs"
+            "  WHERE kind = %s AND state IN ('done', 'needs_review')"
+            "    AND started_at IS NOT NULL AND finished_at IS NOT NULL"
+            "  ORDER BY finished_at DESC LIMIT %s) AS runs",
+            (kind, TYPICAL_RUNS),
+        ).fetchone()
+    if row is None or row[0] < TYPICAL_MIN_RUNS:
+        return None
+    return float(row[1]), float(row[2])
 
 
 def counts() -> dict[str, int]:
