@@ -52,3 +52,7 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 platform.setup(app, config=CONFIG)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 briefing.mount(app, WEEK, templates=templates, app_name=CONFIG.name, app_title=CONFIG.title)
+# Each person's page is personal data (app.toml [data] personal = true, D258):
+# the platform asks for it, or has it deleted, by the person's e-mail.
+platform.data_export(briefing.data_export)
+platform.data_delete(briefing.data_delete)

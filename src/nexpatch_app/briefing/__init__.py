@@ -20,6 +20,7 @@ own ``db.migrate``.
 | ``parse_answer``, ``AnswerError`` | an agent's answer as a card | standard library |
 | ``to_html`` | a card summary's safe Markdown as HTML | standard library |
 | ``MemoryStore``, ``PostgresStore``, ``migrate`` | where cards and each person's page are kept | psycopg for Postgres |
+| ``data_export``, ``data_delete`` | a person's records by e-mail (contract 3, ``[data] personal = true``): ``platform.data_export(briefing.data_export)`` and ``platform.data_delete(briefing.data_delete)`` | psycopg for Postgres |
 | ``mount`` | the routes: ``/_briefing/…`` for the briefings stack, ``/`` and ``/me/…`` for people | ``[web]`` |
 """
 
@@ -30,7 +31,13 @@ from typing import TYPE_CHECKING
 from nexpatch_app.briefing.answer import AnswerError
 from nexpatch_app.briefing.answer import parse as parse_answer
 from nexpatch_app.briefing.markdown import to_html
-from nexpatch_app.briefing.store import MemoryStore, PostgresStore, migrate
+from nexpatch_app.briefing.store import (
+    MemoryStore,
+    PostgresStore,
+    data_delete,
+    data_export,
+    migrate,
+)
 from nexpatch_app.briefing.week import ANSWER_FORMAT, DAYS, Slot, Week, WeekError
 from nexpatch_app.briefing.week import load as load_week
 from nexpatch_app.briefing.week import parse as parse_week
@@ -47,6 +54,8 @@ __all__ = [
     "Slot",
     "Week",
     "WeekError",
+    "data_delete",
+    "data_export",
     "load_week",
     "migrate",
     "mount",
