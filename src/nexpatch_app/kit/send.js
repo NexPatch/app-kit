@@ -28,12 +28,53 @@
  * links are limited to MAX_URL.
  *
  * Or from code: NexPatchSend.send({app, data, audience, formUrl}).
+ *
+ * Its words follow the page's language (lang="de" or "en", from the form's
+ * closest [lang]); a form may set its own with data-np-say-<key>
+ * (data-np-say-sent="Angebot gesendet."). Its own errors carry a code
+ * (e.code: app_id, too_long, no_way) that the button says in those words.
  */
 (function () {
   "use strict";
 
   var ACTION = "Senden";
   var MAX_URL = 4000;
+  var WORDS = {
+    de: {
+      sending: "Wird gesendet …",
+      sent: "Gesendet.",
+      open_window: "Bitte im neuen Fenster auf Senden drücken.",
+      failed: "Senden hat nicht geklappt. Bitte versuchen Sie es noch einmal.",
+      app_id: "Diese Seite kann nicht senden: ihr fehlt die App-Kennung. Bitte sagen Sie einem Admin Bescheid.",
+      too_long: "Zu viel Text zum Senden über einen Link. Bitte kürzen Sie die Eingaben.",
+      no_way: "Senden ist auf dieser Seite nicht möglich."
+    },
+    en: {
+      sending: "Sending …",
+      sent: "Sent.",
+      open_window: "Please press Send in the new window.",
+      failed: "Sending did not work. Please try again.",
+      app_id: "This page cannot send: it has no app id. Please tell an admin.",
+      too_long: "Too much text to send through a link. Please shorten what you entered.",
+      no_way: "Sending is not possible on this page."
+    }
+  };
+
+  function failure(code, message) {
+    var e = new Error(message);
+    e.code = code;
+    return e;
+  }
+
+  function wordsFor(form) {
+    var holder = form.closest("[lang]") || document.documentElement;
+    var lang = (holder.getAttribute("lang") || "en").slice(0, 2).toLowerCase();
+    var base = WORDS[lang] || WORDS.en;
+    return function (key) {
+      var own = form.getAttribute("data-np-say-" + key.replace(/_/g, "-"));
+      return own || base[key];
+    };
+  }
 
   function formLink(formUrl, app, data) {
     var url = new URL(formUrl, window.location.href);
@@ -45,7 +86,7 @@
     });
     var link = url.toString();
     if (link.length > MAX_URL) {
-      throw new Error("Too much to send through a link (" + link.length + " characters).");
+      throw failure("too_long", "Too much to send through a link (" + link.length + " characters).");
     }
     return link;
   }
@@ -54,7 +95,7 @@
     var app = options.app;
     var data = options.data || {};
     if (!/^app_[0-9a-hjkmnp-tv-z]{10}$/.test(app || "")) {
-      return Promise.reject(new Error("The page has no valid app id."));
+      return Promise.reject(failure("app_id", "The page has no valid app id."));
     }
     var bridge = window.agenticos || {};
     var ao = window.AO || {};
@@ -95,7 +136,7 @@
       window.open(link, "_blank", "noopener");
       return Promise.resolve({ via: "link", link: link });
     }
-    return Promise.reject(new Error("Sending is not possible on this page."));
+    return Promise.reject(failure("no_way", "Sending is not possible on this page."));
   }
 
   function formData(form) {
@@ -112,9 +153,11 @@
   }
 
   function wire(form) {
+    var word = wordsFor(form);
     var status = form.querySelector("[data-np-send-status]");
     function say(text, isError) {
       if (!status) return;
+      status.setAttribute("role", isError ? "alert" : "status");
       status.textContent = text;
       status.className = isError ? "error" : "ok";
     }
@@ -122,7 +165,7 @@
       event.preventDefault();
       var button = form.querySelector('button[type="submit"], button:not([type])');
       if (button) button.disabled = true;
-      say("Wird gesendet …", false);
+      say(word("sending"), false);
       send({
         app: form.dataset.app,
         data: formData(form),
@@ -130,10 +173,12 @@
         formUrl: form.dataset.formUrl
       })
         .then(function (sent) {
-          say(sent.via === "link" ? "Bitte im neuen Fenster auf Senden drücken." : "Gesendet.", false);
+          say(sent.via === "link" ? word("open_window") : word("sent"), false);
         })
         .catch(function (e) {
-          say(e && e.message ? e.message : "Senden hat nicht geklappt.", true);
+          // Our own errors in the page's words; anything else (the bridge's)
+          // as the general failure, never an English technical message.
+          say(e && e.code ? word(e.code) : word("failed"), true);
         })
         .then(function () {
           if (button) button.disabled = false;

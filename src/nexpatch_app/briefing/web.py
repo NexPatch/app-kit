@@ -13,7 +13,10 @@ Errors are ``{"error": {"code", "message"}}``: ``token`` (401), ``slot`` and
 
 Person paths, behind the gate: ``GET /`` (Today) and the form posts under
 ``/me/`` (pin, hide, move, tick, own items). They need no script: every
-button is a small form that answers with a redirect back to the page.
+button is a small form that answers with a redirect back to the page. A new
+own item that is not valid shows the page again with the problem and what
+was typed (plan 042, F4); the page's words are ``briefing.words.WORDS`` in
+the installation's language, under the app's own.
 """
 
 from __future__ import annotations
@@ -27,16 +30,17 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fastapi import APIRouter, FastAPI, HTTPException, Request
+from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from markupsafe import Markup
 from starlette.concurrency import run_in_threadpool
 
-from nexpatch_app import design, platform
+from nexpatch_app import design, pages, platform
 from nexpatch_app.briefing import answer as answers
 from nexpatch_app.briefing import markdown
 from nexpatch_app.briefing.store import OWN_PREFIX, MemoryStore, PostgresStore, Store
 from nexpatch_app.briefing.week import DAYS, Week
+from nexpatch_app.briefing.words import WORDS
 
 if TYPE_CHECKING:
     from fastapi.templating import Jinja2Templates
@@ -47,20 +51,13 @@ BODY_LIMIT = 128 * 1024
 ANSWER_MAX = 64 * 1024
 RUN_MAX = 200
 OWN_TEXT_MAX = 300
-DAY_NAMES = {
-    "mon": "Mo",
-    "tue": "Di",
-    "wed": "Mi",
-    "thu": "Do",
-    "fri": "Fr",
-    "sat": "Sa",
-    "sun": "So",
-}
-WEEKDAYS_DE = ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
+# A new own item's default days: the working week.
+WORKING_DAYS = ("mon", "tue", "wed", "thu", "fri")
 
 
 def now_berlin() -> datetime.datetime:
-    return datetime.datetime.now(ZONE)
+    """Now, in the company's time zone (NEXPATCH_TIMEZONE, default Europe/Berlin)."""
+    return datetime.datetime.now(pages.timezone() or ZONE)
 
 
 def error(status: int, code: str, message: str) -> JSONResponse:
@@ -150,7 +147,8 @@ def today_view(week: Week, store: Store, user: platform.User, now: datetime.date
         if day_name in o["days"]
     ]
     return {
-        "date_label": f"{WEEKDAYS_DE[now.weekday()]}, {day.strftime('%d.%m.%Y')}",
+        "now": now,
+        "weekday": now.weekday(),
         "day": day.isoformat(),
         "entries": shown,
         "hidden": hidden,
@@ -187,7 +185,11 @@ def mount(
         templates.env.loader = ChoiceLoader(
             [templates.env.loader, FileSystemLoader(str(TEMPLATES_DIR))]
         )
-    templates.env.globals.setdefault("day_names", DAY_NAMES)
+    # The page's words under the app's own (an app's word wins).
+    own = templates.env.globals.get("say")
+    own_words = own.own if isinstance(own, pages.Words) else {}
+    pages.install(templates, pages.Words(own_words).under(WORDS).own)
+    templates.env.globals["week_days"] = DAYS
     chosen: list[Store] = [store] if store is not None else []
 
     def get_store() -> Store:
@@ -246,15 +248,20 @@ def mount(
 
     # --- the person's page ----------------------------------------------------
 
-    def render(request: Request, user, **context) -> HTMLResponse:
-        context |= {
+    def render(request: Request, user, status_code: int = 200, **context) -> HTMLResponse:
+        context = {
+            "own_form": {"text": "", "days": WORKING_DAYS},
+            "errors": [],
+            **context,
             "user": user,
             "app_name": name(),
             "app_title": app_title,
             "path": path,
             "week": week,
         }
-        return templates.TemplateResponse(request, "briefing/today.html", context)
+        return templates.TemplateResponse(
+            request, "briefing/today.html", context, status_code=status_code
+        )
 
     @router.get(path, response_class=HTMLResponse, include_in_schema=False)
     async def today(request: Request):
@@ -270,7 +277,7 @@ def mount(
     def slot_from(form: dict) -> str:
         slot = form.get("slot", "")
         if week.slot(slot) is None:
-            raise HTTPException(status_code=404, detail="Unknown slot")
+            raise platform.PageError(404)
         return slot
 
     def on(form: dict) -> bool:
@@ -301,7 +308,7 @@ def mount(
         slot = slot_from(form)
         step = {"up": -1, "down": 1}.get(form.get("dir", ""))
         if step is None:
-            raise HTTPException(status_code=422, detail="dir must be up or down")
+            raise platform.PageError(422)
         store = get_store()
         view = await run_in_threadpool(today_view, week, store, user, now())
         order = [e["slot"].id for e in view["entries"]]
@@ -324,10 +331,10 @@ def mount(
             day = datetime.date.fromisoformat(form.get("day", ""))
             item = int(form.get("item", ""))
         except ValueError:
-            raise HTTPException(status_code=422, detail="day and item are required") from None
+            raise platform.PageError(422) from None
         today_ = now().date()
         if day not in (today_, today_ - datetime.timedelta(days=1)) or not 0 <= item < 100:
-            raise HTTPException(status_code=422, detail="Only today's and yesterday's items")
+            raise platform.PageError(422)
         await run_in_threadpool(get_store().tick, person_of(user), key, day, item, on(form))
         return back()
 
@@ -337,10 +344,22 @@ def mount(
         form = await platform.read_form(request)
         text = form.get("text", "").strip()
         days = [d for d in DAYS if form.get(f"day_{d}") == "1"]
-        if not text or len(text) > OWN_TEXT_MAX or "\n" in text or not days:
-            raise HTTPException(
-                status_code=422,
-                detail=f"Text (one line, up to {OWN_TEXT_MAX} characters) and a day are required",
+        say = templates.env.globals["say"]
+        errors = []
+        if not text or len(text) > OWN_TEXT_MAX or "\n" in text:
+            errors.append(("text", say["error_text"].format(limit=OWN_TEXT_MAX)))
+        if not days:
+            errors.append(("days", say["error_days"]))
+        if errors:
+            # The page again, with the problems on top and what was typed.
+            view = await run_in_threadpool(today_view, week, get_store(), user, now())
+            return render(
+                request,
+                user,
+                422,
+                view=view,
+                errors=errors,
+                own_form={"text": form.get("text", ""), "days": tuple(days)},
             )
         await run_in_threadpool(get_store().add_own_item, person_of(user), text, days)
         return back()
@@ -352,7 +371,7 @@ def mount(
         try:
             item_id = int(form.get("id", ""))
         except ValueError:
-            raise HTTPException(status_code=422, detail="id is required") from None
+            raise platform.PageError(422) from None
         await run_in_threadpool(get_store().delete_own_item, person_of(user), item_id)
         return back()
 

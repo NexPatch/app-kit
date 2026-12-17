@@ -256,7 +256,10 @@ def clock():
 
 
 @pytest.fixture
-def client(store, clock):
+def client(store, clock, monkeypatch):
+    """The page in German (most checks below read German words); the
+    English page is checked on its own."""
+    monkeypatch.setenv("NEXPATCH_LANGUAGE", "de")
     app = FastAPI()
     briefing.mount(
         app,
@@ -378,7 +381,7 @@ def test_today_states_and_groups(client, clock):
     assert "Montag, 14.12.2026" in html
     assert "Alles ruhig" in html  # delivered
     assert "<strong>Dringendes</strong>" in html
-    assert "nicht geliefert" in html  # prs: 07:45 has passed
+    assert "Nicht geliefert" in html  # prs: 07:45 has passed
     assert "liefert diese Karte um 14:00" in html  # later: waiting
     assert "Sales" not in html  # another group's slot
     assert "/_kit/briefing.css" in html
@@ -584,3 +587,79 @@ def test_check_refuses_dockerignore_without_week_toml(tmp_path):
     ignore.write_text(ignore.read_text().replace("!week.toml\n", ""))
     problems = cli.check_folder(target)[0]
     assert any(".dockerignore" in p for p in problems)
+
+
+# --- plan 042: words, errors, states, lean -------------------------------------
+
+
+def test_today_in_english(client, monkeypatch):
+    put(client, slot="security-review")
+    # The page's words follow the language when rendered (the shell's lang
+    # attribute is set when the app starts, as in production).
+    monkeypatch.setenv("NEXPATCH_LANGUAGE", "en")
+    html = client.get("/", headers=DEV).text
+    assert "<h1>Today</h1>" in html and "Monday, 14 Dec 2026" in html
+    assert "Not delivered" in html and "Comes at 14:00" in html
+    assert "Heute" not in html and "Ausblenden" not in html
+
+
+def test_the_words_are_complete_and_say_sie():
+    from nexpatch_app.briefing.words import WORDS
+    from nexpatch_app.testing import assert_words_complete
+
+    assert_words_complete(WORDS)
+
+
+def test_states_are_badges_in_their_tokens_not_opacity(client):
+    html = client.get("/", headers=DEV).text
+    assert '<span class="badge np-state np-state-failed">Nicht geliefert</span>' in html
+    assert '<span class="badge np-state np-state-working">Kommt um 14:00</span>' in html
+    css = (design.KIT_DIR / "briefing.css").read_text()
+    assert not re.search(r"opacity\s*:", css) and ".bf-missing" not in css
+
+
+def test_the_page_has_no_header_of_its_own_and_no_emoji(client):
+    client.post("/me/pin", headers=FORM, data={"slot": "later", "on": "1"})
+    html = client.get("/", headers=DEV).text
+    page = html.split("<main", 1)[1]
+    assert "<header" not in page and "📌" not in page
+    assert '<span class="badge">Angeheftet</span>' in html
+
+
+def test_arranging_is_folded_away_and_never_disabled(client):
+    html = client.get("/", headers=DEV).text
+    assert html.count('<details class="bf-arrange">') == 3
+    assert " disabled" not in html.split("<main", 1)[1]  # no greyed-out first ↑ / last ↓
+
+
+def test_every_form_answers_at_once(client):
+    html = client.get("/", headers=DEV).text
+    forms = re.findall(r'<form method="post"[^>]*>', html)
+    assert forms and all("data-np-busy" in f for f in forms)
+
+
+def test_a_bad_own_item_shows_the_page_again_with_what_was_typed(client):
+    response = client.post("/me/own", headers=FORM, data={"text": "Inbox <leeren>", "day_mon": ""})
+    assert response.status_code == 422
+    html = response.text
+    assert "<h2>Es gibt ein Problem</h2>" in html
+    assert '<a href="#f-days">Bitte wählen Sie mindestens einen Tag.</a>' in html
+    assert 'value="Inbox &lt;leeren&gt;"' in html
+    assert '<details class="card bf-own" open>' in html
+    assert "<title>Fehler: Heute" in html
+
+
+def test_too_long_text_names_the_limit(client):
+    html = client.post("/me/own", headers=FORM, data={"text": "x" * 301, "day_tue": "1"}).text
+    assert "höchstens 300 Zeichen" in html
+    assert 'name="day_tue" value="1" checked' in html  # the chosen day stays
+
+
+def test_deleting_takes_a_second_step_that_names_the_item(client, store):
+    client.post("/me/own", headers=FORM, data={"text": "Inbox leeren", "day_mon": "1"})
+    html = client.get("/", headers=DEV).text
+    assert '<details class="bf-delete">' in html
+    assert (
+        '<button class="bf-danger bf-small" type="submit">„Inbox leeren“ endgültig löschen</button>'
+        in html
+    )

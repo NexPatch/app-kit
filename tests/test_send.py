@@ -1,3 +1,4 @@
+import re
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -48,3 +49,15 @@ def test_send_js_matches():
     assert "bridge.submit(values)" in js and "bridge.run" in js
     # a bridge that cannot send here falls back to the link
     assert 'e.message === "unavailable"' in js
+
+
+def test_send_js_speaks_the_pages_language():
+    """The send button's words follow the page's lang, de and en, with the
+    same keys; its own errors are words, never English on a German page."""
+    js = (KIT_DIR / "send.js").read_text()
+    tables = dict(re.findall(r"\n    (de|en): \{(.*?)\n    \}", js, re.S))
+    keys = {lang: set(re.findall(r"\n      ([a-z_]+):", body)) for lang, body in tables.items()}
+    assert keys["de"] == keys["en"] and {"sending", "sent", "failed", "app_id"} <= keys["de"]
+    assert 'e.code ? word(e.code) : word("failed")' in js
+    assert "e.message ?" not in js  # no technical message for a person
+    assert "data-np-say-" in js

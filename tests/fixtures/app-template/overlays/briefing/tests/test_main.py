@@ -4,8 +4,9 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from nexpatch_app import briefing
+from nexpatch_app import briefing, design
 from nexpatch_app import config as appconfig
+from nexpatch_app.briefing.words import WORDS as PAGE_WORDS
 
 from app.main import CONFIG, WEEK
 
@@ -35,13 +36,14 @@ def test_live(client):
 def test_today_without_sign_in(client):
     response = client.get("/")
     assert response.status_code == 200
-    assert "Niemand ist angemeldet" in response.text
+    # In the installation's language (NEXPATCH_LANGUAGE; English by default).
+    assert PAGE_WORDS[design.language()]["signed_out"] in response.text
 
 
 def test_today_shows_the_department_its_slots(client):
     response = client.get("/", headers=DEV)
     assert response.status_code == 200
-    assert 'lang="de"' in response.text
+    assert f'lang="{design.language()}"' in response.text
 
 
 def test_the_stack_needs_a_token(client):
