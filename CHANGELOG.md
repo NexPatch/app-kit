@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.14.1](https://github.com/NexPatch/app-kit/compare/v1.14.0...v1.14.1) (2026-12-17)
+
+
+### Fehlerbehebungen
+
+* **shell:** an app's own CSS no longer moves the shell's menus ([#112](https://github.com/NexPatch/app-kit/issues/112)) ([d91a39a](https://github.com/NexPatch/app-kit/commit/d91a39adcd18e2df313491bd637d96068cf899a7))
+
 ## [1.14.0](https://github.com/NexPatch/app-kit/compare/v1.13.1...v1.14.0) (2026-12-17)
 
 
