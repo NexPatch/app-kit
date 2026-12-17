@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.10.0](https://github.com/NexPatch/app-kit/compare/v1.9.0...v1.10.0) (2026-12-17)
+
+
+### Neue Funktionen
+
+* **check:** the UX standard in contract/UX.md, and check warns about what it can see ([#75](https://github.com/NexPatch/app-kit/issues/75)) ([cc243da](https://github.com/NexPatch/app-kit/commit/cc243daf3ca402580f69f94658f95b4ba9adb716))
+* words, time, page parts, form feedback and error pages for every app ([#74](https://github.com/NexPatch/app-kit/issues/74)) ([fec4e73](https://github.com/NexPatch/app-kit/commit/fec4e739eaa3d2148a6c583d52d3b4251eb30e9a))
+
+
+### Fehlerbehebungen
+
+* **brand:** agent-state colours that reach 4.5:1 in light mode ([#73](https://github.com/NexPatch/app-kit/issues/73)) ([2dd3f25](https://github.com/NexPatch/app-kit/commit/2dd3f25acb4d6dd8e22f404eb7dd58a4c378e56d))
+
+## [1.9.0](https://github.com/NexPatch/app-kit/compare/v1.8.0...v1.9.0) (2026-12-17)
+
+
+### Neue Funktionen
+
+* **design:** an Apps menu in every app's top bar ([#65](https://github.com/NexPatch/app-kit/issues/65)) ([dfae8ec](https://github.com/NexPatch/app-kit/commit/dfae8eca52c87d0717fc073f787c3322a9107e84))
+
 ## [1.8.0](https://github.com/NexPatch/app-kit/compare/v1.7.0...v1.8.0) (2026-12-16)
 
 
