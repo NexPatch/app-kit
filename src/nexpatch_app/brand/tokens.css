@@ -53,8 +53,8 @@
   --np-glow-1: #ffb59e;
   --np-glow-2: #b1c5ff;
   --np-glow-3: #c7bfff;
-  --np-state-working: #c2410c;
-  --np-state-needs: #b45309;
+  --np-state-working: #ad3a0b;
+  --np-state-needs: #9a4a08;
   --np-state-done: #115e2d;
 }
 @media (prefers-color-scheme: dark) {
