@@ -135,3 +135,19 @@ class FakeAgents:
                 },
             )
         return httpx.Response(404, json={"error": {"message": "not found"}})
+
+
+def contrast_ratio(foreground: str, background: str) -> float:
+    """The WCAG 2 contrast ratio of two ``#rrggbb`` colours (1.0 to 21.0).
+
+    The style guide's rule 8 asks every text for 4.5:1. Apps and the kit use
+    it in tests over the installation's tokens, never to pick colours (D213).
+    """
+
+    def luminance(value: str) -> float:
+        channels = [int(value.lstrip("#")[i : i + 2], 16) / 255 for i in (0, 2, 4)]
+        r, g, b = (c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    light, dark = sorted((luminance(foreground), luminance(background)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
