@@ -1,0 +1,23 @@
+{#- Layout "page" (infra plan 045, D312): an overview or a text. app.toml:
+
+      [[pages]]
+      path = "/"
+      words = "overview"
+      layout = "page"
+
+    and the page's template:
+
+      {% extends "nexpatch/layouts/page.html" %}
+      {% block action %}<a class="button" href="/posts/new">{{ say.new_post }}</a>{% endblock %}
+      {% block body %}…{% endblock %}
+
+    Blocks: heading (the <h1>; default the page's words from [[pages]]),
+    action (the one primary action, UX L1), body. -#}
+{% extends "nexpatch/base.html" %}
+{% block content %}
+  <div class="np-head" data-np-layout="page">
+    <h1>{% block heading %}{{ page_label() }}{% endblock %}</h1>
+    {% block action %}{% endblock %}
+  </div>
+  {% block body %}{% endblock %}
+{% endblock %}

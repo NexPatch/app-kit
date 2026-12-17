@@ -21,7 +21,7 @@ and every page ``{% extends "nexpatch/base.html" %}`` with the blocks
 | ``/_brand/`` | ``logo.svg``, ``logo-dark.svg``, ``icon.svg`` | the brand's marks, same rule |
 | ``/_brand/`` | ``fonts.css``, ``font-*.woff2`` | Space Grotesk, Inter, JetBrains Mono (SIL OFL, ``font-*-OFL.txt``), same rule (D241) |
 | ``/_brand/skins/`` | ``<skin>.css`` | a skin: more ``--np-*`` values over tokens.css, only the installation's (below) |
-| ``/_kit/`` | ``shell.css`` | the top bar and footer every NexPatch tool shares (D133) |
+| ``/_kit/`` | ``shell.css`` | the top bar, menus, side bar and footer every NexPatch tool shares (D133, plan 045 D309); ``nexpatch/shell.html`` draws them |
 | ``/_kit/`` | ``app.css`` | the page: type, cards, forms, buttons, lists, only ``var(--np-*)`` |
 | ``/_kit/`` | ``send.js`` | the send button of static apps (``nexpatch_app.send``) |
 
@@ -43,7 +43,8 @@ import base64
 import json
 import os
 import re
-from dataclasses import dataclass
+import tomllib
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -152,39 +153,30 @@ def menu_for(menu, user) -> list[tuple[str, list[MenuEntry]]]:
     return out
 
 
-# The shell's own words, the same as the platform's (NexPatch/infra
-# ansible/roles/stack/files/brand/words.toml): the top bar and footer of an
-# app read exactly like home's, docs' and people's. A language the kit does
-# not know falls back to English. German says "Sie".
+# The shell's own words (kit/shell-words.toml, plan 045, D309): the only copy.
+# infra renders the platform's top bar and footer from the same file of the
+# kit release it pins, so an app reads exactly like home, docs and people. A
+# language the kit does not know falls back to English. German says "Sie".
 LANGUAGE_ENV = "NEXPATCH_LANGUAGE"
-WORDS = {
-    "en": {
-        "main": "Main",
-        "home": "Home",
-        "docs": "Docs",
-        "your_account": "Your account",
-        "more": "More",
-        "style_guide": "Style guide",
-        "sections": "Sections",
-        "sign_out": "Sign out",
-        "apps": "Apps",
-        "custom_apps": "Custom apps",
-        "admin": "Admin",
-    },
-    "de": {
-        "main": "Hauptmenü",
-        "home": "Start",
-        "docs": "Doku",
-        "your_account": "Ihr Konto",
-        "more": "Mehr",
-        "style_guide": "Styleguide",
-        "sections": "Bereiche",
-        "sign_out": "Abmelden",
-        "apps": "Apps",
-        "custom_apps": "Eigene Apps",
-        "admin": "Verwaltung",
-    },
-}
+SHELL_WORDS_FILE = KIT_DIR / "shell-words.toml"
+
+
+def _shell_words() -> dict[str, dict[str, str]]:
+    with SHELL_WORDS_FILE.open("rb") as f:
+        return tomllib.load(f)
+
+
+WORDS = _shell_words()
+
+# nexpatch/shell.html's shell_version (a test compares them): a change to the
+# shell's markup that a page around it must follow. A new one never takes the
+# kit's low-risk lane (D314).
+SHELL_VERSION = 1
+SHELL_TEMPLATE = "nexpatch/shell.html"
+# The gate's sign-out on every app host; it ends the Keycloak session too
+# (infra stacks/apps, --backend-logout-url).
+SIGN_OUT_PATH = "/oauth2/sign_out"
+BRAND_NAME_ENV = "NEXPATCH_BRAND_NAME"
 
 
 def language() -> str:
@@ -195,6 +187,29 @@ def language() -> str:
 
 def words() -> dict[str, str]:
     return WORDS[language()]
+
+
+def shell_context(menu: tuple[MenuEntry, ...] | None = None) -> dict[str, object]:
+    """The shell's ``shell`` value for an app (nexpatch/shell.html): the
+    installation's links, brand, language and words, and the Apps menu with
+    every entry's groups (the macro shows a person theirs). Read when a page
+    is drawn, so a test that changes the environment sees it."""
+    links = shell()
+    return {
+        "brand": BRAND_PATH,
+        "brand_name": os.environ.get(BRAND_NAME_ENV, "").strip()[:60] or "NexPatch",
+        "logo": f"{BRAND_PATH}/logo.svg",
+        "logo_dark": f"{BRAND_PATH}/logo-dark.svg",
+        "home": links["home"],
+        "docs": links["docs"],
+        "account": links["account"],
+        "sign_out": SIGN_OUT_PATH,
+        "guide": f"{BRAND_PATH}/guide.html",
+        "language": language(),
+        "words": words(),
+        "menu": [asdict(e) for e in (apps_menu() if menu is None else menu)],
+        "languages": [],
+    }
 
 
 class _Kit(dict):
@@ -257,11 +272,17 @@ def templates(directory: Path | str, app_words=None) -> Jinja2Templates:
         design=DESIGN,
         shell=shell(),
         skin=skin(),
+        shell_version=SHELL_VERSION,
     )
     menu = apps_menu()
-    # apps_menu(user) in base.html: the person's part of the menu.
+    # apps_menu(user): the person's part of the menu (base.html before plan 045).
     result.env.globals["apps_menu"] = lambda user: menu_for(menu, user)
     pages.install(result, app_words)
+    # The frame (plan 045): shell_context(), shell_page() and page_title() for
+    # base.html, the side bar from app.toml's [[pages]].
+    from nexpatch_app import frame
+
+    frame.install(result, menu)
     return result
 
 

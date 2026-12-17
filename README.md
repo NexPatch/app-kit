@@ -363,20 +363,13 @@ and an app another skin, without changing the app. The kit's CSS follows the
 company style guide (`/_brand/guide.md`: Space Grotesk headings, H2 in
 capitals, mono labels, 2 px corners, glass panels over a glow).
 
-**One header, one navigation.** The top bar and footer are the platform's
-shell, the same as home's: Home, Docs, the app as the current item, the
-style guide in the footer, in `NEXPATCH_LANGUAGE`. An app with several pages
-passes `app_nav` and `nav_current` to its pages and gets the kit's side bar:
-
-```python
-from nexpatch_app.design import NavGroup, NavItem
-
-NAV = [
-    NavGroup("", (NavItem("Overview", "/", "home"),)),
-    NavGroup("Offers", (NavItem("Open", "/open", "open"), NavItem("Sent", "/sent", "sent"))),
-]
-templates.TemplateResponse(request, "open.html", {..., "app_nav": NAV, "nav_current": "open"})
-```
+**One header, one navigation.** The top bar, the side bar and the footer
+are the platform's shell, drawn from one macro file, `nexpatch/shell.html`
+(plan 045, D309), the same as home's, docs', people's and the sign-in's
+(infra renders theirs from the same file of the kit release it pins): Home,
+the Apps menu, the app as the current item, the person's menu, the style
+guide and the app's version in the footer, in `NEXPATCH_LANGUAGE`. See
+"The frame" below for an app's pages.
 
 **Every app agrees to the style kit** (contract, "The style kit"):
 `nexpatch-app check` refuses a contract 3 app whose pages do not extend
@@ -397,6 +390,78 @@ generated tokens **inlined at build time**: `nexpatch-app bundle <dir>`
 turns the page's `<link href="/_brand/tokens.css">`, `/_kit/*.css`,
 `/_kit/send.js` and `/_brand/*.svg` into inline `<style>`, `<script>` and
 `data:` URLs (without the font).
+
+## The frame: pages and navigation in app.toml (plan 045)
+
+An app declares its pages in `app.toml`; nobody writes navigation code. The
+kit builds the side bar, marks the current page from the request's path and
+writes the `<title>` ("Posts · Studio") and a layout's `<h1>` from the page's
+words (contract, "Pages and navigation"; D311):
+
+```toml
+[nav]
+groups = ["make"]                 # the side bar's groups: keys of WORDS
+
+[[pages]]
+path = "/"
+words = "overview"
+layout = "page"
+
+[[pages]]
+path = "/posts"
+words = "posts"
+group = "make"
+layout = "list"
+
+[[pages]]
+path = "/posts/{id}"
+words = "post"
+layout = "detail"
+nav = false                       # reached from the list
+```
+
+`nexpatch-app page add /posts --layout list --words posts --group make`
+writes the entry, the route in `app/main.py`, the page on its layout, the
+words in `app/words.py` and a test. Each page extends one of **five layouts**
+(D312), so every app has the same anatomy:
+
+| Layout | Template | Blocks | Context |
+|---|---|---|---|
+| `page` | `nexpatch/layouts/page.html` | `heading`, `action` (the one primary action), `body` | |
+| `list` | `nexpatch/layouts/list.html` | `heading`, `action`, `filters`, `list`, `empty` | `items` (empty: the empty state), `empty_text`, `empty_href`, `empty_label` |
+| `form` | `nexpatch/layouts/form.html` | `heading`, `intro`, `fields`, `submit` | `errors`, `form_action`, `submit_label`, `submit_busy`, `cancel_url` |
+| `detail` | `nexpatch/layouts/detail.html` | `heading`, `state`, `facts` (`<dt>`/`<dd>`), `actions`, `history` | `state` |
+| `job` | `nexpatch/layouts/job.html` (= `nexpatch/job.html`) | see "Jobs" | |
+
+A list known only at run time comes from a function:
+
+```python
+@platform.nav_children("/projects")
+def projects(request):
+    return [(p.title, f"/projects/{p.id}") for p in recent_projects()]
+```
+
+**Front ends** get the same shell from the server (D313):
+`platform.front_end(app, "/ui", HERE / "ui")` answers the built front end's
+`index.html` (and every route below `/ui/` that is not a file) inside
+`base.html`: its scripts and styles in `<head>`, its body in `<main>`. An
+exported page (`/ui/about.html`, Next.js `out/`) gets the shell the same way;
+other files are served as they are. Never a shell in JavaScript.
+
+`nexpatch-app check` warns (UX rules S1–S5) until 2027-02-01, then refuses a
+contract 3 app: no `[[pages]]`, a page route that is not declared, a declared
+path without a route, words missing in `de` or `en`, a template that does not
+extend its layout, or a frame of its own (`<header>`, `<footer>`, `app_nav`).
+An app that still passes `app_nav` and `nav_current` gets its side bar drawn
+the same way until it moves.
+
+**The shell's code comes with the kit, its content from the installation**
+(D310): markup and CSS from the kit version the app pins (tested together in
+its CI and the canary); links, Apps menu, language, skin and brand at run
+time (`NEXPATCH_*`, `/_brand/`). A change to the shell reaches the apps with
+the kit bumps of the installation's repository (D314); `shell_version` in
+`shell.html` (`design.SHELL_VERSION`) counts changes a page around it must
+follow, and such a bump always goes through a person.
 
 ## Pages people find natural: words, time, parts, errors (plan 042)
 

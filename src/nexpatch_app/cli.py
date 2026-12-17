@@ -791,6 +791,13 @@ def check_folder(folder: Path, site_apps: list[dict] | None = None) -> tuple[lis
         + (f" (an error for contract 3 from {uxcheck.FIRM_FROM})" if f.firm else "")
         for f in uxcheck.ux_findings(folder, cfg.kind)
     ]
+    # The frame (plan 045, D316): pages and navigation in app.toml, the kit's
+    # layouts, no frame of its own. Warnings in this minor; errors for
+    # contract 3 from uxcheck.FIRM_FROM, with plan 042's.
+    warnings += [
+        f"warning: UX {f} (an error for contract 3 from {uxcheck.FIRM_FROM})"
+        for f in uxcheck.frame_findings(folder, cfg)
+    ]
     problems += dated
     about = f"{cfg.kind} app {cfg.name} ({cfg.id}), owner {cfg.owner}, contract {cfg.contract}"
     if cfg.contract >= 3:
@@ -1193,11 +1200,50 @@ def cmd_check(args: argparse.Namespace) -> int:
 # --- labels, kind, bundle --------------------------------------------------------
 
 
+def kit_labels(folder: Path) -> dict[str, str]:
+    """The labels app.yml adds to the image (plan 045, D315): the kit's
+    version and the number of ``check`` warnings, so /_status/ shows drift."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        kit = version("nexpatch-app")
+    except PackageNotFoundError:  # pragma: no cover - the kit runs from a checkout
+        from nexpatch_app import __version__ as kit
+    _, notes = check_folder(folder)
+    warnings = sum(1 for n in notes if n.startswith("warning:"))
+    return {"ai.nexpatch.app.kit": kit, "ai.nexpatch.app.warnings": str(warnings)}
+
+
 def cmd_labels(args: argparse.Namespace) -> int:
+    if args.kit:
+        for key, value in kit_labels(Path(".")).items():
+            print(f"{key}={value}")
+        return 0
     if args.json:
         print(json.dumps(appconfig.load().labels(), indent=2))
         return 0
     return appconfig.main([args.mode] if args.mode else [])
+
+
+def cmd_page_add(args: argparse.Namespace) -> int:
+    from nexpatch_app import pageadd
+
+    folder = Path(args.dir)
+    result = pageadd.plan(
+        folder, args.path, args.words, args.layout, args.group, False if args.no_nav else None
+    )
+    for path in pageadd.write(result):
+        print(f"{'new' if path in result.new else 'changed'}: {path.relative_to(folder)}")
+    if result.route:
+        print(
+            f"{result.route} answers {args.path} already: its page should extend "
+            f"nexpatch/layouts/{args.layout}.html"
+        )
+    print(
+        f"ok: {args.path} ({args.layout}); improve the words in app/words.py, then "
+        "`nexpatch-app check` and the tests"
+    )
+    return 0
 
 
 def folder_kind(folder: Path) -> str:
@@ -1282,7 +1328,27 @@ def parser() -> argparse.ArgumentParser:
     for flag in ("--build-args", "--docker-args", "--check"):
         mode.add_argument(flag, dest="mode", action="store_const", const=flag)
     mode.add_argument("--json", action="store_true")
+    mode.add_argument(
+        "--kit",
+        action="store_true",
+        help="the kit's version and the number of check warnings, as labels (app.yml adds them)",
+    )
     labels.set_defaults(func=cmd_labels, mode=None)
+
+    pg = sub.add_parser("page", help="add a page the declared way ([[pages]] in app.toml)")
+    pg_sub = pg.add_subparsers(dest="page_command", required=True)
+    add = pg_sub.add_parser(
+        "add", help="the [[pages]] entry, a route, the page on a kit layout, its words, a test"
+    )
+    add.add_argument("path", help="the page's path, such as /posts or /posts/{id}")
+    add.add_argument("--layout", required=True, choices=appconfig.LAYOUTS[:-1])
+    add.add_argument("--words", required=True, help="the word key: label and title (de and en)")
+    add.add_argument("--group", default="", help="one of [nav] groups (added when new)")
+    add.add_argument(
+        "--no-nav", action="store_true", help="no side bar entry (a page reached from another)"
+    )
+    add.add_argument("--dir", default=".", help="the app's folder (default: here)")
+    add.set_defaults(func=cmd_page_add)
 
     k = sub.add_parser("kind", help="container, static or folders")
     k.add_argument("dir", nargs="?", default=".")

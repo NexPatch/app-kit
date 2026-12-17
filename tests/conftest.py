@@ -37,3 +37,14 @@ def no_app_tools():
     tools._tools.update(saved)
     tools._data.clear()
     tools._data.update(saved_data)
+
+
+@pytest.fixture(autouse=True)
+def no_nav_children():
+    """Side bar children registered in a test stay within it (plan 045)."""
+    from nexpatch_app import frame
+
+    saved = dict(frame._CHILDREN)
+    yield
+    frame._CHILDREN.clear()
+    frame._CHILDREN.update(saved)

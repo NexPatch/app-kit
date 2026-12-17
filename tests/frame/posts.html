@@ -1,0 +1,3 @@
+{% extends "nexpatch/layouts/list.html" %}
+{% block action %}<a class="button" href="/posts/new">{{ say.new_post }}</a>{% endblock %}
+{% block list %}<ul class="list">{% for p in items %}<li>{{ p }}</li>{% endfor %}</ul>{% endblock %}

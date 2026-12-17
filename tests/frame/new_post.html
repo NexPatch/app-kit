@@ -1,0 +1,3 @@
+{% extends "nexpatch/layouts/form.html" %}
+{% from "nexpatch/ui.html" import field with context %}
+{% block fields %}{{ field("title", say.post, value=title | default("")) }}{% endblock %}

@@ -99,10 +99,23 @@ RECIPIENT_RE = re.compile(
 )
 FIELDS_RE = re.compile(r"^(?!/)(?!.*\.\.)[A-Za-z0-9._/-]+\.json$")
 
+# Contract v3's pages and side bar (plan 045, D311, D312): optional until
+# 2027-02-01 (D316). Only what the frame needs: no routing, no access rules.
+LAYOUTS = ("page", "list", "form", "detail", "job")
+WORD_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+# "/", or segments of letters, digits and . _ ~ - and {parameters}.
+PAGE_PATH_RE = re.compile(r"^/$|^(/([A-Za-z0-9._~-]+|\{[a-z_][a-z0-9_]{0,31}\}))+$")
+PAGE_PATH_MAX = 200
+GROUP_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ -]{0,63}$")
+PAGES_MAX = 40
+NAV_GROUPS_MAX = 10
+PAGE_KEYS = ("path", "words", "layout", "group", "groups", "nav")
+NAV_KEYS = ("groups",)
+
 COMMON_KEYS = ("contract", "id", "name", "kind", "owner", "title", "description", "design")
 V2_KEYS = ("template",)
-V3_KEYS = ("tier", "review_by", "provides", "data")
-CONTAINER_KEYS = ("port", "health", "needs", "provides")
+V3_KEYS = ("tier", "review_by", "provides", "data", "pages", "nav")
+CONTAINER_KEYS = ("port", "health", "needs", "provides", "pages", "nav")
 STATIC_KEYS = ("audience", "recipient", "fields")
 KEYS = frozenset(COMMON_KEYS + V2_KEYS + V3_KEYS + CONTAINER_KEYS + STATIC_KEYS)
 
@@ -127,6 +140,35 @@ class Provided:
 
     name: str
     description: str
+
+
+@dataclass(frozen=True)
+class Page:
+    """One ``[[pages]]`` entry (contract 3, plan 045, D311): a page the frame
+    knows. ``words`` is a key of the app's WORDS (its label and title),
+    ``group`` one of ``[nav] groups`` ("" = the top, without a heading),
+    ``groups`` the Keycloak groups that see its link (empty = everyone; the app
+    still checks access itself), ``nav`` False = no side bar entry."""
+
+    path: str
+    words: str
+    layout: str
+    group: str = ""
+    groups: tuple[str, ...] = ()
+    nav: bool = True
+
+    @property
+    def pattern(self) -> str:
+        """The path with every parameter written ``{}``, to compare routes."""
+        return re.sub(r"\{[^}]*\}", "{}", self.path)
+
+    def matches(self, path: str) -> bool:
+        """Whether a request's path is this page's (a parameter is one segment)."""
+        mine = self.path.strip("/").split("/") if self.path != "/" else []
+        theirs = path.strip("/").split("/") if path.strip("/") else []
+        if len(mine) != len(theirs):
+            return False
+        return all((m.startswith("{") and t) or m == t for m, t in zip(mine, theirs, strict=True))
 
 
 @dataclass(frozen=True)
@@ -165,6 +207,9 @@ class AppConfig:
     review_by: str = ""
     provides: tuple[Provided, ...] = ()
     data: DataRules | None = None
+    # contract v3, optional (plan 045): the pages and the side bar's groups
+    pages: tuple[Page, ...] = ()
+    nav_groups: tuple[str, ...] = ()
 
     @property
     def personal(self) -> bool:
@@ -395,7 +440,103 @@ def _v3(data: dict, contract: int, kind: str) -> dict:
         raise AppTomlError(
             'tier = "showcase" needs [data] owns: the data the app is the source of truth for'
         )
-    return {"tier": tier, "review_by": review_by, "provides": tuple(tools), "data": rules}
+    if kind != "container" and ("pages" in data or "nav" in data):
+        raise AppTomlError(
+            '[[pages]] and [nav]: only for kind = "container" (a static app is one page)'
+        )
+    pages, nav_groups = _pages(data.get("pages"), data.get("nav"))
+    return {
+        "tier": tier,
+        "review_by": review_by,
+        "provides": tuple(tools),
+        "data": rules,
+        "pages": pages,
+        "nav_groups": nav_groups,
+    }
+
+
+def _word_keys(value: object, what: str) -> tuple[str, ...]:
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise AppTomlError(f"{what}: a list of word keys")
+    for v in value:
+        if not WORD_KEY_RE.match(v):
+            raise AppTomlError(
+                f"{what}: {v!r} is not a word key (a-z 0-9 _, starting with a letter)"
+            )
+    if len(set(value)) != len(value):
+        raise AppTomlError(f"{what} {value}: each one once")
+    return tuple(value)
+
+
+def _pages(pages: object, nav: object) -> tuple[tuple[Page, ...], tuple[str, ...]]:
+    """``[[pages]]`` and ``[nav]`` (plan 045, D311, D312), both optional."""
+    nav_given = nav is not None
+    if nav is None:
+        nav = {}
+    if not isinstance(nav, dict):
+        raise AppTomlError("nav: a table [nav] with groups = [...]")
+    unknown = sorted(set(nav) - set(NAV_KEYS))
+    if unknown:
+        raise AppTomlError(f"nav: unknown keys {unknown}; only {list(NAV_KEYS)}")
+    nav_groups = _word_keys(nav.get("groups", []), "nav.groups")
+    if len(nav_groups) > NAV_GROUPS_MAX:
+        raise AppTomlError(f"nav.groups: at most {NAV_GROUPS_MAX} groups")
+    if pages is None:
+        if nav_given:
+            raise AppTomlError("[nav] without [[pages]]: declare the pages its groups hold")
+        return (), ()
+    if not isinstance(pages, list) or not all(isinstance(p, dict) for p in pages):
+        raise AppTomlError("pages: [[pages]] tables, each with path, words and layout")
+    if len(pages) > PAGES_MAX:
+        raise AppTomlError(f"pages: at most {PAGES_MAX} pages, not {len(pages)}")
+    out: list[Page] = []
+    for entry in pages:
+        unknown = sorted(set(entry) - set(PAGE_KEYS))
+        if unknown:
+            raise AppTomlError(
+                f"pages: unknown keys {unknown}; only {list(PAGE_KEYS)} (routing and access "
+                "stay in the app)"
+            )
+        path = entry.get("path")
+        if not isinstance(path, str) or len(path) > PAGE_PATH_MAX or not PAGE_PATH_RE.match(path):
+            raise AppTomlError(
+                f"pages: path {path!r}: '/' or segments of a-z A-Z 0-9 . _ ~ - and "
+                "{parameters}, such as '/posts/{id}'"
+            )
+        if path.startswith(("/_app", "/_kit", "/_brand", "/static", "/api", "/.well-known")):
+            raise AppTomlError(f"pages: path {path!r} is the platform's or a machine's, not a page")
+        word = entry.get("words")
+        if not isinstance(word, str) or not WORD_KEY_RE.match(word):
+            raise AppTomlError(
+                f"pages {path}: words {word!r}: a key of the app's WORDS (a-z 0-9 _)"
+            )
+        layout = entry.get("layout")
+        if layout not in LAYOUTS:
+            raise AppTomlError(f"pages {path}: layout {layout!r}: one of {list(LAYOUTS)}")
+        group = entry.get("group", "")
+        if group != "" and group not in nav_groups:
+            raise AppTomlError(
+                f"pages {path}: group {group!r} is not in [nav] groups {list(nav_groups)}"
+            )
+        groups = entry.get("groups", [])
+        if not isinstance(groups, list) or not all(
+            isinstance(g, str) and GROUP_NAME_RE.match(g) for g in groups
+        ):
+            raise AppTomlError(f"pages {path}: groups {groups!r}: a list of Keycloak group names")
+        in_nav = entry.get("nav", True)
+        if not isinstance(in_nav, bool):
+            raise AppTomlError(f"pages {path}: nav {in_nav!r}: true or false")
+        if in_nav and "{" in path:
+            raise AppTomlError(
+                f"pages {path}: a page with a parameter is reached from another page: "
+                "set nav = false"
+            )
+        out.append(Page(path, word, layout, group, tuple(groups), in_nav))
+    patterns = [p.pattern for p in out]
+    doubles = sorted({p for p in patterns if patterns.count(p) > 1})
+    if doubles:
+        raise AppTomlError(f"pages: {doubles} declared more than once")
+    return tuple(out), nav_groups
 
 
 def _data_rules(table: object) -> DataRules:
@@ -471,7 +612,7 @@ def _container(data: dict, contract: int = 1, template: str = "") -> dict:
 
 
 def _static(data: dict) -> dict:
-    wrong = [k for k in CONTAINER_KEYS if k in data and k != "provides"]
+    wrong = [k for k in CONTAINER_KEYS if k in data and k not in ("provides", "pages", "nav")]
     if wrong:
         raise AppTomlError(f'{wrong}: only for kind = "container"')
 
