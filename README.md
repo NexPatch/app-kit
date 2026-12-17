@@ -405,10 +405,11 @@ rules: `contract/UX.md`):
 
 ```python
 from nexpatch_app import design, pages, platform
-from app.words import WORDS            # {"de": {...}, "en": {...}}, same keys, German says "Sie"
+from app.words import WORDS  # {"de": {...}, "en": {...}}, same keys, German says "Sie"
 
 templates = design.templates(HERE / "templates", app_words=WORDS)
 platform.setup(app, config=CONFIG, words=WORDS)
+
 
 @app.get("/")
 def home(request: Request):
