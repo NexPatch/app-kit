@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.11.1](https://github.com/NexPatch/app-kit/compare/v1.11.0...v1.11.1) (2026-12-17)
+
+
+### Fehlerbehebungen
+
+* the page's language is read on every page, like its words ([#83](https://github.com/NexPatch/app-kit/issues/83)) ([1810098](https://github.com/NexPatch/app-kit/commit/181009892deeed58a0ef5daebdb8c5d67b86c2c1))
+
+## [1.11.0](https://github.com/NexPatch/app-kit/compare/v1.10.0...v1.11.0) (2026-12-17)
+
+
+### Neue Funktionen
+
+* one job queue for every app, with a job page in the person's words ([#76](https://github.com/NexPatch/app-kit/issues/76)) ([d04c976](https://github.com/NexPatch/app-kit/commit/d04c976d84ebd93f7ff119e48fb8f37bbe86dd40))
+
+
+### Fehlerbehebungen
+
+* the kit's briefing page and send button follow the app standard ([#77](https://github.com/NexPatch/app-kit/issues/77)) ([3a91163](https://github.com/NexPatch/app-kit/commit/3a9116353aad65f443f0ccd4bf43d7b8426aa74c))
+
 ## [1.10.0](https://github.com/NexPatch/app-kit/compare/v1.9.0...v1.10.0) (2026-12-17)
 
 
