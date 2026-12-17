@@ -330,3 +330,85 @@ def test_the_initials_open_the_persons_menu(monkeypatch, signed_in):
     assert '<a href="https://id.example.org/realms/x/account">Your account</a>' in menu
     assert '<a class="np-menu-out" href="/oauth2/sign_out">Sign out</a>' in menu
     assert "<script" not in menu
+
+
+MENU = [
+    {"section": "apps", "title": "Nexana", "href": "https://nexana.example.org"},
+    {
+        "section": "custom",
+        "title": "Offers",
+        "href": "https://offers.apps.example.org/",
+        "name": "offers",
+        "groups": ["staff"],
+    },
+    {
+        "section": "custom",
+        "title": "Dev <b>",
+        "href": "https://dev.apps.example.org/",
+        "name": "dev",
+        "groups": ["dev"],
+    },
+    {
+        "section": "admin",
+        "title": "Hosts",
+        "href": "https://metrics.example.org",
+        "groups": ["admins"],
+    },
+    {"section": "nope", "title": "X", "href": "https://x.example.org"},
+    {"section": "apps", "title": "Bad", "href": "javascript:alert(1)"},
+]
+
+
+def _menu_page(monkeypatch, groups: str, language: str = "en") -> str:
+    import json
+
+    monkeypatch.setenv("NEXPATCH_APPS", json.dumps(MENU))
+    monkeypatch.setenv("NEXPATCH_LANGUAGE", language)
+    cfg = appconfig.parse(CONTAINER)
+    app = FastAPI()
+    platform.setup(app, config=cfg)
+    templates = design.templates(ROOT / "tests" / "pages")
+
+    @app.get("/")
+    def home(request: Request):
+        return templates.TemplateResponse(
+            request,
+            "page.html",
+            {"user": platform.current_user(request), "app_name": "offers", "app_title": "Offers"},
+        )
+
+    headers = {"X-Auth-Request-User": "anna", "X-Auth-Request-Email": "anna@example.org"}
+    return TestClient(app).get("/", headers=headers | {"X-Auth-Request-Groups": groups}).text
+
+
+def test_the_apps_menu_lists_the_persons_tools(monkeypatch):
+    """Home, then Apps: every tool of the person's groups in home's sections,
+    the app itself marked; Docs moves into the menu."""
+    html = _menu_page(monkeypatch, "staff")
+    top = html[html.index('<nav class="np-nav"') : html.index('<div class="np-me">')]
+    assert "<summary>Apps</summary>" in top
+    assert top.index(">Home<") < top.index("<summary>Apps") < top.index('class="np-app"')
+    assert '<a href="https://nexana.example.org">Nexana</a>' in top
+    assert '<a href="https://offers.apps.example.org/" aria-current="page">Offers</a>' in top
+    assert ">Custom apps<" in top and ">Apps<" in top
+    assert "Hosts" not in top and "Dev &lt;b&gt;" not in top and ">Admin<" not in top
+    assert "javascript:" not in html and ">X<" not in top
+    assert ">Docs<" not in top and "<script" not in top
+
+
+def test_the_apps_menu_follows_the_groups(monkeypatch):
+    html = _menu_page(monkeypatch, "staff,dev,admins", "de")
+    top = html[html.index('<nav class="np-nav"') : html.index('<div class="np-me">')]
+    order = [top.index(w) for w in (">Apps<", ">Eigene Apps<", ">Verwaltung<")]
+    assert order == sorted(order)
+    assert "Dev &lt;b&gt;" in top and "<b>" not in top
+    assert '<a href="https://metrics.example.org">Hosts</a>' in top
+
+
+def test_no_menu_without_the_variable_or_a_person(monkeypatch):
+    html = _render(monkeypatch)  # nobody signed in
+    assert "np-apps" not in html and ">Docs<" in html
+    monkeypatch.setenv("NEXPATCH_APPS", "not json")
+    assert design.apps_menu() == ()
+    monkeypatch.setenv("NEXPATCH_APPS", '{"a": 1}')
+    assert design.apps_menu() == ()

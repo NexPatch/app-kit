@@ -194,7 +194,7 @@ for contracts 1 and 2 ("an error from contract 3").
 
 **One header and one navigation.** `base.html` brings the platform's shell
 (plan 020, D133), the same as home's, docs' and people's: the logo back to
-Home, then Home, Docs and the app as the current item, the person's
+Home, then Home, **Apps** and the app as the current item, the person's
 initials, which open the person's menu as on home (who is signed in, Your
 account, Home, Sign out: the gate's `/oauth2/sign_out`, which ends the
 Keycloak session too); the footer with Home, Docs, Your account and the style guide; in
@@ -203,6 +203,12 @@ pages are navigated with the kit's side bar: the page passes `app_nav` (a
 list of `design.NavGroup` of `design.NavItem`) and `nav_current`; on phones
 it is a row of tabs. The links come from `NEXPATCH_HOME_URL`,
 `NEXPATCH_DOCS_URL` and `NEXPATCH_ACCOUNT_URL` (apphost sets them).
+**Apps** opens every tool the person may open, in home's sections (Apps,
+Custom apps, Admin), the app itself marked: apphost gives every app the
+installation's list as `NEXPATCH_APPS` (JSON `[{section, title, href, name,
+groups}]`, from site.toml), and the kit shows the entries of the person's
+groups (`X-Auth-Request-Groups`; no groups on an entry: everyone signed in).
+Without the variable, or with nobody signed in, the bar shows Docs instead.
 
 **Skins.** Because the look is only tokens, a skin is another set of them.
 The installation picks one per app with `NEXPATCH_SKIN=<skin>` (apphost,
