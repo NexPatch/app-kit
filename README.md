@@ -387,9 +387,10 @@ warning).
 The fallback `src/nexpatch_app/brand/tokens.css` is **generated**, never
 edited: `scripts/gen_tokens.py` renders `brand/tokens.css.j2` (a copy of
 infra's `ansible/roles/stack/templates/brand/tokens.css.j2`) with
-`brand/brand.toml` (site-nexpatch's `site.toml` `[brand]` values), as infra's
-stack role does. CI and a test fail when it is stale. To take a new brand:
-`uv run python scripts/gen_tokens.py --from <infra clone> <site-nexpatch clone>`.
+`brand/brand.toml` (the `[brand]` values of NexPatch/brand, NexPatch's company
+style, infra plan 044), as infra's stack role does. CI and a test fail when it
+is stale. To take a new brand, with a brand clone at its release:
+`uv run python scripts/gen_tokens.py --from <infra clone> <brand clone>`.
 
 **Static apps** (AgenticOS pages: sandboxed, no outside CSS) get the
 generated tokens **inlined at build time**: `nexpatch-app bundle <dir>`
