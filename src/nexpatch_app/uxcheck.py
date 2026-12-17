@@ -337,3 +337,344 @@ def ux_findings(folder: Path, kind: str) -> list[Finding]:
 
 def _rel(path: Path, folder: Path) -> str:
     return path.relative_to(folder).as_posix()
+
+
+# --- the frame: pages and navigation in app.toml (infra plan 045, D311, D316) ------
+
+# Routes that are the platform's or a machine's, never a page.
+_MACHINE_PREFIXES = ("/_app", "/_kit", "/_brand", "/static", "/api", "/.well-known")
+_PARAM = re.compile(r"\{[^}]*\}")
+_RENDER_CALLS = {"render", "TemplateResponse", "_wrapped"}
+_LAYOUT_TEMPLATES = {
+    "page": ("nexpatch/layouts/page.html",),
+    "list": ("nexpatch/layouts/list.html",),
+    "form": ("nexpatch/layouts/form.html",),
+    "detail": ("nexpatch/layouts/detail.html",),
+    "job": ("nexpatch/layouts/job.html", "nexpatch/job.html"),
+}
+_OWN_FRAME = re.compile(r"<footer\b|class\s*=\s*[\"'][^\"']*\bnp-(side|sidenav|foot)\b", re.I)
+_EXTENDS = re.compile(r"""\{%-?\s*extends\s+["']([^"']+)["']""")
+# An <aside> is content's (a note beside a text); a side bar of its own is
+# recognised by the shell's class only.
+_OWN_TOP_FOOT = re.compile(r"<(header|footer)\b", re.I)
+
+
+@dataclass(frozen=True)
+class Route:
+    """A GET route of the app, read from its code without running it."""
+
+    path: str
+    where: str
+    templates: tuple[str, ...]
+    renders: bool
+    front_end: bool = False
+
+    @property
+    def pattern(self) -> str:
+        return _PARAM.sub("{}", self.path)
+
+
+def _const_str(node: ast.AST) -> str | None:
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+
+def _call_name(node: ast.Call) -> str:
+    func = node.func
+    if isinstance(func, ast.Attribute):
+        return func.attr
+    if isinstance(func, ast.Name):
+        return func.id
+    return ""
+
+
+def _is_get(call: ast.Call, name: str) -> bool:
+    if name == "get":
+        return True
+    methods = next((k.value for k in call.keywords if k.arg == "methods"), None)
+    if methods is None:
+        return name == "add_api_route"  # FastAPI's default is GET
+    if isinstance(methods, (ast.List, ast.Tuple, ast.Set)):
+        return any(_const_str(e) in ("GET", "get") for e in methods.elts)
+    return False
+
+
+def _renders(fn: ast.AST) -> tuple[bool, tuple[str, ...]]:
+    """Whether a route function draws a page, and the templates it names."""
+    names: list[str] = []
+    renders = False
+    for node in ast.walk(fn):
+        if isinstance(node, ast.Call) and _call_name(node) in _RENDER_CALLS:
+            renders = True
+            for arg in [*node.args, *(k.value for k in node.keywords)]:
+                text = _const_str(arg)
+                if text and text.endswith(".html"):
+                    names.append(text)
+    return renders, tuple(names)
+
+
+def app_routes(folder: Path) -> list[Route]:
+    """The app's GET routes in app/**/*.py: ``@x.get(...)``, ``@x.api_route(...,
+    methods=["GET"])``, ``x.add_api_route(...)`` and ``frame.front_end(app,
+    "/ui", ...)``; a router's ``prefix`` in the same module is added."""
+    out: list[Route] = []
+    app_dir = folder / "app"
+    if not app_dir.is_dir():
+        return out
+    for path in sorted(app_dir.rglob("*.py")):
+        if SKIP_DIRS & set(path.relative_to(folder).parts):
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+        except SyntaxError:
+            continue
+        where = _rel(path, folder)
+        prefixes: dict[str, str] = {}
+        functions = {
+            n.name: n
+            for n in ast.walk(tree)
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Assign)
+                and isinstance(node.value, ast.Call)
+                and _call_name(node.value) == "APIRouter"
+            ):
+                prefix = next(
+                    (_const_str(k.value) for k in node.value.keywords if k.arg == "prefix"), None
+                )
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and prefix:
+                        prefixes[target.id] = prefix.rstrip("/")
+        for fn in functions.values():
+            for deco in fn.decorator_list:
+                if not isinstance(deco, ast.Call) or not deco.args:
+                    continue
+                name = _call_name(deco)
+                route = _const_str(deco.args[0])
+                if name not in ("get", "api_route") or route is None or not _is_get(deco, name):
+                    continue
+                owner = (
+                    deco.func.value.id
+                    if isinstance(deco.func, ast.Attribute)
+                    and isinstance(deco.func.value, ast.Name)
+                    else ""
+                )
+                renders, names = _renders(fn)
+                html = any(
+                    k.arg == "response_class" and getattr(k.value, "id", "") == "HTMLResponse"
+                    for k in deco.keywords
+                )
+                full = (prefixes.get(owner, "") + route) or "/"
+                out.append(Route(full, where, names, renders or html))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            name = _call_name(node)
+            if name == "add_api_route" and node.args and _is_get(node, name):
+                route = _const_str(node.args[0])
+                endpoint = node.args[1] if len(node.args) > 1 else None
+                fn = functions.get(endpoint.id) if isinstance(endpoint, ast.Name) else None
+                renders, names = _renders(fn) if fn else (False, ())
+                if route:
+                    out.append(Route(route, where, names, renders))
+            elif name == "front_end" and len(node.args) >= 2:
+                route = _const_str(node.args[1])
+                if route:
+                    out.append(Route("/" + route.strip("/"), where, (), True, True))
+            elif (
+                name == "mount"
+                and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "briefing"
+            ):
+                # The briefing engine's Today page (nexpatch_app.briefing.mount).
+                given = next((k.value for k in node.keywords if k.arg == "path"), None)
+                route = _const_str(given) if given is not None else "/"
+                if route:
+                    out.append(Route(route, where, (), True))
+    # A template mounts its front end only when it is built (`if ui.is_dir()`):
+    # without a front end in the repository, that route is not one of its pages.
+    if not _files(folder, "package.json"):
+        out = [r for r in out if not r.front_end]
+    return [r for r in out if not r.path.startswith(_MACHINE_PREFIXES)]
+
+
+def _app_words(folder: Path) -> dict | None:
+    """The app's WORDS, read without running it, or None."""
+    app_dir = folder / "app"
+    if not app_dir.is_dir():
+        return None
+    for path in sorted(app_dir.rglob("*.py")):
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+        except SyntaxError:
+            continue
+        for node in tree.body:
+            target = (
+                node.targets[0] if isinstance(node, ast.Assign) else getattr(node, "target", None)
+            )
+            if isinstance(target, ast.Name) and target.id == "WORDS" and node.value is not None:
+                try:
+                    words = ast.literal_eval(node.value)
+                except ValueError:
+                    return None
+                return words if isinstance(words, dict) else None
+    return None
+
+
+def _extends_any(name: str, lookup: dict[str, str], targets: tuple[str, ...]) -> bool:
+    seen: set[str] = set()
+    while name not in seen:
+        seen.add(name)
+        found = _EXTENDS.search(_JINJA_COMMENTS.sub("", lookup.get(name, "")))
+        if not found:
+            return False
+        name = found.group(1)
+        if name in targets:
+            return True
+    return False
+
+
+_JINJA_COMMENTS = re.compile(r"\{#.*?#\}", re.S)
+
+
+def frame_findings(folder: Path, cfg) -> list[Finding]:
+    """Where an app's pages and navigation are not the frame's (plan 045,
+    rules S1–S5 of contract/UX.md): firm, errors for contract 3 from FIRM_FROM."""
+    if cfg.kind != "container":
+        return []
+    out: list[Finding] = []
+    app_dir = folder / "app"
+    code = {
+        _rel(p, folder): p.read_text(encoding="utf-8", errors="replace")
+        for p in (sorted(app_dir.rglob("*.py")) if app_dir.is_dir() else [])
+        if not SKIP_DIRS & set(p.relative_to(folder).parts)
+    }
+    for where, source in code.items():
+        if re.search(r"\b(app_nav|nav_current)\b", source):
+            out.append(
+                Finding(
+                    "S5",
+                    where,
+                    "navigation in code (app_nav): declare the pages in app.toml [[pages]]",
+                    True,
+                )
+            )
+            break
+    root = app_dir / "templates"
+    templates = (
+        {
+            p.relative_to(root).as_posix(): p.read_text(encoding="utf-8", errors="replace")
+            for p in sorted(root.rglob("*.html"))
+        }
+        if root.is_dir()
+        else {}
+    )
+    for name, text in templates.items():
+        own = _OWN_FRAME.search(_JINJA_COMMENTS.sub("", text))
+        if own:
+            out.append(
+                Finding(
+                    "S5",
+                    f"app/templates/{name}",
+                    f"{own.group(0)!r}: a footer or side bar of its own; the shell's are the"
+                    " only ones",
+                    True,
+                )
+            )
+    # Pages outside app/templates (an app of its own structure) and front-end
+    # sources: no top bar, footer or side bar of their own either.
+    for pattern in ("*.html", "*.tsx", "*.jsx"):
+        for path in _files(folder, pattern):
+            rel = _rel(path, folder)
+            if rel.startswith("app/templates/"):
+                continue
+            text = path.read_text(encoding="utf-8", errors="replace")
+            own = _OWN_TOP_FOOT.search(text)
+            if own and "/_kit/shell.css" not in text:
+                out.append(
+                    Finding(
+                        "S5",
+                        rel,
+                        f"<{own.group(1).lower()}> of its own: the shell's top bar, side bar and"
+                        " footer are the only ones (frame.front_end or base.html)",
+                        True,
+                    )
+                )
+    if cfg.contract < 3:
+        return out
+    if not cfg.pages:
+        out.append(
+            Finding(
+                "S1",
+                "app.toml",
+                "no [[pages]]: declare the app's pages (path, words, layout); the kit builds"
+                " the side bar and titles from them",
+                True,
+            )
+        )
+        return out
+    routes = app_routes(folder)
+    declared = {p.pattern for p in cfg.pages}
+    answered = {r.pattern for r in routes}
+    for route in routes:
+        if route.renders and route.pattern not in declared:
+            out.append(
+                Finding(
+                    "S2",
+                    route.where,
+                    f"the route {route.path} draws a page that is not in [[pages]]",
+                    True,
+                )
+            )
+    for page in cfg.pages:
+        if page.pattern not in answered:
+            out.append(Finding("S2", "app.toml", f"pages {page.path}: no route answers it", True))
+    words = _app_words(folder)
+    if words is not None:
+        from nexpatch_app.briefing.words import WORDS as BRIEFING_WORDS
+        from nexpatch_app.design import WORDS as SHELL_WORDS
+        from nexpatch_app.pages import UI_WORDS
+
+        keys = [(p.words, f"pages {p.path}") for p in cfg.pages] + [
+            (g, "nav.groups") for g in cfg.nav_groups
+        ]
+        for key, what in keys:
+            # say falls back to the kit's page words and the shell's.
+            missing = [
+                lang
+                for lang in ("de", "en")
+                if key not in (words.get(lang) or {})
+                and key not in UI_WORDS.get(lang, {})
+                and key not in SHELL_WORDS.get(lang, {})
+                and key not in BRIEFING_WORDS.get(lang, {})
+            ]
+            if missing:
+                out.append(
+                    Finding(
+                        "S3",
+                        "app.toml",
+                        f"{what}: the word {key!r} is not in WORDS {'/'.join(missing)}",
+                        True,
+                    )
+                )
+    from nexpatch_app.design import _kit_pages
+
+    lookup = {**_kit_pages(), **templates}
+    for page in cfg.pages:
+        targets = _LAYOUT_TEMPLATES[page.layout]
+        for route in routes:
+            if route.pattern != page.pattern:
+                continue
+            for name in route.templates:
+                if name in templates and not _extends_any(name, lookup, targets):
+                    out.append(
+                        Finding(
+                            "S4",
+                            f"app/templates/{name}",
+                            f"pages {page.path} has layout {page.layout!r}: extend {targets[0]}",
+                            True,
+                        )
+                    )
+    return out

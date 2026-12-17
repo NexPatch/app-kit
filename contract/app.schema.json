@@ -223,6 +223,77 @@
           ]
         }
       }
+    },
+    "pages": {
+      "description": "Contract 3, container only, optional (plan 045, D311, D312): the app's pages as the frame knows them. The kit builds the side bar, marks the current page and writes the <title> from them; routing stays in the app, access with the gate and the app (groups only hides a link).",
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "words",
+          "layout"
+        ],
+        "properties": {
+          "path": {
+            "description": "The page's path: '/' or segments with {parameters}, such as '/posts/{id}'.",
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^/$|^(/([A-Za-z0-9._~-]+|\\{[a-z_][a-z0-9_]{0,31}\\}))+$"
+          },
+          "words": {
+            "description": "A key of the app's WORDS (de and en): the link's label and the page's title.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "layout": {
+            "description": "The kit's layout the page's template extends.",
+            "enum": [
+              "page",
+              "list",
+              "form",
+              "detail",
+              "job"
+            ]
+          },
+          "group": {
+            "description": "One of [nav] groups; none: at the top, without a heading.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "groups": {
+            "description": "The Keycloak groups that see the link (none: everyone). The app still checks access itself.",
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._ -]{0,63}$"
+            }
+          },
+          "nav": {
+            "description": "false: no side bar entry (a page reached from another, such as a record). A path with a parameter needs false.",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "nav": {
+      "description": "Contract 3, container only, optional (plan 045, D311): the side bar's groups, in order; each a key of the app's WORDS. Needs [[pages]].",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "groups": {
+          "type": "array",
+          "maxItems": 10,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          }
+        }
+      }
     }
   },
   "allOf": [
@@ -296,6 +367,16 @@
             {
               "required": [
                 "provides"
+              ]
+            },
+            {
+              "required": [
+                "pages"
+              ]
+            },
+            {
+              "required": [
+                "nav"
               ]
             }
           ]
@@ -376,6 +457,16 @@
             {
               "required": [
                 "data"
+              ]
+            },
+            {
+              "required": [
+                "pages"
+              ]
+            },
+            {
+              "required": [
+                "nav"
               ]
             }
           ]
@@ -527,6 +618,23 @@
             }
           }
         }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "nav": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "nav"
+        ]
+      },
+      "then": {
+        "required": [
+          "pages"
+        ]
       }
     }
   ]

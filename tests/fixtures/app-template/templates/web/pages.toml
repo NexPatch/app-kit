@@ -1,0 +1,5 @@
+# The web template's pages (plan 045): written into a new app's app.toml.
+[[pages]]
+path = "/"
+words = "notes"
+layout = "page"

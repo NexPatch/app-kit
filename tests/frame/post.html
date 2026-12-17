@@ -1,0 +1,3 @@
+{% extends "nexpatch/layouts/detail.html" %}
+{% block facts %}{% if id %}<dt>{{ say.post }}</dt><dd>{{ id }}</dd>{% endif %}{% endblock %}
+{% block footer %}<a href="/help">{{ say.help }}</a>{% endblock %}

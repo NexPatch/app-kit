@@ -275,3 +275,23 @@ def test_a_template_with_another_contract_is_refused(tmp_path, monkeypatch, app_
     monkeypatch.setenv("NEXPATCH_APP_TEMPLATES", str(tree))
     with pytest.raises(appconfig.AppTomlError, match="update nexpatch-app"):
         cli.load_manifest(tree)
+
+
+def test_a_templates_pages_go_into_app_toml(tmp_path):
+    """pages.toml of each layer (plan 045): in app.toml, never a file of the app."""
+    code, target = _new(tmp_path, name="web-x")
+    assert code == 0
+    cfg = appconfig.load(target / "app.toml")
+    assert [(p.path, p.words, p.layout) for p in cfg.pages] == [("/", "notes", "page")]
+    assert not (target / "pages.toml").exists()
+    code, target = _new(tmp_path, "--template", "jobs", name="jobs-x")
+    cfg = appconfig.load(target / "app.toml")
+    # A later layer's page replaces an earlier one with the same path.
+    assert [(p.path, p.words, p.layout, p.nav) for p in cfg.pages] == [
+        ("/", "start", "form", True),
+        ("/jobs/{job_id}", "job", "job", False),
+    ]
+    assert cfg.nav_groups == ("work",)
+    text = (target / "app.toml").read_text()
+    assert text.index("[nav]") < text.index("[[pages]]")
+    assert "nexpatch-app page add" in text

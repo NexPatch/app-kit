@@ -1,0 +1,14 @@
+# The jobs template's pages, over web's.
+[nav]
+groups = ["work"]
+
+[[pages]]
+path = "/"
+words = "start"
+layout = "form"
+
+[[pages]]
+path = "/jobs/{job_id}"
+words = "job"
+layout = "job"
+nav = false

@@ -67,6 +67,9 @@ MANIFEST_FORMAT = 1
 DOWNLOAD_LIMIT = 50 * 1024 * 1024
 # The contract `new` writes when template.toml names none (app-template 1.0.x).
 MANIFEST_DEFAULT_CONTRACT = 2
+# A layer's or overlay's pages (plan 045): [nav] and [[pages]] that `new`
+# writes into the app's app.toml (contract 3), in layer order.
+PAGES_FILE = "pages.toml"
 
 
 def today() -> dt.date:
@@ -191,7 +194,41 @@ def _v3_tables(cfg: appconfig.AppConfig) -> list[str]:
         f"owns = {_toml_list(data.owns)}",
         f"reads_from = {_toml_list(data.reads_from)}",
     ]
+    if cfg.kind == "container":
+        lines += _pages_tables(cfg)
     return lines
+
+
+def _pages_tables(cfg: appconfig.AppConfig) -> list[str]:
+    """[nav] and [[pages]] (plan 045, D311): the frame's view of the app."""
+    lines = [
+        "",
+        "# The app's pages (plan 045): the kit builds the side bar, marks the current",
+        "# page and writes each page's <title> from them. words: a key of app/words.py",
+        "# (de and en); layout: page, list, form, detail or job (the page's template",
+        "# extends nexpatch/layouts/<layout>.html); group: one of [nav] groups; nav = false:",
+        "# no side bar entry. Add one with `nexpatch-app page add /path --layout list",
+        "# --words key`. Routing and access stay in the app.",
+    ]
+    if not cfg.pages:
+        return [*lines, "# [[pages]]", '# path = "/"', '# words = "overview"', '# layout = "page"']
+    if cfg.nav_groups:
+        lines += ["[nav]", f"groups = {_toml_list(cfg.nav_groups)}", ""]
+    for page in cfg.pages:
+        lines += [
+            "[[pages]]",
+            f"path = {_toml_string(page.path)}",
+            f"words = {_toml_string(page.words)}",
+        ]
+        if page.group:
+            lines.append(f"group = {_toml_string(page.group)}")
+        if page.groups:
+            lines.append(f"groups = {_toml_list(page.groups)}")
+        lines.append(f"layout = {_toml_string(page.layout)}")
+        if not page.nav:
+            lines.append("nav = false")
+        lines.append("")
+    return lines[:-1]
 
 
 def _target(rel: Path) -> str:
@@ -291,6 +328,39 @@ def load_manifest(root: Path) -> Manifest:
     return Manifest(root, str(data.get("version") or ""), templates, overlays, contract)
 
 
+def template_pages(
+    manifest: Manifest, template: str, overlays: tuple[str, ...] | list[str] = ()
+) -> dict:
+    """The [nav] and [[pages]] of a template's layers and overlays
+    (``pages.toml`` in each, in order): a later page with the same path
+    replaces an earlier one, groups are kept in order of first mention."""
+    folders = list(manifest.templates[template].layers)
+    folders += [o.path for n, o in manifest.overlays.items() if n in overlays]
+    pages: dict[str, dict] = {}
+    groups: list[str] = []
+    for folder in folders:
+        path = manifest.root / folder / PAGES_FILE
+        if not path.is_file():
+            continue
+        try:
+            data = tomllib.loads(path.read_text(encoding="utf-8"))
+        except tomllib.TOMLDecodeError as e:
+            raise appconfig.AppTomlError(f"{folder}/{PAGES_FILE} is not valid TOML: {e}") from None
+        for group in (data.get("nav") or {}).get("groups", []):
+            if group not in groups:
+                groups.append(group)
+        for page in data.get("pages", []):
+            if isinstance(page, dict) and isinstance(page.get("path"), str):
+                pages.pop(page["path"], None)
+                pages[page["path"]] = page
+    out: dict = {}
+    if pages:
+        out["pages"] = list(pages.values())
+    if groups:
+        out["nav"] = {"groups": groups}
+    return out
+
+
 def _layer_files(base: Path, values: dict[str, str]) -> dict[str, tuple[bytes, bool]]:
     """{app path: (content, executable)} of one layer, placeholders filled."""
     files: dict[str, tuple[bytes, bool]] = {}
@@ -298,8 +368,8 @@ def _layer_files(base: Path, values: dict[str, str]) -> dict[str, tuple[bytes, b
         if not path.is_file() or "__pycache__" in path.parts or path.name == ".DS_Store":
             continue
         rel = _target(path.relative_to(base))
-        if rel == "app.toml":
-            continue  # the CLI writes app.toml, never a layer
+        if rel in ("app.toml", PAGES_FILE):
+            continue  # the CLI writes app.toml, never a layer (pages.toml goes into it)
         data = path.read_bytes()
         if path.suffix.lower() not in BINARY_SUFFIXES:
             try:
@@ -462,10 +532,12 @@ def new_config(
     needs: list[str] | tuple[str, ...] | None = None,
     contract: int = MANIFEST_DEFAULT_CONTRACT,
     briefing: bool = False,
+    pages: dict | None = None,
 ) -> appconfig.AppConfig:
     """A new app's app.toml for ``template``, of ``contract`` (2 or 3; 3 gets
     tier internal, review_by today + 180 days and an empty [data]; a briefing
-    app keeps each person's page, so its [data] is personal, D258)."""
+    app keeps each person's page, so its [data] is personal, D258). ``pages``:
+    the template's [nav] and [[pages]] (``template_pages``, contract 3)."""
     if template not in appconfig.TEMPLATES:
         raise appconfig.AppTomlError(f"template {template!r}: one of {list(appconfig.TEMPLATES)}")
     kind = "static" if template == "page" else "container"
@@ -490,6 +562,8 @@ def new_config(
             "recipient": f"mail:{owner}@nexpatch.ai",
             "fields": "fields.json",
         }
+    if contract >= 3 and kind == "container" and pages:
+        data |= pages
     if contract >= 3:
         review_by = today() + dt.timedelta(days=appconfig.REVIEW_NEW_DAYS)
         data |= {
@@ -544,6 +618,7 @@ def cmd_new(args: argparse.Namespace) -> int:
             needs=manifest.templates[template].needs,
             contract=manifest.contract,
             briefing=bool(args.briefing),
+            pages=template_pages(manifest, template, overlays),
         )
         into = Path(args.into or (f"app-{cfg.name}" if cfg.kind == "container" else cfg.name))
         if into.exists() and any(into.iterdir()):
@@ -790,6 +865,13 @@ def check_folder(folder: Path, site_apps: list[dict] | None = None) -> tuple[lis
         f"warning: UX {f}"
         + (f" (an error for contract 3 from {uxcheck.FIRM_FROM})" if f.firm else "")
         for f in uxcheck.ux_findings(folder, cfg.kind)
+    ]
+    # The frame (plan 045, D316): pages and navigation in app.toml, the kit's
+    # layouts, no frame of its own. Warnings in this minor; errors for
+    # contract 3 from uxcheck.FIRM_FROM, with plan 042's.
+    warnings += [
+        f"warning: UX {f} (an error for contract 3 from {uxcheck.FIRM_FROM})"
+        for f in uxcheck.frame_findings(folder, cfg)
     ]
     problems += dated
     about = f"{cfg.kind} app {cfg.name} ({cfg.id}), owner {cfg.owner}, contract {cfg.contract}"
@@ -1193,11 +1275,50 @@ def cmd_check(args: argparse.Namespace) -> int:
 # --- labels, kind, bundle --------------------------------------------------------
 
 
+def kit_labels(folder: Path) -> dict[str, str]:
+    """The labels app.yml adds to the image (plan 045, D315): the kit's
+    version and the number of ``check`` warnings, so /_status/ shows drift."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        kit = version("nexpatch-app")
+    except PackageNotFoundError:  # pragma: no cover - the kit runs from a checkout
+        from nexpatch_app import __version__ as kit
+    _, notes = check_folder(folder)
+    warnings = sum(1 for n in notes if n.startswith("warning:"))
+    return {"ai.nexpatch.app.kit": kit, "ai.nexpatch.app.warnings": str(warnings)}
+
+
 def cmd_labels(args: argparse.Namespace) -> int:
+    if args.kit:
+        for key, value in kit_labels(Path(".")).items():
+            print(f"{key}={value}")
+        return 0
     if args.json:
         print(json.dumps(appconfig.load().labels(), indent=2))
         return 0
     return appconfig.main([args.mode] if args.mode else [])
+
+
+def cmd_page_add(args: argparse.Namespace) -> int:
+    from nexpatch_app import pageadd
+
+    folder = Path(args.dir)
+    result = pageadd.plan(
+        folder, args.path, args.words, args.layout, args.group, False if args.no_nav else None
+    )
+    for path in pageadd.write(result):
+        print(f"{'new' if path in result.new else 'changed'}: {path.relative_to(folder)}")
+    if result.route:
+        print(
+            f"{result.route} answers {args.path} already: its page should extend "
+            f"nexpatch/layouts/{args.layout}.html"
+        )
+    print(
+        f"ok: {args.path} ({args.layout}); improve the words in app/words.py, then "
+        "`nexpatch-app check` and the tests"
+    )
+    return 0
 
 
 def folder_kind(folder: Path) -> str:
@@ -1282,7 +1403,27 @@ def parser() -> argparse.ArgumentParser:
     for flag in ("--build-args", "--docker-args", "--check"):
         mode.add_argument(flag, dest="mode", action="store_const", const=flag)
     mode.add_argument("--json", action="store_true")
+    mode.add_argument(
+        "--kit",
+        action="store_true",
+        help="the kit's version and the number of check warnings, as labels (app.yml adds them)",
+    )
     labels.set_defaults(func=cmd_labels, mode=None)
+
+    pg = sub.add_parser("page", help="add a page the declared way ([[pages]] in app.toml)")
+    pg_sub = pg.add_subparsers(dest="page_command", required=True)
+    add = pg_sub.add_parser(
+        "add", help="the [[pages]] entry, a route, the page on a kit layout, its words, a test"
+    )
+    add.add_argument("path", help="the page's path, such as /posts or /posts/{id}")
+    add.add_argument("--layout", required=True, choices=appconfig.LAYOUTS[:-1])
+    add.add_argument("--words", required=True, help="the word key: label and title (de and en)")
+    add.add_argument("--group", default="", help="one of [nav] groups (added when new)")
+    add.add_argument(
+        "--no-nav", action="store_true", help="no side bar entry (a page reached from another)"
+    )
+    add.add_argument("--dir", default=".", help="the app's folder (default: here)")
+    add.set_defaults(func=cmd_page_add)
 
     k = sub.add_parser("kind", help="container, static or folders")
     k.add_argument("dir", nargs="?", default=".")

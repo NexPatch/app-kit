@@ -72,6 +72,8 @@ UI_WORDS: dict[str, dict[str, str]] = {
         "error_title_other": "Something went wrong",
         "error_text_other": "Please try again. If it happens again, tell an admin.",
         "to_start": "To the start page",
+        "save": "Save",
+        "cancel": "Cancel",
         "job": "Job",
         "job_started_by": "Started by {who}, {when}",
         "job_progress": "Step {n} of {total}.",
@@ -133,6 +135,8 @@ UI_WORDS: dict[str, dict[str, str]] = {
         "error_text_other": "Bitte versuchen Sie es noch einmal. Wenn es wieder passiert,"
         " sagen Sie einem Admin Bescheid.",
         "to_start": "Zur Startseite",
+        "save": "Speichern",
+        "cancel": "Abbrechen",
         "job": "Auftrag",
         "job_started_by": "Gestartet von {who}, {when}",
         "job_progress": "Schritt {n} von {total}.",
