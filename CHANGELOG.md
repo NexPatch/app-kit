@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.13.1](https://github.com/NexPatch/app-kit/compare/v1.13.0...v1.13.1) (2026-12-17)
+
+
+### Fehlerbehebungen
+
+* **release:** release-please bumps the version in pyproject.toml ([#103](https://github.com/NexPatch/app-kit/issues/103)) ([a01f41f](https://github.com/NexPatch/app-kit/commit/a01f41fd7bf6780215b3da2f6f54f54c04bb7211))
+
 ## [1.13.0](https://github.com/NexPatch/app-kit/compare/v1.12.0...v1.13.0) (2026-12-17)
 
 
