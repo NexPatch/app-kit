@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.0](https://github.com/NexPatch/app-kit/compare/v1.11.2...v1.12.0) (2026-12-17)
+
+
+### Neue Funktionen
+
+* **jobs:** cancel a job, its usual time and the step that runs now ([#93](https://github.com/NexPatch/app-kit/issues/93)) ([c8cab4e](https://github.com/NexPatch/app-kit/commit/c8cab4e36e05b6ce642f3257eaf8195dad784af0))
+
 ## [1.11.2](https://github.com/NexPatch/app-kit/compare/v1.11.1...v1.11.2) (2026-12-17)
 
 
