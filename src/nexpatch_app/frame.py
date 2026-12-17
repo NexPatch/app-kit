@@ -302,13 +302,23 @@ _HEAD_KEEP_RE = re.compile(
 )
 
 
+# What base.html loads already: a front end's own links to them are dropped.
+_BASE_LINKS = re.compile(
+    r"<link\b[^>]*href=[\"'](/_brand/(tokens|fonts)\.css|/_kit/(shell|app)\.css"
+    r"|/_brand/icon\.svg)[\"'][^>]*>",
+    re.I,
+)
+
+
 def split_page(html: str) -> tuple[str, str]:
     """(head, body) of an exported HTML page: the head's scripts, links and
-    styles, and the body's inside. A fragment without <body> is the body."""
+    styles (not the ones base.html loads already), and the body's inside.
+    A fragment without <body> is the body."""
     head_match = _HEAD_RE.search(html)
     head = ""
     if head_match:
-        head = "\n".join(_HEAD_KEEP_RE.findall(_TITLE_RE.sub("", head_match.group(1))))
+        kept = _HEAD_KEEP_RE.findall(_TITLE_RE.sub("", head_match.group(1)))
+        head = "\n".join(tag for tag in kept if not _BASE_LINKS.fullmatch(tag.strip()))
     body_match = _BODY_RE.search(html)
     body = body_match.group(1) if body_match else html
     return head, body

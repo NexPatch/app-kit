@@ -617,11 +617,21 @@ def frame_findings(folder: Path, cfg) -> list[Finding]:
             out.append(Finding("S2", "app.toml", f"pages {page.path}: no route answers it", True))
     words = _app_words(folder)
     if words is not None:
+        from nexpatch_app.design import WORDS as SHELL_WORDS
+        from nexpatch_app.pages import UI_WORDS
+
         keys = [(p.words, f"pages {p.path}") for p in cfg.pages] + [
             (g, "nav.groups") for g in cfg.nav_groups
         ]
         for key, what in keys:
-            missing = [lang for lang in ("de", "en") if key not in (words.get(lang) or {})]
+            # say falls back to the kit's page words and the shell's.
+            missing = [
+                lang
+                for lang in ("de", "en")
+                if key not in (words.get(lang) or {})
+                and key not in UI_WORDS.get(lang, {})
+                and key not in SHELL_WORDS.get(lang, {})
+            ]
             if missing:
                 out.append(
                     Finding(

@@ -339,7 +339,8 @@ def front(tmp_path, monkeypatch):
     (ui / "index.html").write_text(
         "<!doctype html><html><head><meta charset='utf-8'><title>Vite</title>"
         '<script type="module" crossorigin src="/ui/assets/main.js"></script>'
-        '<link rel="stylesheet" href="/ui/assets/main.css"></head>'
+        '<link rel="stylesheet" href="/ui/assets/main.css">'
+        '<link rel="stylesheet" href="/_brand/tokens.css"></head>'
         '<body><div id="root"></div></body></html>'
     )
     (ui / "about.html").write_text("<html><body><p id='about'>About</p></body></html>")
@@ -359,6 +360,7 @@ def test_a_front_end_mounts_inside_the_frame(front):
         main = html[html.index("<main") : html.index("</main>")]
         assert '<div id="root"></div>' in main
         assert "<title>Vite</title>" not in html
+        assert html.count('href="/_brand/tokens.css"') == 1  # base.html's, not twice
     assert front.get("/ui/assets/main.js").text == "console.log(1)"
 
 
