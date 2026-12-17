@@ -28,6 +28,10 @@ What is true of this repository alone:
 - **`config` and `cli` stay standard library only**: CI and Dockerfiles run
   them with a bare Python.
 - **Third-party actions are pinned by commit** in every workflow.
+- **NexPatch's skills are enabled here** (`.claude/settings.json`, infra
+  plan 041): `refactoring-ui`, `microinteractions` and `ux-heuristics` for the
+  kit's CSS and templates; `software-design-philosophy` for the contract and
+  CLI; `release-it` for health and readiness. They follow the rules above.
 - **The templates live in NexPatch/app-template** (infra plan 036, D248):
   `nexpatch-app new` builds apps from its releases (`template.toml` format 1,
   layers, overlays). `tests/fixtures/app-template/` is a small tree in the
