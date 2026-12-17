@@ -424,6 +424,11 @@ def home(request: Request):
 | `{% from "nexpatch/ui.html" import state_badge, empty, field, error_summary, decision with context %}` | the parts: an agent's state in words and its token (working turns, "needs you" never moves), an empty list with its first action, a field that keeps its value and says its error, the error summary at the top, a decision that names its effect |
 | `<form data-np-busy>`, `<select data-np-only-with>`, `data-np-copy` | `/_kit/forms.js`, on every page: the button answers at once and takes no second click, an option only with another field's value, copy with a status line |
 
+The rules these blocks serve are [contract/UX.md](contract/UX.md);
+`nexpatch-app check` reports what it can see of them as `warning: UX <rule>`
+(firm ones become errors for contract 3 with the release planned for
+2027-02-01).
+
 A browser that opens a page and meets an HTTP error gets `nexpatch/error.html`
 in its language, never JSON; `raise platform.PageError(404)` or
 `PageError(403, "not_yours")` names the text. Routes under `/_app/`, `/api/`,
