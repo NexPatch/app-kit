@@ -661,3 +661,12 @@ def test_a_front_end_is_a_page_once_the_app_has_one(tmp_path):
     (folder / "frontend").mkdir()
     (folder / "frontend" / "package.json").write_text("{}")
     assert any("S2 the route /ui draws a page" in f for f in _findings(folder))
+
+
+def test_the_shell_keeps_its_place_against_an_apps_css():
+    """An app's own `details { margin: … }` must not move the Apps menu (Studio,
+    2026-12-17): the shell resets its menus and centres the bar's items."""
+    css = (design.KIT_DIR / "shell.css").read_text()
+    assert re.search(r"\.np-bar details,\s*\.np-bar summary \{\s*margin: 0;\s*padding: 0;", css)
+    nav = css[css.index(".np-nav,\n.np-lang {") :]
+    assert "align-items: center;" in nav[: nav.index("}")]

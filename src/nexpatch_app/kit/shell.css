@@ -59,7 +59,17 @@
 .np-nav,
 .np-lang {
   display: flex;
+  align-items: center;
   gap: 20px;
+}
+/* The shell keeps its place whatever an app's own CSS says about plain
+   elements (a page's `details { margin: … }` moved the Apps menu below Home
+   in Studio): its menus and their summaries carry no margin or padding of
+   their own. */
+.np-bar details,
+.np-bar summary {
+  margin: 0;
+  padding: 0;
 }
 .np-nav a,
 .np-lang a {
