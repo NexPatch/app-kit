@@ -367,6 +367,7 @@ class Route:
     where: str
     templates: tuple[str, ...]
     renders: bool
+    front_end: bool = False
 
     @property
     def pattern(self) -> str:
@@ -480,7 +481,7 @@ def app_routes(folder: Path) -> list[Route]:
             elif name == "front_end" and len(node.args) >= 2:
                 route = _const_str(node.args[1])
                 if route:
-                    out.append(Route("/" + route.strip("/"), where, (), True))
+                    out.append(Route("/" + route.strip("/"), where, (), True, True))
             elif (
                 name == "mount"
                 and isinstance(node.func, ast.Attribute)
@@ -492,6 +493,10 @@ def app_routes(folder: Path) -> list[Route]:
                 route = _const_str(given) if given is not None else "/"
                 if route:
                     out.append(Route(route, where, (), True))
+    # A template mounts its front end only when it is built (`if ui.is_dir()`):
+    # without a front end in the repository, that route is not one of its pages.
+    if not _files(folder, "package.json"):
+        out = [r for r in out if not r.front_end]
     return [r for r in out if not r.path.startswith(_MACHINE_PREFIXES)]
 
 

@@ -652,3 +652,12 @@ def test_a_briefing_app_declares_its_today_page(tmp_path):
     """
     folder = _app(tmp_path, toml, main, words={"de": {}, "en": {}})
     assert _findings(folder) == []
+
+
+def test_a_front_end_is_a_page_once_the_app_has_one(tmp_path):
+    main = MAIN + '\nif UI.is_dir():\n    platform.front_end(app, "/ui", UI)\n'
+    folder = _app(tmp_path, APP_TOML, main)
+    assert not any("/ui" in f for f in _findings(folder))  # no front end in the repository
+    (folder / "frontend").mkdir()
+    (folder / "frontend" / "package.json").write_text("{}")
+    assert any("S2 the route /ui draws a page" in f for f in _findings(folder))
