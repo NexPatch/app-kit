@@ -150,6 +150,20 @@ class Words(Mapping):
     def __init__(self, own: Mapping[str, Mapping[str, str]] | None = None):
         self._own = own or {}
 
+    @property
+    def own(self) -> Mapping[str, Mapping[str, str]]:
+        """The app's own words, by language."""
+        return self._own
+
+    def under(self, defaults: Mapping[str, Mapping[str, str]]) -> Words:
+        """These words over ``defaults`` (a part's own, like the briefing
+        engine's): the app's word wins where both have one."""
+        merged = {
+            lang: {**defaults.get(lang, {}), **self._own.get(lang, {})}
+            for lang in set(defaults) | set(self._own)
+        }
+        return Words(merged)
+
     def _tables(self) -> tuple[Mapping[str, str], ...]:
         language = design.language()
         return (

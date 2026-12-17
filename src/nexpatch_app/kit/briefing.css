@@ -1,10 +1,25 @@
 /* The Today page of a briefing app (nexpatch_app.briefing, infra plan 031),
-   after app.css. Only the brand's --np-* tokens (D213). */
+   after app.css. Only the brand's --np-* tokens (D213). States are the kit's
+   badges (np-state-*), never opacity or a coloured border (plan 042). */
 .bf-card h2 { margin: 0 0 0.25rem; }
 .bf-head { display: flex; gap: 1rem; justify-content: space-between; align-items: flex-start; }
-.bf-actions { display: flex; gap: 0.25rem; flex-wrap: wrap; justify-content: flex-end; }
+.bf-meta .badge { margin-right: 0.25rem; }
+.bf-meta .np-state { margin-left: 0.25rem; }
+.bf-actions { display: flex; gap: 0.25rem; flex-wrap: wrap; justify-content: flex-end; margin-top: 0.5rem; }
+.bf-arrange > summary, .bf-delete > summary { color: var(--np-muted); font-weight: 500; }
+.bf-arrange[open] > summary, .bf-delete[open] > summary { color: var(--np-fg); }
 .bf-inline { display: inline-flex; margin: 0; }
 button.bf-small { padding: 0.25rem 0.7rem; font-size: 0.8rem; font-weight: 500; }
+/* Deleting for good: apart from the routine buttons, in the danger colour,
+   with words that say what goes. */
+button.bf-danger {
+  background: transparent;
+  color: var(--np-red);
+  border: 1px solid currentColor;
+}
+button.bf-danger:hover { background: transparent; color: var(--np-red); }
+.bf-delete { margin-left: auto; text-align: right; }
+.bf-delete form { margin-top: 0.25rem; }
 button.bf-tick {
   padding: 0;
   width: 1.75rem;
@@ -15,22 +30,12 @@ button.bf-tick {
 }
 .bf-items li { display: flex; gap: 0.6rem; align-items: flex-start; }
 .bf-items li.bf-done > span { color: var(--np-muted); text-decoration: line-through; }
-.bf-badge {
-  display: inline-block;
-  margin-left: 0.35rem;
-  padding: 0 0.45rem;
-  border-radius: var(--np-radius);
-  font-family: var(--np-font-mono, ui-monospace, monospace);
-  font-size: 0.75rem;
-  background: var(--np-tile);
-  color: var(--np-fg);
-}
+.bf-badge { margin-left: 0.35rem; }
 .bf-summary ul, .bf-summary ol { padding-left: 1.25rem; }
-.bf-missing { border: 0.5px solid var(--np-red); }
-.bf-waiting { opacity: 0.75; }
 .bf-sources { margin-top: 0.5rem; }
 details > summary { cursor: pointer; font-weight: 600; }
 .bf-row { display: flex; gap: 1rem; justify-content: space-between; align-items: center; }
-.bf-days { border: 0; padding: 0; margin: 0; display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.bf-days { border: 0; padding: 0; margin: 0 0 0.75rem; display: flex; gap: 0.75rem; flex-wrap: wrap; }
 .bf-days legend { padding: 0; margin-bottom: 0.25rem; }
+.bf-days .error { flex-basis: 100%; margin: 0; }
 .bf-add { margin-top: 0.75rem; }
