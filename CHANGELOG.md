@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.14.0](https://github.com/NexPatch/app-kit/compare/v1.13.1...v1.14.0) (2026-12-17)
+
+
+### Neue Funktionen
+
+* one frame for every app: the shell as macros, pages in app.toml, front ends inside it (plan 045) ([#108](https://github.com/NexPatch/app-kit/issues/108)) ([b4ee648](https://github.com/NexPatch/app-kit/commit/b4ee648ec9f428c654ad67503bedac7255210f36))
+
 ## [1.13.1](https://github.com/NexPatch/app-kit/compare/v1.13.0...v1.13.1) (2026-12-17)
 
 
