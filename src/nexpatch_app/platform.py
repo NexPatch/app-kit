@@ -214,6 +214,8 @@ def setup(
     if config.contract >= 3 and config.kind == "container":
         _tools.mount(app, config)
     app.add_exception_handler(StarletteHTTPException, _error_handler(words, config))
+    # Before the kit's files: the shell for a page the kit does not render.
+    app.add_api_route(SHELL_PATH, _shell_route(config), methods=["GET"], include_in_schema=False)
     app.mount(KIT_PATH, StaticFiles(directory=KIT_DIR), name="nexpatch-kit")
     app.mount(BRAND_PATH, StaticFiles(directory=BRAND_DIR), name="nexpatch-brand")
 
@@ -235,6 +237,52 @@ def setup(
 # --- error pages for people (plan 042, F4) ----------------------------------
 
 # Routes that machines call: their errors stay JSON.
+# The platform's top bar and footer as JSON, for a front end (plan 042 step 8).
+SHELL_PATH = f"{KIT_PATH}/shell"
+_SHELL_PARTS = (
+    '{% from "nexpatch/shell.html" import bar, foot with context %}'
+    "{% call bar(user, apps_menu(user)) %}{{ app_title or app_name }}{% endcall %}"
+    "<!--np-shell-->"
+    "{% call foot() %}{% endcall %}"
+)
+
+
+def _shell_route(config: appconfig.AppConfig):
+    """GET /_kit/shell: the shell's top bar and footer for the signed-in
+    person, the same markup as nexpatch/base.html, with the page's language
+    and the installation's skin. /_kit/shell.js puts it into a front end's
+    page; it is personal (the person's menu), so never cached."""
+    environment: list = []
+
+    async def shell(request: Request) -> JSONResponse:
+        from nexpatch_app import design
+
+        if not environment:
+            environment.append(design.templates(design.TEMPLATES_DIR).env)
+        env = environment[0]
+        user = current_user(request)
+        html = env.from_string(_SHELL_PARTS).render(
+            user=user, app_name=app_name_of(config), app_title=config.title
+        )
+        header, footer = html.split("<!--np-shell-->")
+        return JSONResponse(
+            {
+                "lang": design.language(),
+                "skin": design.skin(),
+                "header": header.strip(),
+                "footer": footer.strip(),
+            },
+            headers={"Cache-Control": "no-store"},
+        )
+
+    return shell
+
+
+def app_name_of(config: appconfig.AppConfig) -> str:
+    """APP_NAME (apphost sets it) or app.toml's name."""
+    return os.environ.get("APP_NAME") or config.name
+
+
 MACHINE_PATHS = ("/_app/", "/api/", "/_kit/", "/_brand/", "/static/", "/.well-known/")
 
 

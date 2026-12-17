@@ -245,6 +245,15 @@ with `tier = "internal"`, `review_by` 180 days from today and an empty
 makes a web briefing app ([Briefing apps](#briefing-apps)). `--kind static`
 still means `--template page`, `--kind container` means `web`.
 
+**The shell in a front end.** A page the kit does not render (the React app
+at `/ui/`, any other front end) gets the same top bar and footer as every
+kit page (UX rule L5): its `index.html` links `/_brand/tokens.css`,
+`/_brand/fonts.css`, `/_kit/shell.css` and `/_kit/app.css` and loads
+`<script src="/_kit/shell.js" defer>`. The script asks the app for
+`GET /_kit/shell` (`platform.setup` adds it: the markup of
+`nexpatch/shell.html` for the signed-in person, the language and the skin,
+never cached) and puts the top bar first and the footer last in `<body>`.
+
 **Where the templates come from**, the first found: `--source` (an
 app-template folder or a release tarball); `$NEXPATCH_APP_TEMPLATES` (the
 same); `/opt/nexpatch/app-template` (the AgenticOS `appdev` sandbox, which is

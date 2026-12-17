@@ -1,0 +1,73 @@
+{#- The platform's shell (plan 020, D133; plan 042 step 8): the top bar and
+    the footer, the same as home's, docs' and people's. Two macros, used by
+    nexpatch/base.html and by GET /_kit/shell, which hands the same markup to
+    a page the kit does not render (a React front end, /_kit/shell.js):
+
+      {% from "nexpatch/shell.html" import bar, foot with context %}
+      {% call bar(user, apps_menu(user)) %}{{ app_title }}{% endcall %}
+      {% call foot() %}{% endcall %}
+
+    bar's caller gives the current app's name; foot's adds links at the end.
+    Both need kit (design.templates) and app_name in the context. -#}
+{%- macro bar(user, menu) -%}
+{%- set w = kit.words %}
+  <header class="np-bar">
+    <div class="np-wrap">
+      <a class="np-brand" href="{{ kit.shell.home or '/' }}">
+        <img class="np-logo-light" src="{{ kit.brand }}/logo.svg" alt="NexPatch">
+        <img class="np-logo-dark" src="{{ kit.brand }}/logo-dark.svg" alt="NexPatch">
+      </a>
+      <nav class="np-nav" aria-label="{{ w.main }}">
+        {% if kit.shell.home %}<a class="np-home" href="{{ kit.shell.home }}">{{ w.home }}</a>{% endif %}
+        {% if menu %}
+        {#- Every tool the person may open, in home's sections (a <details>,
+            no script, as the person's menu). -#}
+        <details class="np-apps">
+          <summary>{{ w.apps }}</summary>
+          <div class="np-apps-panel">
+            {% for word, entries in menu %}
+            <div class="np-apps-section">
+              <p class="np-apps-head">{{ w[word] }}</p>
+              <ul>
+                {% for e in entries %}<li><a href="{{ e.href }}"{% if e.name and e.name == app_name %} aria-current="page"{% endif %}>{{ e.title }}</a></li>{% endfor %}
+              </ul>
+            </div>
+            {% endfor %}
+          </div>
+        </details>
+        {% elif kit.shell.docs %}<a href="{{ kit.shell.docs }}">{{ w.docs }}</a>{% endif %}
+        <a class="np-app" href="/" aria-current="page">{{ caller() }}</a>
+      </nav>
+      <div class="np-me">
+        {%- if user %}
+        {#- The person's menu, as on home: who is signed in, their account, sign out.
+            <details> needs no script (the page allows only its own). -#}
+        <details class="np-menu">
+          <summary class="np-avatar" title="{{ user.display }}" aria-label="{{ w.your_account }}">{{ user.initials }}</summary>
+          <div class="np-menu-panel">
+            <p class="np-menu-who"><strong>{{ user.display }}</strong>{% if user.email and user.email != user.display %}<span>{{ user.email }}</span>{% endif %}</p>
+            {% if kit.shell.account %}<a href="{{ kit.shell.account }}">{{ w.your_account }}</a>{% endif %}
+            {% if kit.shell.home %}<a href="{{ kit.shell.home }}">{{ w.home }}</a>{% endif %}
+            {#- The gate's sign-out on every app host; it ends the Keycloak
+                session too (infra stacks/apps, --backend-logout-url). #}
+            <a class="np-menu-out" href="/oauth2/sign_out">{{ w.sign_out }}</a>
+          </div>
+        </details>
+        {%- endif %}
+      </div>
+    </div>
+  </header>
+{%- endmacro -%}
+
+{%- macro foot() -%}
+{%- set w = kit.words %}
+  <footer class="np-foot">
+    <nav class="np-wrap" aria-label="{{ w.more }}">
+      {% if kit.shell.home %}<a href="{{ kit.shell.home }}">{{ w.home }}</a>{% endif %}
+      {% if kit.shell.docs %}<a href="{{ kit.shell.docs }}">{{ w.docs }}</a>{% endif %}
+      {% if kit.shell.account %}<a href="{{ kit.shell.account }}">{{ w.your_account }}</a>{% endif %}
+      <a href="{{ kit.brand }}/guide.html">{{ w.style_guide }}</a>
+      {{ caller() }}
+    </nav>
+  </footer>
+{%- endmacro -%}

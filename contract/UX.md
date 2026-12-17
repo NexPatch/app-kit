@@ -46,7 +46,7 @@ contract-3 app with the kit release of plan 042 step 9, planned for
 | **L2** Half the words: no welcome text, no instruction that repeats a label; hints only where a label cannot say it | Review | Krug, *Don't Make Me Think* |
 | **L3** Rare things behind `<details>` with a clear summary, at most two levels, never nested | Review | [NN/g progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/) |
 | **L4** No dialog for routine work; confirm only what leaves our systems or deletes, with buttons that name the outcome; undo inside the app | Review | [NN/g confirmation dialogs](https://www.nngroup.com/articles/confirmation-dialog/) |
-| **L5** One navigation: the shell and `app_nav`; no breadcrumbs or home cards that repeat it | Check (firm: a top bar of its own in a front end), review | |
+| **L5** One navigation: the shell and `app_nav` (a front end loads the shell with `/_kit/shell.js`); no breadcrumbs or home cards that repeat it | Check (firm: a top bar of its own in a front end), review | |
 | **L6** Calm: interrupt only for needs-you, done and failed; no decorative motion; every animation has a `prefers-reduced-motion` rule | Check (firm) | [Calm Technology](https://calmtech.com/) |
 | **L7** A form step has at most five fields (our own limit); optional fields are marked, not required ones | Check (advice) | |
 
