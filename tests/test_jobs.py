@@ -1,0 +1,225 @@
+"""The kit's job queue (infra plan 042, D288): executors, the worker's
+failures in words, the job page. Database tests: tests/test_jobs_db.py."""
+
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI, Request
+from fastapi.testclient import TestClient
+
+from nexpatch_app import design, jobs, pages
+from nexpatch_app.jobs import worker
+
+ROOT = Path(__file__).resolve().parent.parent
+WORDS = {
+    "en": {"step_draft": "Write the draft", "offer_too_long": "The offer is too long."},
+    "de": {"step_draft": "Entwurf schreiben", "offer_too_long": "Das Angebot ist zu lang."},
+}
+
+
+@pytest.fixture
+def data_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    return tmp_path
+
+
+def a_job(state="running", steps=None, **fields) -> jobs.Job:
+    now = datetime(2026, 12, 17, 9, 55, tzinfo=UTC)
+    return jobs.Job(
+        uuid.uuid4(),
+        "offer",
+        state,
+        {"text": "hello"},
+        steps or [],
+        fields.pop("log", ""),
+        "anna@nexpatch.ai",
+        now,
+        now,
+        None,
+        now,
+        fields.pop("error", None),
+        **fields,
+    )
+
+
+def test_a_python_step_writes_its_files(data_dir):
+    job = a_job()
+    job.folder.mkdir(parents=True)
+    step = jobs.Step("draft", run=lambda j, f: (f / "d.txt").write_text("x") and "wrote d.txt")
+    assert jobs.LocalExecutor().run(job, step) == jobs.StepResult(True, "wrote d.txt")
+    assert job.folder == data_dir / "jobs" / str(job.id)
+
+
+def test_a_missing_program_fails_the_step(data_dir):
+    step = jobs.Step("video", command=lambda job, folder: ["no-such-program-here", "-v"])
+    result = jobs.LocalExecutor().run(a_job(), step)
+    assert not result.ok and "not in the image" in result.log
+
+
+def test_the_remote_executor_needs_a_render_service(data_dir):
+    step = jobs.Step("pic", executor="remote")
+    result = jobs.RemoteExecutor().run(a_job(), step)
+    assert not result.ok and result.failure == "job_no_render"
+
+
+def test_the_remote_executor_writes_what_the_service_drew(data_dir):
+    job = a_job()
+    job.folder.mkdir(parents=True)
+    drawn = []
+
+    def render(html, width, height, fmt):
+        drawn.append((html, width, height, fmt))
+        return b"PNG"
+
+    step = jobs.Step(
+        "pic",
+        executor="remote",
+        render=lambda j, f: jobs.RenderRequest("<p>x</p>", 1080, 1080, "png", "pic.png"),
+    )
+    assert jobs.RemoteExecutor(render=render).run(job, step).ok
+    assert (job.folder / "pic.png").read_bytes() == b"PNG"
+    assert drawn == [("<p>x</p>", 1080, 1080, "png")]
+    bad = jobs.Step(
+        "pic",
+        executor="remote",
+        render=lambda j, f: jobs.RenderRequest("", 1, 1, "png", "../x"),
+    )
+    assert not jobs.RemoteExecutor(render=render).run(job, bad).ok
+
+
+def test_a_broken_render_service_fails_in_words(data_dir):
+    def render(*_):
+        raise ConnectionError("relay down")
+
+    step = jobs.Step(
+        "pic", executor="remote", render=lambda j, f: jobs.RenderRequest("", 1, 1, "png", "p.png")
+    )
+    result = jobs.RemoteExecutor(render=render).run(a_job(), step)
+    assert not result.ok and result.failure == "job_no_render" and "relay down" in result.log
+
+
+def test_concurrency(monkeypatch):
+    assert worker.concurrency() == 1
+    monkeypatch.setenv("JOBS_CONCURRENCY", "3")
+    assert worker.concurrency() == 3
+    monkeypatch.setenv("JOBS_CONCURRENCY", "99")
+    assert worker.concurrency() == 4
+    monkeypatch.setenv("JOBS_CONCURRENCY", "many")
+    assert worker.concurrency() == 1
+
+
+class FakeQueue:
+    """queue's functions over memory, for the worker without a database."""
+
+    def __init__(self, job):
+        self.job, self.finished, self.lines = job, None, []
+
+    def install(self, monkeypatch):
+        q = jobs.queue
+        monkeypatch.setattr(q, "claim", lambda: self.job if not self.finished else None)
+        monkeypatch.setattr(q, "progress", lambda job_id, steps, line: self.lines.append(line))
+        monkeypatch.setattr(
+            q,
+            "finish",
+            lambda job_id, state, error, failure=None: setattr(
+                self, "finished", (state, error, failure)
+            ),
+        )
+
+
+def run_kind(monkeypatch, *steps, review=False):
+    job = a_job(steps=[{"name": s.name, "state": "queued"} for s in steps])
+    fake = FakeQueue(job)
+    fake.install(monkeypatch)
+    w = jobs.Worker(kinds={"offer": jobs.Kind("Offer", tuple(steps), review=review)})
+    w.run_one()
+    return job, fake
+
+
+def test_a_step_that_knows_why_fails_in_words(data_dir, monkeypatch):
+    def too_long(job, folder):
+        raise jobs.Failure("offer_too_long", "offer has 9000 characters, at most 5000")
+
+    job, fake = run_kind(monkeypatch, jobs.Step("draft", run=too_long))
+    assert fake.finished == ("failed", "offer has 9000 characters, at most 5000", "offer_too_long")
+    assert job.steps[0]["state"] == "failed"
+
+
+def test_a_bug_fails_the_job_but_keeps_its_text_for_the_log(data_dir, monkeypatch):
+    def bug(job, folder):
+        raise TypeError("'NoneType' object is not subscriptable")
+
+    job, fake = run_kind(monkeypatch, jobs.Step("draft", run=bug))
+    state, error, failure = fake.finished
+    assert (state, failure) == ("failed", None)  # the page shows the kit's general text
+    assert error.startswith("TypeError: ")
+
+
+def test_a_reviewed_kind_waits_for_a_person(data_dir, monkeypatch):
+    _, fake = run_kind(monkeypatch, jobs.Step("draft", run=lambda j, f: "ok"), review=True)
+    assert fake.finished == ("needs_review", None, None)
+
+
+def test_registered_kinds_are_the_workers(monkeypatch):
+    kinds = {"offer": jobs.Kind("Offer", (jobs.Step("draft", run=lambda j, f: "ok"),))}
+    jobs.register(kinds)
+    try:
+        assert jobs.kinds() == kinds and jobs.Worker().kinds == kinds
+        with pytest.raises(ValueError, match="unknown kind"):
+            jobs.create("letter", {}, "anna")
+    finally:
+        jobs.register({})
+
+
+# --- the page -------------------------------------------------------------------------
+
+
+def page(monkeypatch, job, language="en", **context):
+    monkeypatch.setenv("NEXPATCH_LANGUAGE", language)
+    templates = design.templates(ROOT / "tests" / "pages", app_words=WORDS)
+    app = FastAPI()
+
+    @app.get("/")
+    def show(request: Request):
+        ctx = {"job": job, "files": [], "app_name": "offers", "app_title": "Offers"}
+        return pages.render(templates, request, "a_job.html", **{**ctx, **context})
+
+    return TestClient(app).get("/", headers={"x-auth-request-user": "anna"}).text
+
+
+STEPS = [{"name": "draft", "state": "done"}, {"name": "check", "state": "running"}]
+
+
+def test_a_running_job_says_where_it_is_and_reloads(monkeypatch):
+    html = page(monkeypatch, a_job(steps=STEPS))
+    assert '<meta http-equiv="refresh" content="10">' in html
+    assert "Step 2 of 2." in html and "np-ring" in html
+    assert "Write the draft" in html  # the app's word for the step
+    assert '<link rel="stylesheet" href="/static/offers.css">' in html
+    assert "<p>The offer</p>" in html  # the app's result block
+
+
+def test_a_job_that_needs_you_does_not_reload(monkeypatch):
+    html = page(monkeypatch, a_job(state="needs_review"), "de")
+    assert "http-equiv" not in html and "Wartet auf Sie" in html
+    assert "Gestartet von anna@nexpatch.ai, 17.12.2026, 10:55" in html
+
+
+def test_a_failed_job_says_why_in_words_and_starts_again(monkeypatch):
+    job = a_job(state="failed", error="TypeError: boom", log="x\n")
+    html = page(monkeypatch, job)
+    assert "It stopped before the end." in html
+    assert f'action="/jobs/{job.id}/retry" data-np-busy' in html
+    body = html.split("<details>")[0]
+    assert "TypeError" not in body  # the technical text only in the log
+    assert "TypeError: boom" in html.split("<details>")[1]
+    worded = page(monkeypatch, a_job(state="failed", failure="offer_too_long"), "de")
+    assert "Das Angebot ist zu lang." in worded
+
+
+def test_the_jobs_files_link_to_the_app(monkeypatch):
+    job = a_job(state="done")
+    html = page(monkeypatch, job, files=["result.txt"], files_url="/x/")
+    assert '<a href="/x/result.txt">result.txt</a>' in html

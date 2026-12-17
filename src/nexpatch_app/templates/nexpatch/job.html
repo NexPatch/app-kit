@@ -1,0 +1,63 @@
+{#- The page of one job (nexpatch_app.jobs, infra plan 042, UX rules F2, F3,
+    A3). An app extends it:
+
+      {% extends "nexpatch/job.html" %}
+      {% block job_head %}<link rel="stylesheet" href="/static/style.css">{% endblock %}
+      {% block result %}…what the job made…{% endblock %}
+      {% block decision %}…the approval, e.g. decision() from nexpatch/ui.html…{% endblock %}
+
+    Context: job (jobs.Job), files (jobs.files(job)), user; optional
+    job_title (default the kit's word), retry_url and files_url (defaults
+    /jobs/<id>/retry and /jobs/<id>/files/). A step's name shows as the word
+    "step_<name>" when the app has one. -#}
+{% extends "nexpatch/base.html" %}
+{% from "nexpatch/ui.html" import state_badge with context %}
+{%- set working = job.state in ("queued", "running") %}
+{%- set heading = job_title or say.job %}
+{% block title %}{{ heading }} · {{ app_title or app_name }}{% endblock %}
+{% block head %}
+  {#- Reload only while the work runs; never once a person must act. -#}
+  {% if working %}<meta http-equiv="refresh" content="10">{% endif %}
+  {% block job_head %}{% endblock %}
+{% endblock %}
+{% block content %}
+  <h1>{{ heading }}</h1>
+  <p class="np-job-status">{{ state_badge(job.state) }}
+    <span class="muted small">{{ say.job_started_by.format(who=job.created_by, when=job.created_at | when) }}</span></p>
+
+  {% if working %}
+    {%- set total = job.steps | length %}
+    {%- set done = job.steps | selectattr("state", "equalto", "done") | list | length %}
+    <p class="muted" role="status">{% if total > 1 %}{{ say.job_progress.format(n=[done + 1, total] | min, total=total) }} {% endif %}{{ say.job_running_note }}</p>
+  {% elif job.state == "needs_review" %}
+    <p class="muted">{{ say.job_review_note }}</p>
+  {% elif job.state == "failed" %}
+    <div class="card np-job-failed">
+      <p class="error">{{ say[job.failure] if job.failure and job.failure in say else say.job_failed_text }}</p>
+      {% if user %}
+        <form method="post" action="{{ retry_url or ('/jobs/' ~ job.id ~ '/retry') }}" data-np-busy>
+          <button type="submit" data-np-busy-label="{{ say.starting }}">{{ say.retry }}</button>
+        </form>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  {% block result %}{% endblock %}
+  {% block decision %}{% endblock %}
+
+  {% if job.steps | length > 1 %}
+    <h2>{{ say.job_steps }}</h2>
+    <ol class="np-steps">
+      {% for s in job.steps %}<li>{{ say["step_" ~ s.name] if ("step_" ~ s.name) in say else s.name }} {{ state_badge(s.state) }}</li>{% endfor %}
+    </ol>
+  {% endif %}
+  {% if files %}
+    <h2>{{ say.job_files }}</h2>
+    <ul class="list">
+      {% for name in files %}<li><a href="{{ files_url or ('/jobs/' ~ job.id ~ '/files/') }}{{ name | urlencode }}">{{ name }}</a></li>{% endfor %}
+    </ul>
+  {% endif %}
+  {% if job.log or job.error %}
+    <details><summary>{{ say.job_log }}</summary><pre>{{ job.log }}{% if job.error %}{{ job.error }}{% endif %}</pre></details>
+  {% endif %}
+{% endblock %}

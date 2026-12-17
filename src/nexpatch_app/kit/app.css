@@ -284,6 +284,10 @@ code {
 .np-decision h3 { margin-top: 0; }
 .np-checks { margin: 0 0 12px; padding-left: 1.2em; display: grid; gap: 4px; }
 
+/* A job's page (nexpatch/job.html): status line, failure, steps. */
+.np-job-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.np-steps { padding-left: 1.4em; display: grid; gap: 6px; }
+
 /* The short "Copied" line of forms.js; problems never use it. */
 .np-toast {
   position: fixed;
