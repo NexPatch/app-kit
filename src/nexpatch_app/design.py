@@ -387,8 +387,20 @@ def css_problems(css: str, where: str) -> list[str]:
     return problems
 
 
+def _kit_pages() -> dict[str, str]:
+    """The kit's own templates by name, as an app's pages extend them."""
+    return {
+        p.relative_to(TEMPLATES_DIR).as_posix(): p.read_text(encoding="utf-8")
+        for p in sorted(TEMPLATES_DIR.rglob("*.html"))
+    }
+
+
+_JINJA_COMMENT_RE = re.compile(r"\{#.*?#\}", re.S)
+
+
 def _extends_base(name: str, pages: dict[str, str], seen: set[str]) -> bool:
-    found = _EXTENDS_RE.search(pages.get(name, ""))
+    # Not in a comment: the kit's job page shows how to extend it in its own.
+    found = _EXTENDS_RE.search(_JINJA_COMMENT_RE.sub("", pages.get(name, "")))
     if not found:
         return False
     parent = found.group(1)
@@ -418,6 +430,9 @@ def style_problems(folder: Path, kind: str) -> list[str]:
             if root.is_dir()
             else {}
         )
+        # A parent is looked up as Jinja's loader does: the app's pages first,
+        # then the kit's (nexpatch/job.html, nexpatch/error.html, ...).
+        lookup = {**_kit_pages(), **pages}
         for name, text in pages.items():
             if re.search(r"<header\b", text, re.I):
                 problems.append(
@@ -429,7 +444,7 @@ def style_problems(folder: Path, kind: str) -> list[str]:
                     f"app/templates/{name}: a page of its own (<html>): "
                     f'{{% extends "{BASE_TEMPLATE}" %}} instead'
                 )
-            elif _EXTENDS_RE.search(text) and not _extends_base(name, pages, {name}):
+            elif _EXTENDS_RE.search(text) and not _extends_base(name, lookup, {name}):
                 problems.append(
                     f"app/templates/{name}: does not extend {BASE_TEMPLATE} "
                     "(directly or through another page)"
