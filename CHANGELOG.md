@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.0](https://github.com/NexPatch/app-kit/compare/v1.8.0...v1.9.0) (2026-12-17)
+
+
+### Neue Funktionen
+
+* **design:** an Apps menu in every app's top bar ([#65](https://github.com/NexPatch/app-kit/issues/65)) ([dfae8ec](https://github.com/NexPatch/app-kit/commit/dfae8eca52c87d0717fc073f787c3322a9107e84))
+
 ## [1.8.0](https://github.com/NexPatch/app-kit/compare/v1.7.0...v1.8.0) (2026-12-16)
 
 
