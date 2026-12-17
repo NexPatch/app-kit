@@ -294,12 +294,12 @@ def test_the_language_follows_the_installation(studio, monkeypatch):
 
 
 def test_run_time_children(studio):
-    @platform.nav_children("/posts")
+    @platform.nav_children("/posts", list_id="recent-posts")
     def recent(request):
         return [("First", "/posts/1"), {"label": "Second", "href": "/posts/2"}, "junk"]
 
     side = _side(studio.get("/posts/2").text)
-    assert '<ul class="np-sub">' in side
+    assert '<ul class="np-sub" id="recent-posts">' in side
     assert '<a href="/posts/1">First</a>' in side
     assert '<a href="/posts/2" aria-current="page">Second</a>' in side
     # The child is the current one, not its parent.

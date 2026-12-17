@@ -76,15 +76,21 @@ if TYPE_CHECKING:
 
 # path of a [[pages]] entry -> the function that lists its children
 _CHILDREN: dict[str, Callable[[Any], Iterable[Any]]] = {}
+# path -> the id of its children's <ul>, for an app's own script
+_LIST_IDS: dict[str, str] = {}
 CHILDREN_MAX = 30
 
 
-def nav_children(path: str) -> Callable:
+def nav_children(path: str, list_id: str = "") -> Callable:
     """Register the function that lists the side bar's children of the page
-    at ``path`` (a ``[[pages]]`` path): ``fn(request) -> [(label, href), ...]``."""
+    at ``path`` (a ``[[pages]]`` path): ``fn(request) -> [(label, href), ...]``.
+    ``list_id`` gives the children's ``<ul>`` an id (an app's script may
+    follow or replace them)."""
 
     def register(fn: Callable[[Any], Iterable[Any]]) -> Callable[[Any], Iterable[Any]]:
         _CHILDREN[path] = fn
+        if list_id:
+            _LIST_IDS[path] = list_id
         return fn
 
     return register
@@ -171,6 +177,7 @@ def build_nav(
             "href": page.path,
             "current": page is current,
             "children": [],
+            "list_id": _LIST_IDS.get(page.path, ""),
         }
         fn = _CHILDREN.get(page.path)
         if fn is not None:

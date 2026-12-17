@@ -44,7 +44,9 @@ def no_nav_children():
     """Side bar children registered in a test stay within it (plan 045)."""
     from nexpatch_app import frame
 
-    saved = dict(frame._CHILDREN)
+    saved, saved_ids = dict(frame._CHILDREN), dict(frame._LIST_IDS)
     yield
     frame._CHILDREN.clear()
     frame._CHILDREN.update(saved)
+    frame._LIST_IDS.clear()
+    frame._LIST_IDS.update(saved_ids)
