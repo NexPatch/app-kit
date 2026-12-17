@@ -448,6 +448,10 @@ def template_source(source: str | None, ref: str | None, work: Path) -> tuple[Pa
     return _unpack(download_release(ref, work), work / "unpacked"), f"{TEMPLATE_REPO} {ref}"
 
 
+# What a briefing app is the source of truth for (its [data] owns).
+BRIEFING_OWNS = "each person's Today page: pins, hidden cards, ticks, own items"
+
+
 def new_config(
     name: str,
     owner: str,
@@ -457,9 +461,11 @@ def new_config(
     app_id: str | None = None,
     needs: list[str] | tuple[str, ...] | None = None,
     contract: int = MANIFEST_DEFAULT_CONTRACT,
+    briefing: bool = False,
 ) -> appconfig.AppConfig:
     """A new app's app.toml for ``template``, of ``contract`` (2 or 3; 3 gets
-    tier internal, review_by today + 180 days and an empty [data])."""
+    tier internal, review_by today + 180 days and an empty [data]; a briefing
+    app keeps each person's page, so its [data] is personal, D258)."""
     if template not in appconfig.TEMPLATES:
         raise appconfig.AppTomlError(f"template {template!r}: one of {list(appconfig.TEMPLATES)}")
     kind = "static" if template == "page" else "container"
@@ -491,6 +497,8 @@ def new_config(
             "review_by": review_by.isoformat(),
             "data": {"personal": False, "owns": [], "reads_from": []},
         }
+        if briefing:
+            data["data"] = {"personal": True, "owns": [BRIEFING_OWNS], "reads_from": []}
     return appconfig.parse(data)
 
 
@@ -535,6 +543,7 @@ def cmd_new(args: argparse.Namespace) -> int:
             args.description,
             needs=manifest.templates[template].needs,
             contract=manifest.contract,
+            briefing=bool(args.briefing),
         )
         into = Path(args.into or (f"app-{cfg.name}" if cfg.kind == "container" else cfg.name))
         if into.exists() and any(into.iterdir()):

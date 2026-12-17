@@ -7,7 +7,10 @@ import pytest
 from nexpatch_app import briefing, platform
 
 DAY = datetime.date(2026, 12, 14)
-TABLES = "briefing_cards, briefing_prefs, briefing_ticks, briefing_own_items, schema_migrations"
+TABLES = (
+    "briefing_cards, briefing_prefs, briefing_ticks, briefing_own_items, briefing_people,"
+    " schema_migrations"
+)
 
 
 @pytest.fixture
@@ -15,7 +18,7 @@ def store(database_url):
     with platform.connect() as conn:
         conn.execute(f"DROP TABLE IF EXISTS {TABLES}")
     with platform.connect() as conn:
-        assert briefing.migrate(conn) == ["0001_briefing_engine.sql"]
+        assert briefing.migrate(conn) == ["0001_briefing_engine.sql", "0002_briefing_people.sql"]
     with platform.connect() as conn:
         assert briefing.migrate(conn) == []
     yield briefing.PostgresStore()
@@ -78,4 +81,22 @@ def test_migrations_live_next_to_the_apps(store, tmp_path):
     with platform.connect() as conn:
         names = {r[0] for r in conn.execute("SELECT name FROM schema_migrations")}
         conn.execute("DROP TABLE kit_notes")
-    assert names == {"0001_notes.sql", "0001_briefing_engine.sql"}
+    assert names == {"0001_notes.sql", "0001_briefing_engine.sql", "0002_briefing_people.sql"}
+
+
+def test_a_persons_data_by_e_mail(store):
+    """The platform asks by e-mail (D258); the page keeps a username."""
+    store.remember("anna", "Anna@nexpatch.ai")
+    store.set_pref("anna", "prs", pinned=True)
+    store.tick("anna", "prs", DAY, 1, True)
+    store.add_own_item("anna", "Call Ben", ["mon"])
+    store.set_pref("ben", "prs", hidden=True)  # someone else
+    store.set_pref("carla@nexpatch.ai", "prs", pinned=True)  # a key that is an e-mail
+    records = store.export("anna@nexpatch.ai")
+    assert sorted(r["table"] for r in records) == ["own_items", "people", "prefs", "ticks"]
+    assert {r["person"] for r in records} == {"anna"}
+    assert [r["table"] for r in store.export("carla@nexpatch.ai")] == ["prefs"]
+    assert store.forget("ANNA@nexpatch.ai") == 4
+    assert store.prefs("anna") == {} and store.own_items("anna") == []
+    assert store.export("anna@nexpatch.ai") == []
+    assert store.prefs("ben")  # untouched

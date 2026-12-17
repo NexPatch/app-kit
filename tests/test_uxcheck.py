@@ -121,6 +121,9 @@ def test_words_need_both_languages_and_say_sie():
     du = words_findings('WORDS = {"de": {"a": "Hast du Zeit?"}, "en": {"a": "Time?"}}', "w.py")
     assert rules(du) == {("N4", False)}
     assert words_findings("WORDS = make_words()", "w.py") == []  # not literal: not read
+    # No words of its own (all the kit's, as a briefing app): both empty is fine.
+    assert words_findings('WORDS = {"de": {}, "en": {}}', "w.py") == []
+    assert rules(words_findings('WORDS = {"de": {}, "en": {"a": "x"}}', "w.py")) == {("N4", True)}
 
 
 def test_turning_off_the_kits_headers_is_advice():
