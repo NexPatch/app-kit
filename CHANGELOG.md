@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.1](https://github.com/NexPatch/app-kit/compare/v1.11.0...v1.11.1) (2026-12-17)
+
+
+### Fehlerbehebungen
+
+* the page's language is read on every page, like its words ([#83](https://github.com/NexPatch/app-kit/issues/83)) ([1810098](https://github.com/NexPatch/app-kit/commit/181009892deeed58a0ef5daebdb8c5d67b86c2c1))
+
 ## [1.11.0](https://github.com/NexPatch/app-kit/compare/v1.10.0...v1.11.0) (2026-12-17)
 
 
