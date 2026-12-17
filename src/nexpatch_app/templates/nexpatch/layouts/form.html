@@ -1,0 +1,27 @@
+{#- Layout "form" (infra plan 045, D312): create and change.
+
+      {% extends "nexpatch/layouts/form.html" %}
+      {% from "nexpatch/ui.html" import field with context %}
+      {% block fields %}{{ field("title", say.title, value=title, error=error_for("title")) }}{% endblock %}
+
+    Context: errors (a list of (field, text) or texts: the summary at the
+    top, UX F4), optional form_action (default: the same address),
+    submit_label (default the kit's "Save"; better verb + noun, UX N4),
+    submit_busy (the busy word) and cancel_url (a link back). Blocks:
+    heading, intro, fields, submit. One accent action: the submit. -#}
+{% extends "nexpatch/base.html" %}
+{% from "nexpatch/ui.html" import error_summary with context %}
+{% block content %}
+  <div class="np-head" data-np-layout="form">
+    <h1>{% block heading %}{{ page_label() }}{% endblock %}</h1>
+  </div>
+  {% block intro %}{% endblock %}
+  {{ error_summary(errors | default([])) }}
+  <form method="post" action="{{ form_action | default('') }}" class="stack card" data-np-busy>
+    {% block fields %}{% endblock %}
+    <div class="np-actions">
+      <button type="submit"{% if submit_busy is defined %} data-np-busy-label="{{ submit_busy }}"{% endif %}>{% block submit %}{{ submit_label | default(say.save) }}{% endblock %}</button>
+      {% if cancel_url | default('') %}<a class="button secondary" href="{{ cancel_url }}">{{ say.cancel }}</a>{% endif %}
+    </div>
+  </form>
+{% endblock %}

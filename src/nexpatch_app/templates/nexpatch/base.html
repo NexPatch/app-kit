@@ -1,41 +1,39 @@
 {#- The base layout of design nexpatch/1 (NexPatch/app-kit). A page:
 
       {% extends "nexpatch/base.html" %}
-      {% block title %}Offers{% endblock %}
       {% block head %}<link rel="stylesheet" href="/static/style.css">{% endblock %}
-      {% block content %}<h1>Offers</h1>{% endblock %}
-      {% block scripts %}<script src="/static/offers.js"></script>{% endblock %}
+      {% block content %}<h1>{{ say.posts }}</h1>{% endblock %}
+      {% block scripts %}<script src="/static/posts.js"></script>{% endblock %}
 
-    The context has app_name (pages.render() sets it), app_title and user
-    (platform.User or None); kit, say and the |when filter come from
-    design.templates(). The page's parts are in nexpatch/ui.html; /_kit/forms.js
-    is loaded on every page (plan 042).
+    or, better, one of the kit's layouts (nexpatch/layouts/, plan 045 D312),
+    as app.toml's [[pages]] names it.
 
-    The top bar and footer are the platform's shell (plan 020, D133), the
-    same as home's, docs' and people's: the logo back to Home, then Home,
-    Apps (every tool the person may open, NEXPATCH_APPS; Docs when the
-    installation gives no menu) and this app (the current one), the person's
-    initials; below Home, Docs, Your account and the style guide, in the
-    installation's language (NEXPATCH_LANGUAGE).
+    The context has app_name and app_title (pages.render() sets them), user
+    (platform.User or None) and request; kit, say and the |when filter come
+    from design.templates(). The page's parts are in nexpatch/ui.html;
+    /_kit/forms.js is loaded on every page (plan 042).
 
-    An app with several pages passes its own navigation as app_nav (a list
-    of design.NavGroup) and nav_current (the key of the page's NavItem): the
-    kit puts it in a side bar beside the content (a row of tabs on phones),
-    so every app is navigated the same way. -#}
-{%- set w = kit.words -%}
-{%- macro nav_link(item, current) -%}
-<a href="{{ item.href }}"
-  {%- if item.key and item.key == current %} aria-current="page"{% endif %}
-  {%- for k, v in item.data %} data-{{ k }}="{{ v }}"{% endfor %}
-  {%- if item.external %} target="_blank" rel="noopener"{% endif %}>{{ item.label }}</a>
-{%- endmacro -%}
+    The frame is the platform's shell (infra plan 045, D309), drawn from
+    nexpatch/shell.html as on home, docs and people: the top bar (the logo,
+    Home, the Apps menu, this app as the current item, the person's menu),
+    the side bar of the app's pages and the footer with the app's version,
+    in the installation's language (NEXPATCH_LANGUAGE).
+
+    The side bar comes from app.toml's [[pages]] and [nav]: the current page
+    is marked from the request's path, and <title> is the page's words and
+    the app's title (a page may still set {% block title %}). An app that
+    passes its own app_nav (design.NavGroup) and nav_current still gets it
+    drawn the same way; nexpatch-app check warns until it declares [[pages]]. -#}
+{%- import "nexpatch/shell.html" as shell_ui -%}
+{%- set shell = shell_context() -%}
+{%- set page = shell_page() -%}
 <!doctype html>
 <html lang="{% block lang %}{{ kit.language }}{% endblock %}"{% if kit.skin %} data-skin="{{ kit.skin }}"{% endif %}
   {%- if say is defined %} data-np-busy="{{ say.busy }}" data-np-copied="{{ say.copied }}" data-np-copy-failed="{{ say.copy_failed }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  <title>{% block title %}{{ page_title() }}{% endblock %}</title>
   {#- The installation's brand first (apphost serves it; the app's generated
       copy is the fallback), its fonts, then the skin if the installation
       chose one (NEXPATCH_SKIN: /_brand/skins/<skin>.css, more --np-* values),
@@ -49,74 +47,11 @@
   {% block head %}{% endblock %}
 </head>
 <body>
-  <header class="np-bar">
-    <div class="np-wrap">
-      <a class="np-brand" href="{{ kit.shell.home or '/' }}">
-        <img class="np-logo-light" src="{{ kit.brand }}/logo.svg" alt="NexPatch">
-        <img class="np-logo-dark" src="{{ kit.brand }}/logo-dark.svg" alt="NexPatch">
-      </a>
-      {%- set menu = apps_menu(user) if user is defined else [] %}
-      <nav class="np-nav" aria-label="{{ w.main }}">
-        {% if kit.shell.home %}<a class="np-home" href="{{ kit.shell.home }}">{{ w.home }}</a>{% endif %}
-        {% if menu %}
-        {#- Every tool the person may open, in home's sections (a <details>,
-            no script, as the person's menu). -#}
-        <details class="np-apps">
-          <summary>{{ w.apps }}</summary>
-          <div class="np-apps-panel">
-            {% for word, entries in menu %}
-            <div class="np-apps-section">
-              <p class="np-apps-head">{{ w[word] }}</p>
-              <ul>
-                {% for e in entries %}<li><a href="{{ e.href }}"{% if e.name and e.name == app_name %} aria-current="page"{% endif %}>{{ e.title }}</a></li>{% endfor %}
-              </ul>
-            </div>
-            {% endfor %}
-          </div>
-        </details>
-        {% elif kit.shell.docs %}<a href="{{ kit.shell.docs }}">{{ w.docs }}</a>{% endif %}
-        <a class="np-app" href="/" aria-current="page">{% block app_title %}{{ app_title or app_name }}{% endblock %}</a>
-      </nav>
-      <div class="np-me">
-        {%- if user %}
-        {#- The person's menu, as on home: who is signed in, their account, sign out.
-            <details> needs no script (the page allows only its own). -#}
-        <details class="np-menu">
-          <summary class="np-avatar" title="{{ user.display }}" aria-label="{{ w.your_account }}">{{ user.initials }}</summary>
-          <div class="np-menu-panel">
-            <p class="np-menu-who"><strong>{{ user.display }}</strong>{% if user.email and user.email != user.display %}<span>{{ user.email }}</span>{% endif %}</p>
-            {% if kit.shell.account %}<a href="{{ kit.shell.account }}">{{ w.your_account }}</a>{% endif %}
-            {% if kit.shell.home %}<a href="{{ kit.shell.home }}">{{ w.home }}</a>{% endif %}
-            {#- The gate's sign-out on every app host; it ends the Keycloak
-                session too (infra stacks/apps, --backend-logout-url). #}
-            <a class="np-menu-out" href="/oauth2/sign_out">{{ w.sign_out }}</a>
-          </div>
-        </details>
-        {%- endif %}
-      </div>
-    </div>
-  </header>
-  {% if app_nav %}
+  {{ shell_ui.top(shell, page) }}
+  {% if page.nav %}
   <main class="np-with-side{% block main_more %}{% endblock %}">
     <div class="np-layout">
-      <aside class="np-side">
-        <nav class="np-sidenav" aria-label="{{ w.sections }}">
-          {% for group in app_nav %}
-            {% if group.label %}<p class="np-group">{{ group.label }}</p>{% endif %}
-            <ul>
-              {% for item in group.items %}
-                <li>{{ nav_link(item, nav_current) }}
-                  {% if item.children %}
-                    <ul class="np-sub"{% if item.list_id %} id="{{ item.list_id }}"{% endif %}>
-                      {% for child in item.children %}<li>{{ nav_link(child, nav_current) }}</li>{% endfor %}
-                    </ul>
-                  {% endif %}
-                </li>
-              {% endfor %}
-            </ul>
-          {% endfor %}
-        </nav>
-      </aside>
+      {{ shell_ui.side(shell, page) }}
       <div class="np-page">
         {% block content %}{% endblock %}
       </div>
@@ -127,15 +62,10 @@
     {{ self.content() }}
   </main>
   {% endif %}
-  <footer class="np-foot">
-    <nav class="np-wrap" aria-label="{{ w.more }}">
-      {% if kit.shell.home %}<a href="{{ kit.shell.home }}">{{ w.home }}</a>{% endif %}
-      {% if kit.shell.docs %}<a href="{{ kit.shell.docs }}">{{ w.docs }}</a>{% endif %}
-      {% if kit.shell.account %}<a href="{{ kit.shell.account }}">{{ w.your_account }}</a>{% endif %}
-      <a href="{{ kit.brand }}/guide.html">{{ w.style_guide }}</a>
-      {% block footer %}{% endblock %}
-    </nav>
-  </footer>
+  {#- A page adds footer links in {% block footer %}; the shell's foot puts
+      them before the app's version. -#}
+  {% if false %}{% block footer %}{% endblock %}{% endif %}
+  {{ shell_ui.foot(shell, page, more=self.footer()) }}
   {#- The kit's form behaviour (busy buttons, option rules, copy, focus on
       the error summary): /_kit/forms.js, on every page. -#}
   <script src="{{ kit.path }}/forms.js" defer></script>

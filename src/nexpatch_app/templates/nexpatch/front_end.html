@@ -1,0 +1,8 @@
+{#- A built front end inside the platform's frame (infra plan 045, D313):
+    frame.front_end() puts the front end's scripts and styles into <head> and
+    its body into <main>, so the shell is drawn on the server, never in
+    JavaScript. Both come from the app's own build, never from a request. -#}
+{% extends "nexpatch/base.html" %}
+{% block head %}{{ front_head | safe }}{% endblock %}
+{% block main_class %} class="wide np-front"{% endblock %}
+{% block content %}{{ front_body | safe }}{% endblock %}

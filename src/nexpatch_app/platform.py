@@ -20,6 +20,8 @@ Use these helpers instead of reading either directly.
 | ``@tool(name, description)``, ``ToolCall``, ``ToolError`` | contract 3, ``[[provides]]`` | the app's tools at ``/_app/tools`` (``nexpatch_app.tools``) |
 | ``call_tool(app, tool, payload, user=None)`` | a grant ``uses`` in site.toml | ``TOOLS_URL``, ``TOOLS_API_KEY_FILE`` (else ``AGENTS_API_KEY_FILE``) |
 | ``data_export(fn)``, ``data_delete(fn)`` | contract 3, ``[data] personal = true`` | the handlers of ``/_app/data/export`` and ``/_app/data/delete`` |
+| ``@nav_children(path)`` | ``[[pages]]`` | the side bar's run-time children of a page (``nexpatch_app.frame``) |
+| ``front_end(app, "/ui", directory)`` | – | a built front end served inside the platform's frame (D313) |
 
 Needs the ``web`` extra: ``nexpatch-app[web]``.
 """
@@ -56,6 +58,7 @@ from nexpatch_app.crypto import (
     write_encrypted,
 )
 from nexpatch_app.design import BRAND_DIR, BRAND_PATH, KIT_DIR, KIT_PATH
+from nexpatch_app.frame import front_end, nav_children
 from nexpatch_app.telemetry import (
     JobMetrics,
     Metrics,
@@ -88,12 +91,14 @@ __all__ = [
     "data_export",
     "decrypt",
     "encrypt",
+    "front_end",
     "has_data_key",
     "is_encrypted",
     "read_encrypted",
     "write_encrypted",
     "heartbeat_check",
     "metrics",
+    "nav_children",
     "remove_check",
     "request_id",
     "tool",

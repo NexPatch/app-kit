@@ -18,8 +18,8 @@ contract-3 app with the kit release of plan 042 step 9, planned for
 | Rule | How | Source |
 |---|---|---|
 | **N1** One job per app: the README says it in one sentence; every page serves it. Cut scope, not quality | Review | [Shape Up](https://basecamp.com/shapeup/1.2-chapter-03) |
-| **N2** One purpose per page: one `<h1>`; a `<title>` of its own that matches the link that led there | Review | [GOV.UK question pages](https://design-system.service.gov.uk/patterns/question-pages/) |
-| **N3** Same parts and words everywhere: the shell, `app_nav`, the kit's classes and parts; no colour name, shadow, inline style or script, or load from elsewhere; no top bar or document of its own, also in a React front end | Kit, check (firm) | [GOV.UK design principles](https://www.gov.uk/guidance/government-design-principles) |
+| **N2** One purpose per page: one `<h1>`; a `<title>` of its own that matches the link that led there | Kit (`<title>` and the layouts' `<h1>` from `[[pages]]`), review | [GOV.UK question pages](https://design-system.service.gov.uk/patterns/question-pages/) |
+| **N3** Same parts and words everywhere: the shell, the side bar from `[[pages]]`, the kit's classes and parts; no colour name, shadow, inline style or script, or load from elsewhere; no top bar or document of its own, also in a React front end | Kit, check (firm) | [GOV.UK design principles](https://www.gov.uk/guidance/government-design-principles) |
 | **N4** The person's language: every word from `say` (the app's `WORDS` in `de` and `en`, chosen by `NEXPATCH_LANGUAGE`); German says "Sie"; buttons say verb + noun ("Beitrag starten"), never OK, Ja, Nein, Absenden or Submit | Kit, check (firm: de and en keys; advice: words in the page, "du", `{% block lang %}`) | code guidelines; [GOV.UK button](https://design-system.service.gov.uk/components/button/) |
 | **N5** Back and reload are safe: every POST answers 303; doing a finished action again shows a message and changes nothing | Review, tests | [NN/g user control](https://www.nngroup.com/articles/user-control-and-freedom/) |
 | **N6** Never ask twice: what the platform or an earlier step knows is filled in; a choice of three or more has a default or a marked recommendation | Review | [WCAG 3.3.7](https://www.w3.org/WAI/WCAG22/Understanding/redundant-entry.html), [Hick](https://lawsofux.com/hicks-law/), [Tesler](https://lawsofux.com/teslers-law/) |
@@ -46,9 +46,23 @@ contract-3 app with the kit release of plan 042 step 9, planned for
 | **L2** Half the words: no welcome text, no instruction that repeats a label; hints only where a label cannot say it | Review | Krug, *Don't Make Me Think* |
 | **L3** Rare things behind `<details>` with a clear summary, at most two levels, never nested | Review | [NN/g progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/) |
 | **L4** No dialog for routine work; confirm only what leaves our systems or deletes, with buttons that name the outcome; undo inside the app | Review | [NN/g confirmation dialogs](https://www.nngroup.com/articles/confirmation-dialog/) |
-| **L5** One navigation: the shell and `app_nav`; no breadcrumbs or home cards that repeat it | Check (firm: a top bar of its own in a front end), review | |
+| **L5** One navigation: the shell and the side bar from `[[pages]]`; no breadcrumbs or home cards that repeat it | Kit, check (firm: a top bar of its own in a front end; S1–S5), review | |
 | **L6** Calm: interrupt only for needs-you, done and failed; no decorative motion; every animation has a `prefers-reduced-motion` rule | Check (firm) | [Calm Technology](https://calmtech.com/) |
 | **L7** A form step has at most five fields (our own limit); optional fields are marked, not required ones | Check (advice) | |
+
+## Structure
+
+From infra plan 045 (D311, D312, D316): every app has the same frame and
+anatomy, held by the kit rather than by review. All are firm: warnings
+now, errors for a contract-3 app from 2027-02-01, with the rules above.
+
+| Rule | How |
+|---|---|
+| **S1** The app declares its pages in app.toml `[[pages]]` (path, words, layout) | Check |
+| **S2** Every route that draws a page is declared, and every declared path has a route | Check (reads the app's routes without running it) |
+| **S3** A page's words and the side bar's groups are in `WORDS`, `de` and `en` | Check |
+| **S4** A page's template extends the layout it declares (`nexpatch/layouts/<layout>.html`, directly or through another page) | Check |
+| **S5** No frame of its own: no `<header>` or `<footer>` in a page or front end, no side bar of its own, no `app_nav` in code | Check, kit (`front_end`) |
 
 ## Agents in the app
 

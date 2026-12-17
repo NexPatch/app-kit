@@ -1,0 +1,24 @@
+{#- Layout "list" (infra plan 045, D312): posts, projects, jobs.
+
+      {% extends "nexpatch/layouts/list.html" %}
+      {% block action %}<a class="button" href="/posts/new">{{ say.new_post }}</a>{% endblock %}
+      {% block list %}<ul class="list">{% for p in items %}<li>…</li>{% endfor %}</ul>{% endblock %}
+
+    Context: items (the list; an empty one shows the empty state, UX F6),
+    optional empty_text, empty_href and empty_label (why it is empty and the
+    first action). Blocks: heading, action (the one primary action),
+    filters, list, empty. -#}
+{% extends "nexpatch/base.html" %}
+{% from "nexpatch/ui.html" import empty with context %}
+{% block content %}
+  <div class="np-head" data-np-layout="list">
+    <h1>{% block heading %}{{ page_label() }}{% endblock %}</h1>
+    {% block action %}{% endblock %}
+  </div>
+  {% block filters %}{% endblock %}
+  {% if items is defined and not items %}
+    {% block empty %}{{ empty(empty_text | default(none), empty_href | default(none), empty_label | default(none)) }}{% endblock %}
+  {% else %}
+    {% block list %}{% endblock %}
+  {% endif %}
+{% endblock %}

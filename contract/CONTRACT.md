@@ -55,6 +55,15 @@ description = "Open offers"
 personal = false
 owns = ["offers"]
 reads_from = ["nexana:customers"]
+
+[nav]                                 # container only, optional
+groups = ["work"]                     # the side bar's groups: keys of the app's WORDS
+
+[[pages]]                             # container only, optional, at most 40
+path = "/offers"
+words = "offers"                      # the link's label and the page's title
+group = "work"
+layout = "list"                       # page, list, form, detail or job
 ```
 
 | Key | Versions | Kind | Rule |
@@ -74,6 +83,7 @@ reads_from = ["nexana:customers"]
 | `needs` | all | container | any of `database`, `volume`, `model`, `agents` |
 | `[[provides]]` | 3 | container | see [Provided tools](#provided-tools) |
 | `[data]` | 3 (required) | all | see [Data rules](#data-rules) |
+| `[[pages]]`, `[nav]` | 3 (optional) | container | see [Pages and navigation](#pages-and-navigation) |
 | `audience`, `recipient`, `fields` | all | static | see [Static apps](#static-apps) |
 
 Rules that depend on the day (contract 1's end, `review_by`'s window) are
@@ -97,6 +107,13 @@ arguments.
 | `tier`, `review_by` | 3 | as app.toml (apphost reads a missing `tier` as `internal`; `review_by` is required) |
 | `personal` | 3 | `true` or `false` (`[data] personal`); apphost reads a missing one as `false` |
 | `provides` | 3 | the names of `[[provides]]`, comma-separated in app.toml's order; empty for none |
+| `kit` | all, from app-kit 1.14 | the nexpatch-app version the image runs (`nexpatch-app labels --kit`; app.yml adds it, not the Dockerfile) |
+| `warnings` | all, from app-kit 1.14 | the number of `nexpatch-app check` warnings at the build (app.yml) |
+
+`kit` and `warnings` (plan 045, D315) are not app.toml's: they let apphost's
+`/_status/` show how far each app's kit is behind and how many warnings it
+carries. apphost reads a missing one as unknown; it refuses an image only
+when the installation sets `[apps] min_kit` and the image's kit is below it.
 
 Plus `org.opencontainers.image.revision`: the full commit the image was built
 from. The image is one plain manifest (no provenance), pushed as
@@ -193,15 +210,17 @@ The rules (the company style guide, `/_brand/guide.md`, made checkable):
 for contracts 1 and 2 ("an error from contract 3").
 
 **One header and one navigation.** `base.html` brings the platform's shell
-(plan 020, D133), the same as home's, docs' and people's: the logo back to
+(plan 020, D133; plan 045, D309: one macro file, `nexpatch/shell.html`, that
+infra also renders home's, docs', people's and the sign-in's from), the same
+everywhere: the logo back to
 Home, then Home, **Apps** and the app as the current item, the person's
 initials, which open the person's menu as on home (who is signed in, Your
 account, Home, Sign out: the gate's `/oauth2/sign_out`, which ends the
 Keycloak session too); the footer with Home, Docs, Your account and the style guide; in
 the installation's language (`NEXPATCH_LANGUAGE`: `en`, `de`). An app's own
-pages are navigated with the kit's side bar: the page passes `app_nav` (a
-list of `design.NavGroup` of `design.NavItem`) and `nav_current`; on phones
-it is a row of tabs. The links come from `NEXPATCH_HOME_URL`,
+pages are navigated with the kit's side bar, built from app.toml's
+`[[pages]]` (see [Pages and navigation](#pages-and-navigation)); on phones
+it is a row of tabs. The footer ends with the app's title and version. The links come from `NEXPATCH_HOME_URL`,
 `NEXPATCH_DOCS_URL` and `NEXPATCH_ACCOUNT_URL` (apphost sets them).
 **Apps** opens every tool the person may open, in home's sections (Apps,
 Custom apps, Admin), the app itself marked: apphost gives every app the
@@ -217,6 +236,42 @@ from site.toml; lowercase letters, digits and `-`): `base.html` sets
 `tokens.css`. An app never names or ships a skin; without one it shows the
 installation's brand as it is. Changing the brand or the skin changes every
 app at once, with no app release.
+
+## Pages and navigation
+
+Contract 3, container apps, optional until 2027-02-01 (infra plan 045,
+D311, D312, D316). An app **declares** its pages; the kit builds the side
+bar, marks the current page from the request's path and writes the page's
+`<title>` ("Posts · Studio") from its words. Nobody writes navigation code.
+
+| Key | Rule |
+|---|---|
+| `[nav] groups` | the side bar's groups in order, at most 10, each a key of the app's `WORDS` (its heading) |
+| `[[pages]] path` | `/` or segments of `A-Z a-z 0-9 . _ ~ -` and `{parameters}`; not under `/_app`, `/_kit`, `/_brand`, `/static`, `/api`, `/.well-known`; each once |
+| `words` | a key of the app's `WORDS` in `de` and `en`: the link's label and the page's title |
+| `layout` | `page`, `list`, `form`, `detail` or `job`: the kit layout (`nexpatch/layouts/<layout>.html`) the page's template extends |
+| `group` | one of `[nav] groups`; none: at the top of the side bar, without a heading |
+| `groups` | the Keycloak groups that see the link; none: everyone. **It only hides the link**: the gate and the app still decide access |
+| `nav` | `false`: no side bar entry (a record reached from its list). A path with a parameter needs `false` |
+
+- One level of groups; an app with fewer than two links shows no side bar.
+- The current page is the declared one whose path the request's path is or
+  lies below (`/posts/42` marks Posts); `/` only on itself.
+- A list known only at run time (a project's pages) comes from a function the
+  app registers for that page: `@platform.nav_children("/projects")`, called
+  while the page is drawn, returns `(label, href)` pairs.
+- `[[pages]]` holds only what the frame needs: no routing, no access rules.
+- `nexpatch-app page add /posts --layout list --words posts --group make`
+  writes the entry, the route, the page, the words and a test.
+- A front end (React, Next.js) is served by `platform.front_end(app, "/ui",
+  directory)` inside `base.html`: the shell is drawn on the server (D313).
+
+`nexpatch-app check` warns (rules S1–S5 of [UX.md](UX.md)) when a contract 3
+app declares no pages, a route that draws a page is not declared or a declared
+path has no route, a page's words lack `de` or `en`, a page's template does not
+extend its layout, or a page draws its own top bar, footer or side bar (or
+passes `app_nav`). They become errors for contract 3 on 2027-02-01, with
+plan 042's (D316). No new contract: `[[pages]]` is an optional key of 3.
 
 ## The UX standard
 
@@ -403,6 +458,17 @@ elsewhere and its form's `data-app` is the app's id. Contract 3's `tier`,
 then the steps above.
 
 ## Changelog
+
+### One frame (app-kit 1.14.0, plan 045, D309–D316, additive)
+
+- The shell is one macro file, `nexpatch/shell.html` (`top`, `side`, `foot`,
+  `login`; `shell_version = 1`), with `shell.css` and `shell-words.toml`;
+  infra renders the platform's pages from the same file.
+- [Pages and navigation](#pages-and-navigation): optional `[[pages]]` and
+  `[nav]` in contract 3; the kit's five layouts; `nav_children`;
+  `page add`; `front_end`. `app_nav` still works and is warned about.
+- The labels `kit` and `warnings` (app.yml).
+- The checks S1–S5 warn; errors for contract 3 from 2027-02-01.
 
 ### Style kit (app-kit 1.7.0, plan 035, additive)
 

@@ -1,0 +1,44 @@
+# The shell's own words (infra plan 045, D309): the top bar, the side bar,
+# the footer and the sign-in bar of every app and every platform page, in
+# every language an installation can choose (site.toml [brand] language).
+# The only copy: apps read it through nexpatch_app.design, and infra renders
+# the platform's fragments with the copy of the kit release it pins.
+#
+# A new language: a block with every key of "en" (the kit's tests check it).
+# German says "Sie".
+
+[en]
+# The language's own name, in the sign-in bar's language switcher.
+language_name = "English"
+language = "Language"
+main = "Main"
+home = "Home"
+docs = "Docs"
+apps = "Apps"
+custom_apps = "Custom apps"
+admin = "Admin"
+your_account = "Your account"
+sign_out = "Sign out"
+more = "More"
+# The side bar's label (an app's own pages).
+sections = "Sections"
+# The footer's link to the style guide (/_brand/guide.html, plan 035).
+style_guide = "Style guide"
+# The footer's note of the app and its version: "Studio 0.6.0".
+app_version = "{title} {version}"
+
+[de]
+language_name = "Deutsch"
+language = "Sprache"
+main = "Hauptmenü"
+home = "Start"
+docs = "Doku"
+apps = "Apps"
+custom_apps = "Eigene Apps"
+admin = "Verwaltung"
+your_account = "Ihr Konto"
+sign_out = "Abmelden"
+more = "Mehr"
+sections = "Bereiche"
+style_guide = "Styleguide"
+app_version = "{title} {version}"

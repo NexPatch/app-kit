@@ -14,8 +14,13 @@ What is true of this repository alone:
   customer data, no names of people beyond the owner examples.
 - **Decisions live in NexPatch/infra plan 030** (D203, D205, D206, D213),
   plan 036 (D248–D252: contract 2, the `/_app/` endpoints, the templates),
-  plan 037 (D253–D258: contract 3, tools, data rules, the canary) and
-  plan 023. **`contract/CONTRACT.md` is the contract's only home**: a change
+  plan 037 (D253–D258: contract 3, tools, data rules, the canary),
+  plan 045 (D309–D316: the shell as `nexpatch/shell.html`, `[[pages]]`, the
+  layouts, front ends inside the frame, the kit bumps) and plan 023.
+  **`nexpatch/shell.html` is also infra's**: it renders the platform's pages
+  from the copy it pins, so the macros stay plain Jinja2 (no kit filters or
+  globals) and a change a page around the shell must follow raises
+  `shell_version` (and `design.SHELL_VERSION`). **`contract/CONTRACT.md` is the contract's only home**: a change
   to the contract changes it (and its changelog) in the same pull request as
   the schema and the code. The contract (`contract/app.schema.json`, `nexpatch_app.config`),
   the labels, the check names `app / checks` and `app / image` and the check

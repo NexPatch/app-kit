@@ -1,0 +1,216 @@
+{#- The platform's shell (NexPatch/infra plan 045, D309, D310): the top bar,
+    the side bar and the footer of every NexPatch app and every platform page
+    (home, docs, people, the edge's pages, the sign-in), in one place. Its look
+    is shell.css next to it (/_kit/shell.css), its words shell-words.toml.
+
+    Plain Jinja2, without the kit's own filters or globals, so that infra
+    renders the platform's fragments from the same file (with the copy of the
+    kit release it pins) as base.html renders an app's page:
+
+      {% import "nexpatch/shell.html" as shell_ui %}
+      {{ shell_ui.top(shell, page) }}
+      {{ shell_ui.side(shell, page) }}     the app's pages; nothing without
+      {{ shell_ui.foot(shell, page) }}
+      {{ shell_ui.login(shell, page) }}    the sign-in's reduced bar
+
+    The macros take two values and nothing else. Every key is optional;
+    a missing one leaves its part out.
+
+    shell, the installation's part (design.shell_context() in an app, from
+    apphost's NEXPATCH_*; infra's brand_shell on the platform):
+      brand        where the brand kit is served, "/_brand"
+      brand_name   the logos' alt text
+      logo, logo_dark   the logos' addresses (default brand ~ "/logo.svg", ...)
+      home, docs, account   the links ("" leaves one out)
+      sign_out     the sign-out address ("" leaves it out)
+      guide        the style guide (default brand ~ "/guide.html")
+      language     the words' language, "de" or "en"
+      words        the shell's words in that language (shell-words.toml)
+      menu         the Apps menu: a list of {section: apps|custom|admin,
+                   title, href, name, groups}; groups empty = everyone
+      languages    the sign-in bar's: a list of {code, name, href, current}
+
+    page, the page's part:
+      title, name, version, href   the app (an app's title is the current
+                   item in the top bar; empty on a platform page)
+      nav          the side bar: a list of {label, items}; an item is
+                   {label, href, current, children, list_id, data, external}
+      user         the person {display, initials, email, groups}, or none
+      later        true: the person and the Apps menu are filled in by the
+                   page's own script (home): both are drawn with every entry
+                   and hidden, each entry with its groups in data-np-groups
+
+    shell_version below counts changes to the markup that a page around the
+    shell must follow (a class or a slot it uses): a new one goes through a
+    person (D314), never the kit's low-risk lane. -#}
+{%- set shell_version = 1 -%}
+
+{#- The top bar: the logo back to home, Home, the Apps menu (or Docs when
+    the installation gives no menu), the app as the current item, then the
+    person's initials and menu. -#}
+{%- macro top(shell, page) -%}
+{%- set w = shell.words | default({}) -%}
+{%- set brand = shell.brand | default('/_brand', true) -%}
+{%- set user = page.user | default(none) -%}
+{%- set later = page.later | default(false) -%}
+{%- set menu = shell.menu | default([], true) -%}
+{%- set mine = (user.groups | default([], true)) if user else [] -%}
+{%- set ns = namespace(sections=[]) -%}
+{%- for section, word in [('apps', 'apps'), ('custom', 'custom_apps'), ('admin', 'admin')] -%}
+  {%- set entries = namespace(items=[]) -%}
+  {%- for e in menu if e.section == section -%}
+    {%- set groups = e.groups | default([], true) -%}
+    {%- if later or not groups or (groups | select('in', mine) | list) -%}
+      {%- set entries.items = entries.items + [e] -%}
+    {%- endif -%}
+  {%- endfor -%}
+  {%- if entries.items -%}{%- set ns.sections = ns.sections + [(word, entries.items)] -%}{%- endif -%}
+{%- endfor -%}
+<header class="np-bar">
+  <div class="np-wrap">
+    <a class="np-brand" href="{{ shell.home | default('/', true) }}">
+      <img class="np-logo-light" src="{{ shell.logo | default(brand ~ '/logo.svg', true) }}" alt="{{ shell.brand_name | default('NexPatch', true) }}">
+      <img class="np-logo-dark" src="{{ shell.logo_dark | default(brand ~ '/logo-dark.svg', true) }}" alt="{{ shell.brand_name | default('NexPatch', true) }}">
+    </a>
+    <nav class="np-nav" aria-label="{{ w.main | default('Main') }}">
+      {%- if shell.home | default('') %}
+      <a class="np-home" href="{{ shell.home }}">{{ w.home | default('Home') }}</a>
+      {%- endif %}
+      {%- if ns.sections and (user or later) %}
+      {#- Every tool the person may open, in home's sections (a <details>,
+          no script, as the person's menu). -#}
+      <details class="np-apps"{% if later %} hidden data-np-later{% endif %}>
+        <summary>{{ w.apps | default('Apps') }}</summary>
+        <div class="np-apps-panel">
+          {%- for word, entries in ns.sections %}
+          <div class="np-apps-section">
+            <p class="np-apps-head">{{ w[word] | default(word) }}</p>
+            <ul>
+              {%- for e in entries %}
+              {%- set groups = e.groups | default([], true) %}
+              <li{% if later %} data-np-groups="{{ groups | join(' ') }}"{% if groups %} hidden{% endif %}{% endif %}><a href="{{ e.href }}"{% if e.name | default('') and e.name == page.name | default('') %} aria-current="page"{% endif %}>{{ e.title }}</a></li>
+              {%- endfor %}
+            </ul>
+          </div>
+          {%- endfor %}
+        </div>
+      </details>
+      {%- elif shell.docs | default('') %}
+      <a href="{{ shell.docs }}">{{ w.docs | default('Docs') }}</a>
+      {%- endif %}
+      {%- if page.title | default('') %}
+      <a class="np-app" href="{{ page.href | default('/', true) }}" aria-current="page">{{ page.title }}</a>
+      {%- endif %}
+    </nav>
+    <div class="np-me">
+      {%- if user or later %}
+      {#- The person's menu: who is signed in, their account, home, sign out.
+          <details> needs no script (an app's page allows only its own). -#}
+      <details class="np-menu"{% if later %} hidden data-np-later{% endif %}>
+        <summary class="np-avatar"{% if user %} title="{{ user.display }}"{% endif %} aria-label="{{ w.your_account | default('Your account') }}">{{ user.initials if user else '' }}</summary>
+        <div class="np-menu-panel">
+          <p class="np-menu-who"><strong>{{ user.display if user else '' }}</strong>
+            {%- if later or (user.email | default('') and user.email != user.display) %}<span>{{ user.email if user else '' }}</span>{% endif %}</p>
+          {%- if shell.account | default('') %}
+          <a href="{{ shell.account }}">{{ w.your_account | default('Your account') }}</a>
+          {%- endif %}
+          {%- if shell.home | default('') %}
+          <a href="{{ shell.home }}">{{ w.home | default('Home') }}</a>
+          {%- endif %}
+          {%- if shell.sign_out | default('') %}
+          <a class="np-menu-out" href="{{ shell.sign_out }}">{{ w.sign_out | default('Sign out') }}</a>
+          {%- endif %}
+        </div>
+      </details>
+      {%- endif %}
+    </div>
+  </div>
+</header>
+{%- endmacro -%}
+
+{#- One link of the side bar, and its children (a page's parts). -#}
+{%- macro _side_link(item) -%}
+<a href="{{ item.href }}"
+  {%- if item.current | default(false) %} aria-current="page"{% endif %}
+  {%- for k, v in item.data | default([], true) %} data-{{ k }}="{{ v }}"{% endfor %}
+  {%- if item.external | default(false) %} target="_blank" rel="noopener"{% endif %}>{{ item.label }}</a>
+{%- endmacro -%}
+
+{#- The app's own pages: one side bar in every app (a row of tabs on
+    phones), groups one level deep. Nothing when page.nav is empty. -#}
+{%- macro side(shell, page) -%}
+{%- set nav = page.nav | default([], true) -%}
+{%- if nav -%}
+<aside class="np-side">
+  <nav class="np-sidenav" aria-label="{{ (shell.words | default({})).sections | default('Sections') }}">
+    {%- for group in nav %}
+    {%- if group.label | default('') %}
+    <p class="np-group">{{ group.label }}</p>
+    {%- endif %}
+    <ul>
+      {%- for item in group['items'] %}
+      <li>{{ _side_link(item) }}
+        {%- set children = item.children | default([], true) %}
+        {%- if children %}
+        <ul class="np-sub"{% if item.list_id | default('') %} id="{{ item.list_id }}"{% endif %}>
+          {%- for child in children %}
+          <li>{{ _side_link(child) }}</li>
+          {%- endfor %}
+        </ul>
+        {%- endif %}
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- endfor %}
+  </nav>
+</aside>
+{%- endif -%}
+{%- endmacro -%}
+
+{#- The footer: Home, Docs, the person's account, the style guide, what the
+    page adds (more), and the app with its version, the same in every app. -#}
+{%- macro foot(shell, page, more='') -%}
+{%- set w = shell.words | default({}) -%}
+{%- set brand = shell.brand | default('/_brand', true) -%}
+<footer class="np-foot">
+  <nav class="np-wrap" aria-label="{{ w.more | default('More') }}">
+    {%- if shell.home | default('') %}
+    <a href="{{ shell.home }}">{{ w.home | default('Home') }}</a>
+    {%- endif %}
+    {%- if shell.docs | default('') %}
+    <a href="{{ shell.docs }}">{{ w.docs | default('Docs') }}</a>
+    {%- endif %}
+    {%- if shell.account | default('') %}
+    <a href="{{ shell.account }}">{{ w.your_account | default('Your account') }}</a>
+    {%- endif %}
+    <a href="{{ shell.guide | default(brand ~ '/guide.html', true) }}">{{ w.style_guide | default('Style guide') }}</a>
+    {{- more }}
+    {%- if page.title | default('') %}
+    <span class="np-foot-app">{{ (w.app_version | default('{title} {version}')) | replace('{title}', page.title) | replace('{version}', page.version | default('', true)) | trim }}</span>
+    {%- endif %}
+  </nav>
+</footer>
+{%- endmacro -%}
+
+{#- The sign-in's reduced top bar: the logo and the languages, no links and
+    no person, since nobody is signed in yet. -#}
+{%- macro login(shell, page) -%}
+{%- set w = shell.words | default({}) -%}
+{%- set brand = shell.brand | default('/_brand', true) -%}
+<header class="np-bar np-bar-login">
+  <div class="np-wrap">
+    <span class="np-brand">
+      <img class="np-logo-light" src="{{ shell.logo | default(brand ~ '/logo.svg', true) }}" alt="{{ shell.brand_name | default('NexPatch', true) }}">
+      <img class="np-logo-dark" src="{{ shell.logo_dark | default(brand ~ '/logo-dark.svg', true) }}" alt="{{ shell.brand_name | default('NexPatch', true) }}">
+    </span>
+    {%- set languages = shell.languages | default([], true) %}
+    {%- if languages %}
+    <nav class="np-lang" aria-label="{{ w.language | default('Language') }}">
+      {%- for lang in languages %}
+      <a href="{{ lang.href }}" hreflang="{{ lang.code }}" lang="{{ lang.code }}"{% if lang.current | default(false) %} aria-current="true"{% endif %}>{{ lang.name }}</a>
+      {%- endfor %}
+    </nav>
+    {%- endif %}
+  </div>
+</header>
+{%- endmacro -%}

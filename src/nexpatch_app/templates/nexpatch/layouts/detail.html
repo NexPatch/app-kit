@@ -1,0 +1,24 @@
+{#- Layout "detail" (infra plan 045, D312): one record.
+
+      {% extends "nexpatch/layouts/detail.html" %}
+      {% block heading %}{{ post.title }}{% endblock %}
+      {% block facts %}<dt>{{ say.channel }}</dt><dd>{{ post.channel }}</dd>{% endblock %}
+      {% block actions %}<a class="button" href="/posts/{{ post.id }}/edit">{{ say.edit_post }}</a>{% endblock %}
+
+    Context: optional state (a state of nexpatch/ui.html's state_badge).
+    Blocks: heading, state, facts (<dt>/<dd> pairs), actions (one accent,
+    the rest .secondary), history. Empty blocks leave no trace. -#}
+{% extends "nexpatch/base.html" %}
+{% from "nexpatch/ui.html" import state_badge with context %}
+{% block content %}
+  {% if false %}{% block facts %}{% endblock %}{% block actions %}{% endblock %}{% endif %}
+  <div class="np-head" data-np-layout="detail">
+    <h1>{% block heading %}{{ page_label() }}{% endblock %}</h1>
+    {% block state %}{% if state | default('') %}{{ state_badge(state) }}{% endif %}{% endblock %}
+  </div>
+  {% set facts = self.facts() %}
+  {% if facts | trim %}<dl class="np-facts">{{ facts }}</dl>{% endif %}
+  {% set actions = self.actions() %}
+  {% if actions | trim %}<div class="np-actions">{{ actions }}</div>{% endif %}
+  {% block history %}{% endblock %}
+{% endblock %}

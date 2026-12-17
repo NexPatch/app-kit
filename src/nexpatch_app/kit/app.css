@@ -32,105 +32,6 @@ body {
   background-attachment: fixed;
 }
 
-/* The app's own name in the top bar: the current item after Home and Docs,
-   as on the platform's pages (shell.css marks aria-current). */
-.np-nav .np-app { color: var(--np-fg); }
-.np-who { color: var(--np-muted); font-size: 14px; }
-
-/* The Apps menu after Home: every tool the person may open, in home's
-   sections side by side (a <details>, no script, as the person's menu). */
-.np-apps { position: relative; }
-.np-apps > summary {
-  list-style: none;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--np-muted);
-  font-size: 15px;
-}
-.np-apps > summary::-webkit-details-marker { display: none; }
-.np-apps > summary::after {
-  content: "";
-  width: 6px;
-  height: 6px;
-  margin-top: -3px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: rotate(45deg);
-  transition: transform 0.2s;
-}
-.np-apps[open] > summary::after { transform: rotate(-135deg); margin-top: 3px; }
-.np-apps > summary:hover,
-.np-apps[open] > summary { color: var(--np-fg); }
-.np-apps > summary:focus-visible { outline: 2px solid var(--np-accent); outline-offset: 2px; border-radius: var(--np-radius); }
-.np-apps-panel {
-  position: absolute;
-  top: 40px;
-  left: -16px;
-  z-index: 60;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 8px 16px;
-  width: min(640px, calc(100vw - 32px));
-  max-height: calc(100vh - 72px);
-  overflow-y: auto;
-  padding: 12px;
-  background: var(--np-card);
-  border: 0.5px solid var(--np-sep);
-  border-radius: var(--np-radius);
-}
-.np-apps-head {
-  margin: 4px 12px 8px;
-  font-family: var(--np-font-mono, ui-monospace, monospace);
-  font-size: 0.72rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--np-muted);
-}
-.np-apps-panel ul { list-style: none; margin: 0; padding: 0; }
-.np-apps-panel a {
-  display: block;
-  padding: 8px 12px;
-  border-left: 2px solid transparent;
-  border-radius: var(--np-radius);
-  color: var(--np-fg);
-  text-decoration: none;
-  font-size: 15px;
-}
-.np-apps-panel a:hover { background: var(--np-tile); }
-.np-apps-panel a[aria-current] { border-left-color: var(--np-accent); background: var(--np-tile); font-weight: 600; }
-@media (max-width: 640px) {
-  .np-apps-panel { position: fixed; top: 52px; left: 16px; right: 16px; width: auto; }
-  .np-apps > summary { min-height: 44px; }
-  .np-apps-panel a { padding: 12px; }
-  /* The logo leads home; the bar keeps Apps and the app's name. */
-  .np-nav .np-home { display: none; }
-}
-
-/* The person's menu behind the initials, as on home (a <details>, no script). */
-.np-menu { position: relative; }
-.np-menu > summary { list-style: none; cursor: pointer; transition: transform 0.2s; }
-.np-menu > summary::-webkit-details-marker { display: none; }
-.np-menu > summary:hover { transform: scale(1.05); }
-.np-menu-panel {
-  position: absolute;
-  top: 44px;
-  right: 0;
-  z-index: 60;
-  width: 280px;
-  padding: 6px;
-  background: var(--np-card);
-  border: 0.5px solid var(--np-sep);
-  border-radius: var(--np-radius);
-}
-.np-menu-who { display: flex; flex-direction: column; gap: 2px; margin: 0 0 4px; padding: 10px 12px; border-bottom: 0.5px solid var(--np-sep); }
-.np-menu-who strong { font-size: 15px; font-weight: 600; }
-.np-menu-who span { font-size: 13px; color: var(--np-muted); overflow: hidden; text-overflow: ellipsis; }
-.np-menu-panel a { display: block; padding: 10px 12px; border-radius: var(--np-radius); color: var(--np-fg); text-decoration: none; font-size: 15px; }
-.np-menu-panel a:hover { background: var(--np-tile); }
-.np-menu-panel .np-menu-out { margin-top: 4px; border-top: 0.5px solid var(--np-sep); border-radius: 0 0 var(--np-radius) var(--np-radius); }
-
 main {
   flex: 1;
   width: 100%;
@@ -140,44 +41,7 @@ main {
 }
 main.wide { max-width: 1040px; }
 
-/* An app's own navigation (app_nav in base.html): the same side bar in
-   every app, a row of tabs on phones. */
-main.np-with-side { max-width: 1040px; }
-.np-layout { display: grid; grid-template-columns: 216px minmax(0, 1fr); gap: 40px; align-items: start; }
-.np-side { position: sticky; top: 76px; max-height: calc(100vh - 96px); overflow-y: auto; padding-bottom: 24px; }
-.np-sidenav ul { list-style: none; margin: 0; padding: 0; }
-.np-sidenav a {
-  display: block;
-  padding: 5px 10px;
-  color: var(--np-fg);
-  text-decoration: none;
-  border-left: 2px solid transparent;
-  border-radius: 0 var(--np-radius) var(--np-radius) 0;
-}
-.np-sidenav a:hover { background: var(--np-tile); color: var(--np-fg); }
-.np-sidenav a[aria-current] { border-left-color: var(--np-accent); background: var(--np-tile); font-weight: 600; }
-.np-group {
-  font-family: var(--np-font-mono, ui-monospace, monospace);
-  font-size: 0.72rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--np-muted);
-  margin: 20px 0 6px 12px;
-}
-.np-sidenav .np-group:first-child { margin-top: 0; }
-.np-sub { margin: 2px 0 8px 12px !important; border-left: 0.5px solid var(--np-sep); }
-.np-sub a { font-size: 0.88em; padding: 3px 10px; color: var(--np-muted); }
-.np-sub a[aria-current] { color: var(--np-fg); font-weight: 500; }
 .np-page > h1:first-child { margin-top: 0; }
-@media (max-width: 860px) {
-  .np-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  .np-side { position: static; max-height: none; overflow: visible; padding: 0; border-bottom: 0.5px solid var(--np-sep); }
-  .np-sidenav { display: flex; flex-wrap: wrap; gap: 4px; }
-  .np-sidenav ul, .np-sidenav li { display: contents; }
-  .np-group, .np-sub { display: none !important; }
-  .np-sidenav a { border-left: 0; border-bottom: 2px solid transparent; border-radius: 0; }
-  .np-sidenav a[aria-current] { border-bottom-color: var(--np-accent); }
-}
 
 /* Type: tight, bold headings against light text; H2 in capitals. */
 h1, h2, h3 {
@@ -369,4 +233,37 @@ th {
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
   .np-ring { animation: none; }
+}
+
+/* The kit's page layouts (nexpatch/layouts/, plan 045 D312): the heading
+   with the page's one primary action beside it, the facts of a record, and
+   a row of actions. */
+.np-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 24px;
+  margin-bottom: 1rem;
+}
+.np-head > h1 { margin: 0; }
+.np-facts {
+  display: grid;
+  grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr);
+  gap: 6px 24px;
+  margin: 0 0 1.5rem;
+}
+.np-facts dt { color: var(--np-muted); }
+.np-facts dd { margin: 0; }
+.np-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 1rem 0;
+}
+form .np-actions { margin-bottom: 0; }
+@media (max-width: 640px) {
+  .np-facts { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .np-facts dd { margin-bottom: 8px; }
 }
