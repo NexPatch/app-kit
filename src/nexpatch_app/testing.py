@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -151,3 +152,34 @@ def contrast_ratio(foreground: str, background: str) -> float:
 
     light, dark = sorted((luminance(foreground), luminance(background)), reverse=True)
     return (light + 0.05) / (dark + 0.05)
+
+
+# German says "Sie" (code guidelines): these forms of "du" never appear.
+_DU = re.compile(r"\b(du|dich|dir|dein|deine|deinen|deinem|deiner|deines)\b", re.IGNORECASE)
+
+
+def assert_words_complete(words: dict[str, dict[str, str]]) -> None:
+    """An app's ``WORDS`` are whole: ``de`` and ``en`` have the same keys, no
+    word is empty, and German says "Sie" (plan 042, D286). Raises
+    ``AssertionError`` naming what is wrong."""
+    problems = []
+    if not {"de", "en"} <= set(words):
+        raise AssertionError(f"WORDS needs de and en, has {sorted(words)}")
+    de, en = words["de"], words["en"]
+    if set(de) != set(en):
+        problems.append(
+            f"only in de: {sorted(set(de) - set(en))}; only in en: {sorted(set(en) - set(de))}"
+        )
+    empty = sorted(
+        f"{lang} {key}"
+        for lang in ("de", "en")
+        for key, text in words[lang].items()
+        if not str(text).strip()
+    )
+    if empty:
+        problems.append(f"empty words: {empty}")
+    du = sorted(key for key, text in de.items() if _DU.search(str(text)))
+    if du:
+        problems.append(f'German words that say "du", not "Sie": {du}')
+    if problems:
+        raise AssertionError("; ".join(problems))

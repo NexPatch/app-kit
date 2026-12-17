@@ -147,7 +147,7 @@ def test_the_installation_chooses_a_skin(monkeypatch):
         return templates.TemplateResponse(request, "page.html", {"app_name": cfg.name})
 
     html = TestClient(app).get("/").text
-    assert '<html lang="en" data-skin="client-light">' in html
+    assert '<html lang="en" data-skin="client-light"' in html
     skin = html.index('href="/_brand/skins/client-light.css"')
     assert html.index("/_brand/tokens.css") < skin < html.index("/_kit/app.css")
 
