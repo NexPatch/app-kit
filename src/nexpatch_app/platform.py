@@ -39,6 +39,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from nexpatch_app import config as appconfig
 from nexpatch_app import telemetry
@@ -144,6 +145,7 @@ def setup(
     config: appconfig.AppConfig | None = None,
     security_headers: bool = True,
     log_json: bool = True,
+    words=None,
 ) -> None:
     """Give a FastAPI app what every NexPatch app has (contract v2, D249):
 
@@ -167,6 +169,11 @@ def setup(
       NexPatch's brand: in production apphost answers ``/_brand/`` with the
       installation's brand kit before a request reaches the app;
     - the security headers above on every answer (unless the app sets its own);
+    - an error page for people: an HTTP error on a route a browser opened
+      (it accepts ``text/html``; not ``/_app/``, ``/api/``, ``/_kit/``,
+      ``/_brand/``, ``/static/``) answers ``nexpatch/error.html`` in the
+      installation's language instead of JSON; ``PageError(status, word)``
+      names the text (one of ``words``, the app's own, or the kit's);
     - the request id (``X-Request-Id``, taken or made, sent back) and JSON log
       lines on stdout (``log_json=False`` leaves logging alone). Start uvicorn
       with ``log_config=None`` so it keeps them.
@@ -206,6 +213,7 @@ def setup(
     app.add_api_route(WELL_KNOWN, well_known, methods=["GET"], include_in_schema=False)
     if config.contract >= 3 and config.kind == "container":
         _tools.mount(app, config)
+    app.add_exception_handler(StarletteHTTPException, _error_handler(words, config))
     app.mount(KIT_PATH, StaticFiles(directory=KIT_DIR), name="nexpatch-kit")
     app.mount(BRAND_PATH, StaticFiles(directory=BRAND_DIR), name="nexpatch-brand")
 
@@ -222,6 +230,65 @@ def setup(
     app.add_middleware(telemetry.TelemetryMiddleware, registry=metrics)
     if log_json:
         telemetry.configure_logging()
+
+
+# --- error pages for people (plan 042, F4) ----------------------------------
+
+# Routes that machines call: their errors stay JSON.
+MACHINE_PATHS = ("/_app/", "/api/", "/_kit/", "/_brand/", "/static/", "/.well-known/")
+
+
+class PageError(HTTPException):
+    """An error a person sees as a page: ``word`` is the key of its text in
+    the app's words or the kit's (default ``error_text_<status>``)."""
+
+    def __init__(self, status_code: int, word: str | None = None):
+        super().__init__(status_code=status_code, detail=word or f"error_text_{status_code}")
+        self.word = word
+
+
+def _wants_page(request: Request) -> bool:
+    path = request.url.path
+    if any(path.startswith(prefix) for prefix in MACHINE_PATHS):
+        return False
+    return "text/html" in request.headers.get("accept", "")
+
+
+def _error_handler(words, config: appconfig.AppConfig):
+    from fastapi.exception_handlers import http_exception_handler
+
+    from nexpatch_app import pages
+    from nexpatch_app.design import TEMPLATES_DIR, templates
+
+    kit_pages = []
+
+    async def handle(request: Request, exc: StarletteHTTPException):
+        if not _wants_page(request):
+            return await http_exception_handler(request, exc)
+        if not kit_pages:
+            try:
+                kit_pages.append(templates(TEMPLATES_DIR, words))
+            except ImportError:  # an app without the web extra: JSON as before
+                return await http_exception_handler(request, exc)
+        say = pages.Words(words)
+        known = exc.status_code if exc.status_code in (401, 403, 404, 409) else "other"
+        word = getattr(exc, "word", None)
+        text = say.get(word) if word else None
+        response = pages.render(
+            kit_pages[0],
+            request,
+            "nexpatch/error.html",
+            exc.status_code,
+            title=say[f"error_title_{known}"],
+            text=text or say[f"error_text_{known}"],
+            app_name=os.environ.get("APP_NAME") or config.name,
+            app_title=config.title,
+        )
+        for key, value in (exc.headers or {}).items():
+            response.headers[key] = value
+        return response
+
+    return handle
 
 
 def about(config: appconfig.AppConfig | None = None) -> dict[str, object]:

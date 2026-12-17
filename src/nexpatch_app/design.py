@@ -223,11 +223,16 @@ class NavGroup:
     items: tuple[NavItem, ...]
 
 
-def templates(directory: Path | str) -> Jinja2Templates:
+def templates(directory: Path | str, app_words=None) -> Jinja2Templates:
     """Jinja2 templates from the app's ``directory``, with the kit's
-    ``nexpatch/base.html`` next to them. Autoescape is on, as always."""
+    ``nexpatch/base.html`` and parts (``nexpatch/ui.html``) next to them.
+    Autoescape is on, as always. ``app_words`` (``{"de": {...}, "en": {...}}``)
+    are the app's own; every page gets ``say``, ``say_json``, ``|when`` and
+    ``|day`` (``nexpatch_app.pages``)."""
     from fastapi.templating import Jinja2Templates
     from jinja2 import ChoiceLoader, FileSystemLoader
+
+    from nexpatch_app import pages
 
     result = Jinja2Templates(directory=directory)
     result.env.loader = ChoiceLoader(
@@ -245,6 +250,7 @@ def templates(directory: Path | str) -> Jinja2Templates:
     menu = apps_menu()
     # apps_menu(user) in base.html: the person's part of the menu.
     result.env.globals["apps_menu"] = lambda user: menu_for(menu, user)
+    pages.install(result, app_words)
     return result
 
 

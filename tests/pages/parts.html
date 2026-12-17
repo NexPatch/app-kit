@@ -1,0 +1,13 @@
+{% extends "nexpatch/base.html" %}
+{% from "nexpatch/ui.html" import state_badge, empty, field, error_summary, decision with context %}
+{% block title %}{{ say.title_parts }}{% endblock %}
+{% block content %}
+  <h1>{{ say.title_parts }}</h1>
+  {{ error_summary(errors) }}
+  {% for s in states %}{{ state_badge(s) }}{% endfor %}
+  {{ empty(say.no_offers, "/new", say.new_offer) }}
+  {{ field("goal", say.goal, value=value, hint=say.goal_hint, error=error) }}
+  {{ decision("/jobs/1/approve", say.approve, say.approve_effect, checks) }}
+  <p class="when">{{ moment | when }}</p><p class="day">{{ moment | day }}</p>
+  <script type="application/json" id="words">{{ say_json("js_") }}</script>
+{% endblock %}

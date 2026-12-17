@@ -1,0 +1,72 @@
+{#- The kit's page parts (infra plan 042, contract/UX.md). Import them with
+    the page's context, so they speak its language:
+
+      {% from "nexpatch/ui.html" import state_badge, empty, field, error_summary, decision with context %}
+
+    Every part uses the kit's classes (app.css) and words (say); an app's
+    WORDS override a word by using the same key. -#}
+
+{#- An agent's or a job's state in words and its token (guide rule 6):
+    working turns a small ring (still under reduced motion), "needs you"
+    never moves. Known states: queued, running/working, needs_review/needs,
+    done, failed. -#}
+{%- macro state_badge(state) -%}
+{%- set kind = {"queued": "working", "running": "working", "working": "working", "needs_review": "needs", "needs": "needs", "done": "done", "failed": "failed"}.get(state, "working") -%}
+<span class="badge np-state np-state-{{ kind }}" data-state="{{ state }}">
+  {%- if kind == "working" %}<span class="np-ring" aria-hidden="true"></span>{% endif -%}
+  {{ say["state_" ~ state] }}</span>
+{%- endmacro -%}
+
+{#- An empty list: why it is empty, and the first action (a link). -#}
+{%- macro empty(text=None, href=None, label=None) -%}
+<div class="np-empty">
+  <p>{{ text or say.nothing_yet }}</p>
+  {%- if href and label %}<p><a class="button secondary" href="{{ href }}">{{ label }}</a></p>{% endif %}
+</div>
+{%- endmacro -%}
+
+{#- A form field with its label, hint and error; the value stays after an
+    error. kind: text, email, number, date, textarea. -#}
+{%- macro field(name, label, value="", hint="", error="", kind="text", required=True, maxlength=None, rows=3, placeholder="") -%}
+<div class="np-field{% if error %} np-field-error{% endif %}">
+  <label for="f-{{ name }}">{{ label }}{% if not required %} <span class="muted small">{{ say.optional }}</span>{% endif %}</label>
+  {%- if hint %}<p class="muted small" id="f-{{ name }}-hint">{{ hint }}</p>{% endif %}
+  {%- if error %}<p class="error" id="f-{{ name }}-error">{{ error }}</p>{% endif %}
+  {%- set described = ((("f-" ~ name ~ "-hint") if hint else "") ~ (" f-" ~ name ~ "-error" if error else "")) | trim %}
+  {%- if kind == "textarea" %}
+  <textarea id="f-{{ name }}" name="{{ name }}" rows="{{ rows }}"{% if required %} required{% endif %}{% if maxlength %} maxlength="{{ maxlength }}"{% endif %}{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{% if described %} aria-describedby="{{ described }}"{% endif %}{% if error %} aria-invalid="true"{% endif %}>{{ value or "" }}</textarea>
+  {%- else %}
+  <input id="f-{{ name }}" name="{{ name }}" type="{{ kind }}" value="{{ value or '' }}"{% if required %} required{% endif %}{% if maxlength %} maxlength="{{ maxlength }}"{% endif %}{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{% if described %} aria-describedby="{{ described }}"{% endif %}{% if error %} aria-invalid="true"{% endif %}>
+  {%- endif %}
+</div>
+{%- endmacro -%}
+
+{#- The problems of a form, at the top of the page (GOV.UK error summary):
+    errors is a list of (field name, text) or of texts. forms.js moves the
+    focus to it; every problem links to its field. -#}
+{%- macro error_summary(errors) -%}
+{%- if errors %}
+<div class="np-error-summary" role="alert" tabindex="-1" data-np-focus>
+  <h2>{{ say.problem }}</h2>
+  <ul>
+    {%- for e in errors %}
+    {%- if e is string %}<li>{{ e }}</li>{% else %}<li><a href="#f-{{ e[0] }}">{{ e[1] }}</a></li>{% endif %}
+    {%- endfor %}
+  </ul>
+</div>
+{%- endif %}
+{%- endmacro -%}
+
+{#- A decision that waits for a person (D49, D266): what to check, what
+    yes does, and one button that names the action. The form posts to
+    action; the button is the view's accent action. -#}
+{%- macro decision(action, verb, effect, checks=None, busy=None) -%}
+<div class="np-decision">
+  <h3>{{ say.check_before }}</h3>
+  <ul class="np-checks">{% for check in checks or [say.check_default] %}<li>{{ check }}</li>{% endfor %}</ul>
+  <p class="muted small">{{ effect }}</p>
+  <form method="post" action="{{ action }}" data-np-busy>
+    <button type="submit"{% if busy %} data-np-busy-label="{{ busy }}"{% endif %}>{{ verb }}</button>
+  </form>
+</div>
+{%- endmacro -%}

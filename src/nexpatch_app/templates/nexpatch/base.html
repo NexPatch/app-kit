@@ -6,8 +6,10 @@
       {% block content %}<h1>Offers</h1>{% endblock %}
       {% block scripts %}<script src="/static/offers.js"></script>{% endblock %}
 
-    The context has app_name (render() sets it), app_title and user
-    (platform.User or None); kit comes from design.templates().
+    The context has app_name (pages.render() sets it), app_title and user
+    (platform.User or None); kit, say and the |when filter come from
+    design.templates(). The page's parts are in nexpatch/ui.html; /_kit/forms.js
+    is loaded on every page (plan 042).
 
     The top bar and footer are the platform's shell (plan 020, D133), the
     same as home's, docs' and people's: the logo back to Home, then Home,
@@ -28,7 +30,8 @@
   {%- if item.external %} target="_blank" rel="noopener"{% endif %}>{{ item.label }}</a>
 {%- endmacro -%}
 <!doctype html>
-<html lang="{% block lang %}{{ kit.language }}{% endblock %}"{% if kit.skin %} data-skin="{{ kit.skin }}"{% endif %}>
+<html lang="{% block lang %}{{ kit.language }}{% endblock %}"{% if kit.skin %} data-skin="{{ kit.skin }}"{% endif %}
+  {%- if say is defined %} data-np-busy="{{ say.busy }}" data-np-copied="{{ say.copied }}" data-np-copy-failed="{{ say.copy_failed }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -133,6 +136,9 @@
       {% block footer %}{% endblock %}
     </nav>
   </footer>
+  {#- The kit's form behaviour (busy buttons, option rules, copy, focus on
+      the error summary): /_kit/forms.js, on every page. -#}
+  <script src="{{ kit.path }}/forms.js" defer></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>
