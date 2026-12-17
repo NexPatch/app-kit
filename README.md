@@ -397,6 +397,45 @@ turns the page's `<link href="/_brand/tokens.css">`, `/_kit/*.css`,
 `/_kit/send.js` and `/_brand/*.svg` into inline `<style>`, `<script>` and
 `data:` URLs (without the font).
 
+## Pages people find natural: words, time, parts, errors (plan 042)
+
+What every container page needs beyond the shell comes from the kit, so an
+app uses it instead of writing its own (infra plan 042, D285, D286; the
+rules: `contract/UX.md`):
+
+```python
+from nexpatch_app import design, pages, platform
+from app.words import WORDS  # {"de": {...}, "en": {...}}, same keys, German says "Sie"
+
+templates = design.templates(HERE / "templates", app_words=WORDS)
+platform.setup(app, config=CONFIG, words=WORDS)
+
+
+@app.get("/")
+def home(request: Request):
+    return pages.render(templates, request, "index.html", offers=offers.recent())
+```
+
+| In a page | What |
+|---|---|
+| `{{ say.start }}` | a word in the installation's language (`NEXPATCH_LANGUAGE`): the app's `WORDS`, then the kit's page words (`pages.UI_WORDS`), then the shell's |
+| `{{ moment \| when }}`, `{{ moment \| day }}` | the company's time (`NEXPATCH_TIMEZONE`, default Europe/Berlin), the language's format |
+| `{{ say_json("js_") }}` | the `js_*` words as JSON for `<script type="application/json">` (the page allows no inline script) |
+| `{% from "nexpatch/ui.html" import state_badge, empty, field, error_summary, decision with context %}` | the parts: an agent's state in words and its token (working turns, "needs you" never moves), an empty list with its first action, a field that keeps its value and says its error, the error summary at the top, a decision that names its effect |
+| `<form data-np-busy>`, `<select data-np-only-with>`, `data-np-copy` | `/_kit/forms.js`, on every page: the button answers at once and takes no second click, an option only with another field's value, copy with a status line |
+
+The rules these blocks serve are [contract/UX.md](contract/UX.md);
+`nexpatch-app check` reports what it can see of them as `warning: UX <rule>`
+(firm ones become errors for contract 3 with the release planned for
+2027-02-01).
+
+A browser that opens a page and meets an HTTP error gets `nexpatch/error.html`
+in its language, never JSON; `raise platform.PageError(404)` or
+`PageError(403, "not_yours")` names the text. Routes under `/_app/`, `/api/`,
+`/_kit/`, `/_brand/` and `/static/` keep JSON errors. In tests,
+`testing.assert_words_complete(WORDS)` refuses differing keys, empty words and
+"du"; `testing.contrast_ratio(fg, bg)` measures a token pair.
+
 ## CI: one entry point
 
 Every app has one workflow file, `.github/workflows/app.yml`:

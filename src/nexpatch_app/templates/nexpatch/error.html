@@ -1,0 +1,9 @@
+{#- The page a person sees for an error (platform.setup, plan 042 F4): what
+    happened and what to do, in the installation's language, never JSON. -#}
+{% extends "nexpatch/base.html" %}
+{% block title %}{{ say.error_prefix }}{{ title }}{% endblock %}
+{% block content %}
+  <h1>{{ title }}</h1>
+  <p>{{ text }}</p>
+  <p><a class="button secondary" href="/">{{ say.to_start }}</a></p>
+{% endblock %}

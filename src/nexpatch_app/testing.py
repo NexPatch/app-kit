@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -135,3 +136,50 @@ class FakeAgents:
                 },
             )
         return httpx.Response(404, json={"error": {"message": "not found"}})
+
+
+def contrast_ratio(foreground: str, background: str) -> float:
+    """The WCAG 2 contrast ratio of two ``#rrggbb`` colours (1.0 to 21.0).
+
+    The style guide's rule 8 asks every text for 4.5:1. Apps and the kit use
+    it in tests over the installation's tokens, never to pick colours (D213).
+    """
+
+    def luminance(value: str) -> float:
+        channels = [int(value.lstrip("#")[i : i + 2], 16) / 255 for i in (0, 2, 4)]
+        r, g, b = (c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    light, dark = sorted((luminance(foreground), luminance(background)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
+# German says "Sie" (code guidelines): these forms of "du" never appear.
+_DU = re.compile(r"\b(du|dich|dir|dein|deine|deinen|deinem|deiner|deines)\b", re.IGNORECASE)
+
+
+def assert_words_complete(words: dict[str, dict[str, str]]) -> None:
+    """An app's ``WORDS`` are whole: ``de`` and ``en`` have the same keys, no
+    word is empty, and German says "Sie" (plan 042, D286). Raises
+    ``AssertionError`` naming what is wrong."""
+    problems = []
+    if not {"de", "en"} <= set(words):
+        raise AssertionError(f"WORDS needs de and en, has {sorted(words)}")
+    de, en = words["de"], words["en"]
+    if set(de) != set(en):
+        problems.append(
+            f"only in de: {sorted(set(de) - set(en))}; only in en: {sorted(set(en) - set(de))}"
+        )
+    empty = sorted(
+        f"{lang} {key}"
+        for lang in ("de", "en")
+        for key, text in words[lang].items()
+        if not str(text).strip()
+    )
+    if empty:
+        problems.append(f"empty words: {empty}")
+    du = sorted(key for key, text in de.items() if _DU.search(str(text)))
+    if du:
+        problems.append(f'German words that say "du", not "Sie": {du}')
+    if problems:
+        raise AssertionError("; ".join(problems))

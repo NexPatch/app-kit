@@ -218,6 +218,15 @@ from site.toml; lowercase letters, digits and `-`): `base.html` sets
 installation's brand as it is. Changing the brand or the skin changes every
 app at once, with no app release.
 
+## The UX standard
+
+Every app also follows the UX standard in [UX.md](UX.md) (infra plan 042,
+D284): rules for apps that feel natural, give feedback and stay lean, each
+held by the kit's building blocks, by `nexpatch-app check` (`warning: UX
+<rule>`) or by a person in review. The firm checks become errors for
+contract 3 with the kit release planned for 2027-02-01 (D287); until then
+they warn.
+
 ## Needs and grants
 
 An app **declares** `needs`; a person **grants** them in `site.toml`
