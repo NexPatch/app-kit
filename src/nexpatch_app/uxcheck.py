@@ -481,6 +481,17 @@ def app_routes(folder: Path) -> list[Route]:
                 route = _const_str(node.args[1])
                 if route:
                     out.append(Route("/" + route.strip("/"), where, (), True))
+            elif (
+                name == "mount"
+                and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "briefing"
+            ):
+                # The briefing engine's Today page (nexpatch_app.briefing.mount).
+                given = next((k.value for k in node.keywords if k.arg == "path"), None)
+                route = _const_str(given) if given is not None else "/"
+                if route:
+                    out.append(Route(route, where, (), True))
     return [r for r in out if not r.path.startswith(_MACHINE_PREFIXES)]
 
 
@@ -617,6 +628,7 @@ def frame_findings(folder: Path, cfg) -> list[Finding]:
             out.append(Finding("S2", "app.toml", f"pages {page.path}: no route answers it", True))
     words = _app_words(folder)
     if words is not None:
+        from nexpatch_app.briefing.words import WORDS as BRIEFING_WORDS
         from nexpatch_app.design import WORDS as SHELL_WORDS
         from nexpatch_app.pages import UI_WORDS
 
@@ -631,6 +643,7 @@ def frame_findings(folder: Path, cfg) -> list[Finding]:
                 if key not in (words.get(lang) or {})
                 and key not in UI_WORDS.get(lang, {})
                 and key not in SHELL_WORDS.get(lang, {})
+                and key not in BRIEFING_WORDS.get(lang, {})
             ]
             if missing:
                 out.append(

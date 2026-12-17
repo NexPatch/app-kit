@@ -641,3 +641,14 @@ def test_a_page_matches_its_paths():
     assert page.matches("/posts/42") and not page.matches("/posts") and not page.matches("/posts/")
     assert appconfig.Page("/", "o", "page").matches("/")
     assert page.pattern == "/posts/{}"
+
+
+def test_a_briefing_app_declares_its_today_page(tmp_path):
+    """briefing.mount draws the page; its words are the engine's (no app words)."""
+    toml = APP_TOML.split("[nav]")[0] + '[[pages]]\npath = "/"\nwords = "today"\nlayout = "page"\n'
+    main = """
+        from nexpatch_app import briefing
+        briefing.mount(app, WEEK, templates=templates)
+    """
+    folder = _app(tmp_path, toml, main, words={"de": {}, "en": {}})
+    assert _findings(folder) == []
