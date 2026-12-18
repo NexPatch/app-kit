@@ -131,11 +131,18 @@
 {%- endmacro -%}
 
 {#- One link of the side bar, and its children (a page's parts). -#}
-{%- macro _side_link(item) -%}
+{#- A link of the side bar. With shell.icons (the sprite's path, an app's
+    kit sets it; plan 051) a page's icon is drawn in the guide's tile before
+    its label; a name the sprite lacks (shell.icon_names) draws the hexagon. -#}
+{%- macro _side_link(item, shell={}) -%}
+{%- set sprite = shell.icons | default('') -%}
 <a href="{{ item.href }}"
   {%- if item.current | default(false) %} aria-current="page"{% endif %}
   {%- for k, v in item.data | default([], true) %} data-{{ k }}="{{ v }}"{% endfor %}
-  {%- if item.external | default(false) %} target="_blank" rel="noopener"{% endif %}>{{ item.label }}</a>
+  {%- if item.external | default(false) %} target="_blank" rel="noopener"{% endif %}>
+  {%- if sprite and item.icon | default('') -%}
+  <span class="np-icon-tile np-side-icon"><svg class="np-icon" aria-hidden="true" focusable="false"><use href="{{ sprite }}#{{ item.icon if item.icon in shell.icon_names | default([]) else 'hexagon' }}"></use></svg></span>
+  {%- endif %}{{ item.label }}</a>
 {%- endmacro -%}
 
 {#- The app's own pages: one side bar in every app (a row of tabs on
@@ -151,7 +158,7 @@
     {%- endif %}
     <ul>
       {%- for item in group['items'] %}
-      <li>{{ _side_link(item) }}
+      <li>{{ _side_link(item, shell) }}
         {%- set children = item.children | default([], true) %}
         {%- if children %}
         <ul class="np-sub"{% if item.list_id | default('') %} id="{{ item.list_id }}"{% endif %}>

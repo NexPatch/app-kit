@@ -432,6 +432,24 @@
           }
         }
       }
+    },
+    "look": {
+      "description": "Contract 3, container only, optional (plan 051, D365, D367): how the app's pages look. artwork: a key of the installation's [[brand.artwork]] (the artwork's own key, else its file name without the extension, such as bioai-flock); apphost looks it up and passes the picture and its credit as NEXPATCH_LOOK, and the kit draws it in the picture band (an unknown key: the glow instead). density: comfortable (the default) or compact, for tables of many rows. Becomes the image label look (artwork=<key>,density=<density>).",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "artwork": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+        },
+        "density": {
+          "enum": [
+            "comfortable",
+            "compact"
+          ]
+        }
+      }
     }
   },
   "allOf": [
@@ -525,6 +543,11 @@
             {
               "required": [
                 "views"
+              ]
+            },
+            {
+              "required": [
+                "look"
               ]
             }
           ]
@@ -625,6 +648,11 @@
             {
               "required": [
                 "views"
+              ]
+            },
+            {
+              "required": [
+                "look"
               ]
             }
           ]

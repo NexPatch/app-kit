@@ -77,6 +77,23 @@ layouts `gallery` and `workspace`, and the agent in the app.
 
 The page pictures of a pull request (app.yml, check run `pages`, report only) name a page that uses less than half the frame's width on a 1920 px screen (D370): a wide screen should not look empty. A `form` keeps its width; an empty state is not measured.
 
+## The look
+
+From infra plan 051 (D365): the style guide's parts are the kit's, so every
+app has them at once and no app styles itself (D213). The calm rules above
+stay: colour and pictures only where they carry meaning (L6).
+
+| Part | How |
+|---|---|
+| Glass over the glow at the guide's strength; the guide's hairline on cards | Kit (`app.css`, `look.css`) |
+| The section header: the H2 on the left, its sentence on the right, stacked on phones | Kit (`section_head`) |
+| A picture band on the overview: the installation's artwork, dimmed, with its credit line (D242); the glow without one | Kit (`picture_band`, `[look] artwork`), review (one band, on the overview) |
+| Lucide line icons in the guide's square tile; no other icon set, no emoji as icons | Kit (`icon_tile`, `icon`), review |
+| The hex motif behind empty states and the band, never behind text | Kit (`look.css`) |
+| Agent states in their colours wherever an agent or a job shows (F3) | Kit (`state_badge`, `data-np-state`) |
+| Media first: a gallery's cards are posters; a video previews without sound only while hovered or focused, never with reduced motion (L6, N7) | Kit (`poster`, `/_kit/look.js`) |
+| Tables of many rows in `compact` density | Kit (`[look] density`), review |
+
 ## Agents in the app
 
 From Microsoft's Guidelines for Human-AI Interaction (Amershi et al. 2019,

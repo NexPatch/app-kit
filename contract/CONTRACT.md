@@ -63,6 +63,10 @@ panel = true                          # optional (plan 051): the agent panel in 
 name = "offers"
 layout = "table"                      # card, table, state, job or media; or template = "app/views/x.html"
 
+[look]                                # container only, optional (plan 051)
+artwork = "bioai-flock"               # a key of the installation's [[brand.artwork]]
+density = "compact"                   # or "comfortable" (the default)
+
 [data]
 personal = false
 owns = ["offers"]
@@ -96,6 +100,7 @@ icon = "file-text"                    # optional (plan 051): a Lucide icon for t
 | `needs` | all | container | any of `database`, `volume`, `model`, `agents` |
 | `[[provides]]` | 3 | container | see [Provided tools](#provided-tools); `effect`, `job` and `view` (optional): [The agent's face](#the-agents-face) |
 | `[agent]`, `[[views]]` | 3 (optional) | container | see [The agent's face](#the-agents-face) |
+| `[look]` | 3 (optional) | container | see [The look](#the-look) |
 | `[data]` | 3 (required) | all | see [Data rules](#data-rules) |
 | `[[pages]]`, `[nav]` | 3 (optional) | container | see [Pages and navigation](#pages-and-navigation) |
 | `audience`, `recipient`, `fields` | all | static | see [Static apps](#static-apps) |
@@ -123,13 +128,16 @@ arguments.
 | `provides` | 3 | the names of `[[provides]]`, comma-separated in app.toml's order; empty for none |
 | `agent` | 3, with an agent's face | `state` and `guide`, those `[agent]` sets, comma-separated in that order; empty for none |
 | `views` | 3, with an agent's face | the names of `[[views]]`, comma-separated in app.toml's order; empty for none |
+| `look` | 3, with `[look]` | `artwork=<key>` and `density=<density>`, those `[look]` sets, comma-separated in that order (`artwork=bioai-flock,density=compact`) |
 | `kit` | all, from app-kit 1.14 | the nexpatch-app version the image runs (`nexpatch-app labels --kit`; app.yml adds it, not the Dockerfile) |
 | `warnings` | all, from app-kit 1.14 | the number of `nexpatch-app check` warnings at the build (app.yml) |
 
 `agent` and `views` (plan 049) are carried only by an app with an agent's face
 (`[agent]` or `[[views]]`), so an app without one keeps its Dockerfile; an app
 that gets one adds `APP_AGENT APP_VIEWS` to both `ARG` lines and the two
-labels. apphost reads a missing one as none.
+labels. apphost reads a missing one as none. `look` (plan 051) is carried
+only by an app with `[look]`, the same way: such an app adds `APP_LOOK` to
+both `ARG` lines and the label `ai.nexpatch.app.look="$APP_LOOK"`.
 
 `kit` and `warnings` (plan 045, D315) are not app.toml's: they let apphost's
 `/_status/` show how far each app's kit is behind and how many warnings it
@@ -305,6 +313,41 @@ block `cards` and a `workspace` page its block `work` and has a panel
 (`[agent] panel = true` or its own block `panel`) (S8); `[agent] panel =
 true` needs `state = true` (S9); `check --live` finds `[look] artwork` among
 the installation's artwork in `/_brand/brand.json` (S10).
+
+## The look
+
+Contract 3, container apps, optional (infra plan 051, D365, D367). The style
+guide's parts are the kit's: the section header, Lucide icons in the guide's
+tile, the hex motif, agent-state colours, media-first cards and the picture
+band (README, "The look"). An app **declares** which picture fits its pages
+and how dense its tables are; the **installation** decides what that picture
+is; the kit draws it.
+
+| Key | Rule |
+|---|---|
+| `[look] artwork` | a key of the installation's `[[brand.artwork]]`: the artwork's own `key`, else its file name without the extension (`bioai-flock` for `bioai-flock.webp`); `^[a-z0-9][a-z0-9-]{0,39}$`. The picture of the band at the top of the overview (`picture_band`). `check --live` warns when the installation has no such artwork (S10) |
+| `density` | `comfortable` (the default) or `compact`, for tables and lists of many rows |
+
+At least one of them. apphost reads the label `look`, looks the key up in the
+installation's `[[brand.artwork]]` and gives the app what it found as
+`NEXPATCH_LOOK`, one line of JSON:
+
+```json
+{"artwork": {"src": "/_brand/artwork/bioai-flock.webp",
+             "alt": "Silhouetted birds on pixelated branches, linked by neon green lines",
+             "credit": "Georgina Leeuwendal / Better Images of AI / Pandemonium (Stochastic Flock) / CC BY 4.0"},
+ "density": "compact"}
+```
+
+| Key | Rule |
+|---|---|
+| `artwork` | left out or `null` when the app names none or the installation has no such key; else `src` (a path under `/_brand/artwork/`, a `.webp`, `.avif`, `.jpg` or `.png` file), `alt` and `credit` (each one line of 1 to 300 characters; the credit exactly as the brand kit gives it, D242) |
+| `density` | as `[look] density`, or left out |
+
+The kit checks the value and ignores what breaks the shape: then there is no
+picture, and the band shows the glow. Without the variable (a test, a local
+run, an installation that has not set it yet) the band shows the glow too,
+and the density is app.toml's. An app never names a file or a credit itself.
 
 ## The UX standard
 
@@ -683,6 +726,13 @@ then the steps above.
   `kit_agent_messages`.
 - The checks S8–S10 warn; errors for contract 3 from 2027-02-01. No new
   contract: all of it is optional in 3.
+
+### The look (plan 051, D365, D367, additive)
+
+- [The look](#the-look): optional `[look]` (`artwork`, `density`) in
+  contract 3; the label `look`, only for an app with `[look]`;
+  `NEXPATCH_LOOK` from apphost.
+- No new contract: all of it is optional in 3.
 
 ### Apps for agents (plan 049, D345–D351, additive)
 

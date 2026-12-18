@@ -9,6 +9,7 @@ NexPatch app (NexPatch/app-kit, infra plans 030 and 036).
 | ``tools`` | contract v3's provided tools, ``call_tool`` and the data endpoints | ``[web]`` |
 | ``db`` | the app's SQL migrations | psycopg (the app's) |
 | ``design`` | base layout, tokens and CSS (``nexpatch/1``); ``bundle`` for static pages | ``[web]`` for templates |
+| ``look`` | the look of an app's pages (plan 051): ``NEXPATCH_LOOK``, ``[look]`` density, the icons | standard library |
 | ``send`` | the send button of static apps | standard library |
 | ``briefing`` | briefing apps: week.toml, cards, the Today page (infra plan 031) | ``[web]`` |
 | ``pages`` | words in the installation's language (``say``), ``|when``, ``render`` (infra plan 042) | ``[web]`` |

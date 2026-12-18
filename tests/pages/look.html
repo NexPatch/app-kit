@@ -1,0 +1,17 @@
+{% extends "nexpatch/base.html" %}
+{% from "nexpatch/ui.html" import empty with context %}
+{% from "nexpatch/look.html" import icon, icon_tile, picture_band, poster with context %}
+{% block content %}
+  <h1>Look</h1>
+  {% if band == "plain" %}{{ picture_band() }}{% endif %}
+  {% if band == "tall" %}{% call picture_band("Hand over the routine.", "Posts made by Iris <b>.") %}<a class="button secondary" href="/brand">Brand kit</a>{% endcall %}{% endif %}
+  <p id="tiles">{{ icon_tile("layout-template") }}{{ icon_tile("hand", "Needs you", tone="needs") }}{{ icon_tile("no-such-icon", tone="loud", size="large") }}</p>
+  <p id="icon">{{ icon("film") }}</p>
+  <div id="posters">
+    {% call poster("Agent team teaser", "/templates/teaser", image="/templates/teaser/preview.png", video="/templates/teaser/clip.mp4", meta="Video · 15 to 20 seconds", ratio="9x16", state="needs_review") %}
+      <a class="button secondary" href="/make?template=teaser">Make a video from it</a>
+    {% endcall %}
+    {{ poster("Title card", ratio="wide", fallback_icon="layout-template") }}
+  </div>
+  {{ empty("Nothing waits.", icon="inbox") }}
+{% endblock %}

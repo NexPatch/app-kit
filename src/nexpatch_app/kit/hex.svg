@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="55.43" height="96" viewBox="0 0 55.43 96">
+<!-- The hex motif of the style guide (plan 051, D365): one cell of the grid,
+     a mask for look.css (.np-hex). Only its shape counts, not its colour. -->
+<path d="M27.71 0L55.43 16V48L27.71 64L0 48V16ZM27.71 64V96" fill="none" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"/>
+</svg>

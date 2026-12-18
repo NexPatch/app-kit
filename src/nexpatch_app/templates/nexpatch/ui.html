@@ -6,6 +6,8 @@
     Every part uses the kit's classes (app.css) and words (say); an app's
     WORDS override a word by using the same key. -#}
 
+{%- import "nexpatch/look.html" as look_ui with context -%}
+
 {#- An agent's or a job's state in words and its token (guide rule 6):
     working turns a small ring (still under reduced motion), "needs you"
     never moves. Known states: queued, running/working, needs_review/needs,
@@ -39,9 +41,12 @@
 </div>
 {%- endmacro -%}
 
-{#- An empty list: why it is empty, and the first action (a link). -#}
-{%- macro empty(text=None, href=None, label=None) -%}
+{#- An empty list: why it is empty, and the first action (a link). The hex
+    motif sits beside it (look.css); icon puts a Lucide icon on it
+    (nexpatch/look.html icon_tile, plan 051). -#}
+{%- macro empty(text=None, href=None, label=None, icon=None) -%}
 <div class="np-empty">
+  {%- if icon %}{{ look_ui.icon_tile(icon) }}{% endif %}
   <p>{{ text or say.nothing_yet }}</p>
   {%- if href and label %}<p><a class="button secondary" href="{{ href }}">{{ label }}</a></p>{% endif %}
 </div>
