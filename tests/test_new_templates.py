@@ -5,6 +5,7 @@ import hashlib
 import io
 import shutil
 import tarfile
+from pathlib import Path
 
 import pytest
 
@@ -295,3 +296,64 @@ def test_a_templates_pages_go_into_app_toml(tmp_path):
     text = (target / "app.toml").read_text()
     assert text.index("[nav]") < text.index("[[pages]]")
     assert "nexpatch-app page add" in text
+
+
+def _face_templates(tmp_path):
+    """The fixture with an agent's face in pages.toml (plan 049)."""
+    root = tmp_path / "templates"
+    shutil.copytree(Path(__file__).parent / "fixtures" / "app-template", root)
+    with (root / "templates/web/pages.toml").open("a", encoding="utf-8") as f:
+        f.write('\n[agent]\nstate = true\nguide = "agent.md"\n\n[[views]]\nname = "state"\n')
+        f.write('layout = "state"\n\n[[provides]]\nname = "latest_notes"\n')
+        f.write('description = "The newest notes"\neffect = "read"\n')
+    jobs_pages = (root / "templates/jobs/pages.toml").read_text(encoding="utf-8")
+    (root / "templates/jobs/pages.toml").write_text(
+        'views = [{name = "state", layout = "state"}, {name = "job", layout = "job"}]\n'
+        'provides = [{name = "start_example", description = "Start a job", effect = "change",'
+        ' job = "example", view = "job"}]\n\n' + jobs_pages,
+        encoding="utf-8",
+    )
+    (root / "overlays/briefing/pages.toml").write_text(
+        "# The briefing overlay keeps the guide only: no state, no views, no tools.\n"
+        'views = []\nprovides = []\n\n[agent]\nguide = "agent.md"\n',
+        encoding="utf-8",
+    )
+    return root
+
+
+def test_a_templates_agent_face_goes_into_app_toml(tmp_path):
+    """[agent], [[views]] and [[provides]] of pages.toml (plan 049): each from
+    the last layer that names it, written into app.toml with the labels."""
+    source = str(_face_templates(tmp_path))
+    code, target = _new(tmp_path, "--source", source, name="web-face")
+    assert code == 0
+    cfg = appconfig.load(target / "app.toml")
+    assert (cfg.agent.state, cfg.agent.guide) == (True, "agent.md")
+    assert [(v.name, v.layout) for v in cfg.views] == [("state", "state")]
+    assert [(t.name, t.effect) for t in cfg.provides] == [("latest_notes", "read")]
+    assert cfg.labels()["ai.nexpatch.app.agent"] == "state,guide"
+    assert not (target / "pages.toml").exists()
+
+    code, target = _new(tmp_path, "--source", source, "--template", "jobs", name="jobs-face")
+    cfg = appconfig.load(target / "app.toml")
+    # jobs names views and provides: they replace web's whole; [agent] stays web's.
+    assert cfg.view_names == ("state", "job")
+    assert [(t.name, t.effect, t.job, t.view) for t in cfg.provides] == [
+        ("start_example", "change", "example", "job")
+    ]
+    assert cfg.agent.state is True
+    assert 'effect = "change"' in (target / "app.toml").read_text()
+
+    code, target = _new(tmp_path, "--source", source, "--briefing", name="brief-face")
+    cfg = appconfig.load(target / "app.toml")
+    # An empty list removes the views and the tools; the later [agent] replaces web's.
+    assert (cfg.agent.state, cfg.agent.guide) == (False, "agent.md")
+    assert cfg.views == () and cfg.provides == ()
+
+
+def test_a_template_without_a_face_writes_none(tmp_path):
+    code, target = _new(tmp_path, name="plain")
+    assert code == 0
+    cfg = appconfig.load(target / "app.toml")
+    assert cfg.agent is None and not cfg.has_agent_face
+    assert "[agent]" not in (target / "app.toml").read_text()

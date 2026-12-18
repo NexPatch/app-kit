@@ -67,9 +67,13 @@ MANIFEST_FORMAT = 1
 DOWNLOAD_LIMIT = 50 * 1024 * 1024
 # The contract `new` writes when template.toml names none (app-template 1.0.x).
 MANIFEST_DEFAULT_CONTRACT = 2
-# A layer's or overlay's pages (plan 045): [nav] and [[pages]] that `new`
-# writes into the app's app.toml (contract 3), in layer order.
+# A layer's or overlay's part of app.toml (contract 3), in layer order: [nav]
+# and [[pages]] (plan 045) and the agent's face, [agent], [[views]] and
+# [[provides]] (plan 049), which `new` writes into the app's app.toml.
 PAGES_FILE = "pages.toml"
+# The agent's face in pages.toml: a later layer that names one replaces the
+# earlier layer's whole table or list; an empty one (`views = []`) removes it.
+FACE_KEYS = ("agent", "views", "provides")
 
 
 def today() -> dt.date:
@@ -183,6 +187,7 @@ def _v3_tables(cfg: appconfig.AppConfig) -> list[str]:
                 "# [[provides]]",
                 '# name = "list_customers"',
                 '# description = "Customers with open projects"',
+                '# effect = "read"   # read, change or outside (plan 049): outside waits for a person',
                 "",
             ]
     data = cfg.data or appconfig.DataRules()
@@ -364,11 +369,14 @@ def template_pages(
 ) -> dict:
     """The [nav] and [[pages]] of a template's layers and overlays
     (``pages.toml`` in each, in order): a later page with the same path
-    replaces an earlier one, groups are kept in order of first mention."""
+    replaces an earlier one, groups are kept in order of first mention. Also
+    the agent's face (plan 049): ``[agent]``, ``[[views]]`` and
+    ``[[provides]]``, each taken whole from the last layer that names it."""
     folders = list(manifest.templates[template].layers)
     folders += [o.path for n, o in manifest.overlays.items() if n in overlays]
     pages: dict[str, dict] = {}
     groups: list[str] = []
+    face: dict[str, object] = {}
     for folder in folders:
         path = manifest.root / folder / PAGES_FILE
         if not path.is_file():
@@ -384,11 +392,15 @@ def template_pages(
             if isinstance(page, dict) and isinstance(page.get("path"), str):
                 pages.pop(page["path"], None)
                 pages[page["path"]] = page
+        for key in FACE_KEYS:
+            if key in data:
+                face[key] = data[key]
     out: dict = {}
     if pages:
         out["pages"] = list(pages.values())
     if groups:
         out["nav"] = {"groups": groups}
+    out |= {key: value for key, value in face.items() if value}
     return out
 
 
@@ -568,7 +580,8 @@ def new_config(
     """A new app's app.toml for ``template``, of ``contract`` (2 or 3; 3 gets
     tier internal, review_by today + 180 days and an empty [data]; a briefing
     app keeps each person's page, so its [data] is personal, D258). ``pages``:
-    the template's [nav] and [[pages]] (``template_pages``, contract 3)."""
+    the template's [nav] and [[pages]] and its agent's face (``template_pages``,
+    contract 3)."""
     if template not in appconfig.TEMPLATES:
         raise appconfig.AppTomlError(f"template {template!r}: one of {list(appconfig.TEMPLATES)}")
     kind = "static" if template == "page" else "container"
