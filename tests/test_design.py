@@ -55,12 +55,21 @@ def test_the_kit_has_no_colour_values(path):
     assert not COLOUR.search(text), f"{path.name}: {COLOUR.search(text).group(0)}"
 
 
+# The frame's layout tokens (plan 051, D364): not in the brand's tokens.css;
+# every use carries the kit's default, and an installation may set them.
+LAYOUT_TOKENS = {"--np-frame", "--np-gutter"}
+
+
 def test_the_kit_uses_only_brand_tokens():
-    used = set()
+    css = ""
     for name in ("app.css", "shell.css", "view.css", "agent.css"):
-        used |= set(re.findall(r"var\((--[a-z0-9-]+)", (design.KIT_DIR / name).read_text()))
+        css += (design.KIT_DIR / name).read_text()
+    used = set(re.findall(r"var\((--[a-z0-9-]+)", css))
     defined = set(re.findall(r"(--np-[a-z0-9-]+):", (design.BRAND_DIR / "tokens.css").read_text()))
-    assert used <= defined, used - defined
+    assert used - LAYOUT_TOKENS <= defined, used - LAYOUT_TOKENS - defined
+    for token in LAYOUT_TOKENS:
+        uses = re.findall(rf"var\({token}(,?)", css)
+        assert uses and all(uses), f"{token} without the kit's default"
 
 
 @pytest.fixture

@@ -64,7 +64,7 @@ now, errors for a contract-3 app from 2027-02-01, with the rules above.
 | **S4** A page's template extends the layout it declares (`nexpatch/layouts/<layout>.html`, directly or through another page) | Check |
 | **S5** No frame of its own: no `<header>` or `<footer>` in a page or front end, no side bar of its own, no `app_nav` in code | Check, kit (`front_end`) |
 | **S6** No page inside a page: no `<iframe>`, `<frame>`, `<object>` or `<embed>` of one of our pages (a relative path, `/_brand/…`); link to it, it opens as its own page. A picture, PDF or video file is fine | Check (a literal `src`/`data`; remote sources are N3's) |
-| **S7** The frame keeps its width: an app's CSS never sizes the shell's containers (`main`, `.np-with-side`, `.np-layout`, `.np-wrap`, `.np-bar`, `.np-foot`, `.np-side`: `width`, `max-width`, `min-width`, `grid-template-columns`), nor adds a class to `<main>` (`main_more`, `main_class`) to do so; it sizes what is inside `.np-page`. Print styles are fine | Check |
+| **S7** The frame keeps its width: an app's CSS never sizes the shell's containers (`main`, `.np-with-side`, `.np-layout`, `.np-wrap`, `.np-bar`, `.np-foot`, `.np-side`: `width`, `max-width`, `min-width`, `grid-template-columns`), nor adds a class to `<main>` (`main_more`, `main_class`) to do so; it sizes what is inside `.np-page`. The frame's width is the kit's (`--np-frame`, plan 051) or the installation's, the same in every app. Print styles are fine | Check |
 
 From infra plan 051 (D366, D368, D370), with the same strictness: the
 layouts `gallery` and `workspace`, and the agent in the app.

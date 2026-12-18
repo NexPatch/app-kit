@@ -718,3 +718,62 @@ def test_the_shell_keeps_its_place_against_an_apps_css():
     assert re.search(r"\.np-bar details,\s*\.np-bar summary \{\s*margin: 0;\s*padding: 0;", css)
     nav = css[css.index(".np-nav,\n.np-lang {") :]
     assert "align-items: center;" in nav[: nav.index("}")]
+
+
+# --- the frame's width and the guide's section header (plan 051, D364, D365) ---------
+
+
+def test_the_frame_has_one_width_for_bar_pages_and_footer():
+    """One token for the top bar, an app's pages and the footer, so they line
+    up; the whole window up to 1920 px (D364), an installation may set it."""
+    shell = (design.KIT_DIR / "shell.css").read_text()
+    app = (design.KIT_DIR / "app.css").read_text()
+    assert "1040px" not in shell and "1040px" not in app
+    wrap = shell[shell.index(".np-bar .np-wrap,\n.np-foot .np-wrap {") :]
+    assert "max-width: var(--np-frame, 1920px);" in wrap[: wrap.index("}")]
+    side = shell[shell.index("main.np-with-side {") :]
+    assert "max-width: var(--np-frame, 1920px);" in side[: side.index("}")]
+    assert "main.wide { max-width: var(--np-frame, 1920px); }" in app
+
+
+def test_text_keeps_a_measure_and_a_form_its_width():
+    app = (design.KIT_DIR / "app.css").read_text()
+    assert ".np-page p { max-width: 72ch; }" in app
+    assert '.np-head[data-np-layout="form"] ~ * { max-width: 46rem; }' in app
+    # Nothing stretches across a 1920 px frame: tables size to their columns,
+    # an empty state stays a note, parts go side by side in .np-grid.
+    assert ".np-page table { width: auto; min-width: min(100%, 48rem); max-width: 100%; }" in app
+    assert ".np-page .np-empty, .np-page .np-error-summary { max-width: 46rem; }" in app
+    grid = app[app.index(".np-grid {") :]
+    assert "repeat(auto-fit, minmax(min(100%, 20rem), 1fr))" in grid[: grid.index("}")]
+    # Pages without a side bar (contract 2) keep their reading width.
+    main = app[app.index("main {") :]
+    assert "max-width: 46rem;" in main[: main.index("}")]
+
+
+def test_the_glow_is_as_strong_as_the_guides():
+    body = (design.KIT_DIR / "app.css").read_text()
+    body = body[body.index("body {") :]
+    body = body[: body.index("}")]
+    strengths = re.findall(r"var\(--np-glow-(\d)\) (\d+)%", body)
+    assert strengths == [("1", "13"), ("2", "10"), ("3", "8")]
+
+
+def test_a_section_head_as_the_guide_draws_it():
+    env = design.templates(PAGES, app_words=WORDS).env
+    page = env.from_string(
+        '{% from "nexpatch/ui.html" import section_head with context %}'
+        '{{ section_head("Scenes", "What is on screen, scene by scene.", id="scenes") }}'
+        '{% call section_head("Posts") %}<a class="button" href="/posts/new">New</a>{% endcall %}'
+        '{{ section_head("Plain") }}'
+    ).render(say={})
+    first, second, third = page.split('<div class="np-section-head"')[1:]
+    assert first.startswith(' id="scenes">') and "<h2>Scenes</h2>" in first
+    assert "<p>What is on screen, scene by scene.</p>" in first and "np-actions" not in first
+    assert '<div class="np-actions"><a class="button" href="/posts/new">New</a></div>' in second
+    assert "<p>" not in second
+    assert "np-section-text" not in third
+    css = (design.KIT_DIR / "app.css").read_text()
+    head = css[css.index(".np-section-head {") :]
+    assert "grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);" in head[: head.index("}")]
+    assert design.css_problems(css, "app.css") == []

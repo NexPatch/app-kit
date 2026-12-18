@@ -621,6 +621,17 @@ test. Each page extends one of **seven layouts** (D312, and plan 051's
 | `workspace` | `nexpatch/layouts/workspace.html` | `heading`, `state`, `actions`, `work`, `panel` (the agent panel with `[agent] panel = true`, else empty), `panel_bar` | `state`, `about` (the item the agent panel's questions are about), `panel_label` |
 | `job` | `nexpatch/layouts/job.html` (= `nexpatch/job.html`) | see "Jobs" | |
 
+**The width** (plan 051, D364) is the frame's, one for the top bar, the
+pages and the footer: the whole window up to `--np-frame` (default 1920 px)
+with a gutter `--np-gutter` that grows with the screen, both settable in an
+installation's `tokens.css` or skin. A page with the side bar uses the whole
+width, and what is inside keeps a measure so nothing stretches: paragraphs at
+72 characters, a `form` page's form at 46rem, a table as wide as its columns
+need (at least 48rem, at most the page), an empty state or error summary at
+46rem. To use the width, put parts side by side in `<div class="np-grid">`
+(columns of at least 20rem, as many as fit). An app sizes what is inside its
+page, never the frame (S7).
+
 A list known only at run time comes from a function:
 
 ```python
@@ -721,7 +732,8 @@ def home(request: Request):
 | `{{ say.start }}` | a word in the installation's language (`NEXPATCH_LANGUAGE`): the app's `WORDS`, then the kit's page words (`pages.UI_WORDS`), then the shell's |
 | `{{ moment \| when }}`, `{{ moment \| day }}` | the company's time (`NEXPATCH_TIMEZONE`, default Europe/Berlin), the language's format |
 | `{{ say_json("js_") }}` | the `js_*` words as JSON for `<script type="application/json">` (the page allows no inline script) |
-| `{% from "nexpatch/ui.html" import state_badge, empty, field, error_summary, decision with context %}` | the parts: an agent's state in words and its token (working turns, "needs you" never moves), an empty list with its first action, a field that keeps its value and says its error, the error summary at the top, a decision that names its effect |
+| `{% from "nexpatch/ui.html" import state_badge, empty, field, error_summary, decision, section_head with context %}` | the parts: an agent's state in words and its token (working turns, "needs you" never moves), an empty list with its first action, a field that keeps its value and says its error, the error summary at the top, a decision that names its effect |
+| `{{ section_head(say.scenes, say.scenes_intro) }}`, or `{% call section_head(title, text) %}…{% endcall %}` with an action | a section's header as the style guide draws it: the H2 on the left, one or two sentences on the right, stacked on phones |
 | `<form data-np-busy>`, `<select data-np-only-with>`, `data-np-copy` | `/_kit/forms.js`, on every page: the button answers at once and takes no second click, an option only with another field's value, copy with a status line |
 
 The rules these blocks serve are [contract/UX.md](contract/UX.md);

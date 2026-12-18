@@ -17,6 +17,28 @@
   {{ say["state_" ~ state] }}</span>
 {%- endmacro -%}
 
+{#- A section's header as the style guide draws it (infra plan 051, D365,
+    proposed): the H2 on the left, one or two sentences on the right, side
+    by side on wide screens and stacked on phones. An action for the
+    section goes in a call block and sits under the text:
+
+      {{ section_head(say.scenes, say.scenes_intro) }}
+      {% call section_head(say.posts, say.posts_intro, id="posts") %}
+        <a class="button secondary" href="/posts">{{ say.all_posts }}</a>
+      {% endcall %} -#}
+{%- macro section_head(title, text=None, id=None) -%}
+<div class="np-section-head"{% if id %} id="{{ id }}"{% endif %}>
+  <h2>{{ title }}</h2>
+  {%- set more = caller() if caller is defined else "" %}
+  {%- if text or more | trim %}
+  <div class="np-section-text">
+    {%- if text %}<p>{{ text }}</p>{% endif %}
+    {%- if more | trim %}<div class="np-actions">{{ more }}</div>{% endif %}
+  </div>
+  {%- endif %}
+</div>
+{%- endmacro -%}
+
 {#- An empty list: why it is empty, and the first action (a link). -#}
 {%- macro empty(text=None, href=None, label=None) -%}
 <div class="np-empty">
