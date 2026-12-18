@@ -9,18 +9,21 @@
       {% block work %}<article class="card">…</article>{% endblock %}
 
     Context: optional state (a state of nexpatch/ui.html's state_badge),
-    panel_label (the panel's name for screen readers; default the kit's
-    "Agent"). Blocks:
+    about (the item the agent panel's questions are about, "<kind>:<id>",
+    resolved by the app's @platform.agent_about), panel_label (the panel's
+    name for screen readers; default the kit's "Agent"). Blocks:
 
       heading     the <h1> (default the page's words from [[pages]])
       state       beside the heading (default: state_badge(state))
       actions     the work's actions, right of the heading (one accent)
       work        the thing itself
-      panel       beside the work: empty by default. The kit's agent panel
-                  (plan 051, D368, [agent] panel = true) goes here; an app
+      panel       beside the work: with [agent] panel = true the kit's agent
+                  panel (nexpatch/agent.html, plan 051, D368), its questions
+                  about the context's about ("post:42", the item the page
+                  shows; none: the app's own thread); otherwise empty. An app
                   may fill it with its own. Empty: the work takes the width
       panel_bar   what the panel's bar shows on a narrow page (default the
-                  panel's name)
+                  agent's face, name and state, else the panel's name)
 
     The panel is an <aside class="np-panel" id="np-panel" popover>. Where the
     workspace is wide enough (52rem: a laptop with the side bar) it is a
@@ -30,8 +33,11 @@
     Escape and a tap outside close it. -#}
 {% extends "nexpatch/base.html" %}
 {% from "nexpatch/ui.html" import state_badge with context %}
+{% from "nexpatch/agent.html" import agent_panel, agent_bar with context %}
 {% block content %}
-  {% if false %}{% block actions %}{% endblock %}{% block panel %}{% endblock %}{% block panel_bar %}{{ panel_label | default(say.workspace_panel) }}{% endblock %}{% endif %}
+  {% if false %}{% block actions %}{% endblock %}
+  {%- block panel %}{{ agent_panel(about | default(none), inside=True) }}{% endblock %}
+  {%- block panel_bar %}{% set bar = agent_bar(about | default(none)) %}{{ bar if bar | trim else panel_label | default(say.workspace_panel) }}{% endblock %}{% endif %}
   {% set panel = self.panel() %}
   <div class="np-workspace"{% if panel | trim %} data-np-panel{% endif %}>
     <div class="np-ws">

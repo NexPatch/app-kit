@@ -16,6 +16,7 @@ from tests.test_config import (
     CONTAINER_V3,
     JOBS_V2,
     MINIMAL_V3,
+    PANEL_V3,
     RULES,
     SHOWCASE_V3,
     STATIC,
@@ -50,6 +51,8 @@ def test_the_schema_is_valid():
         SHOWCASE_V3,
         STATIC_V3,
         AGENT_V3,
+        PANEL_V3,
+        PANEL_V3 | {"agent": {"panel": True}},
     ],
 )
 def test_both_accept(data):

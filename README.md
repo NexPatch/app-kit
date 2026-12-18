@@ -363,6 +363,104 @@ and the links it opened; `answers` and `actions` drive it (a job's polling,
 a click). `nexpatch-app check` refuses an own view that loads from elsewhere
 or does not extend the base; `check --live` fetches each view.
 
+## The agent in the app (plan 051)
+
+Plan 049 brings an app into the chat; the **agent panel** brings the agent
+into the app (D368): the app's lead agent on its pages, beside the work, with
+its face, name and role, what waits for you (first, F3), what it does right
+now, a box to ask it, and the thread of questions and answers. It interrupts
+nobody: no pop-ups, no pushes; the state colours of the style guide (working
+turns, needs you never moves).
+
+```toml
+[agent]
+state = true      # "waits for you" comes from the state (S9)
+panel = true      # the panel, and the routes /_kit/agent/
+```
+
+with `needs` including `agents` (the questions go through the relay) and
+`database` (the thread and the questions' jobs), and the kit's job worker
+running (`jobs.Worker()`, as a `jobs` app has; the questions run in a loop of
+their own, never behind a long job). Who the agents are is the
+installation's: apphost passes `NEXPATCH_AGENTS`, lead first ([CONTRACT.md,
+"The agent panel"](contract/CONTRACT.md#the-agent-panel)). The app's words
+say `{agent}`, never a name.
+
+**Where it shows.** A `workspace` page has it by default (pass `about`, the
+item on the page). Any other page puts its work beside it:
+
+```html
+{% extends "nexpatch/layouts/page.html" %}
+{% from "nexpatch/agent.html" import with_agent, ask_button with context %}
+{% block body %}
+  {% call with_agent() %}…the overview…{% endcall %}
+{% endblock %}
+```
+
+Where the page is wide enough the panel is a column beside the work, sticky
+like the side bar; narrower, a bar at the bottom that opens it over the page
+(the browser's popover, as the workspace's). A briefing app's Today page
+(the kit's briefing engine) has it too.
+
+| Part (`nexpatch/agent.html`) | What |
+|---|---|
+| `with_agent(about=None)` | a call block: the work, the panel beside it; without the panel only the work |
+| `agent_panel(about=None, inside=False)` | the panel alone; `inside=True`: only its content, for a panel the page has |
+| `agent_bar(about=None)` | the bar's face, name and state (the workspace's `panel_bar`) |
+| `ask_form(about=None, placeholder=None)` | the ask box alone |
+| `ask_button(about, label, text=None, action=None, busy=None)` | "Ask on the work": a button that hands the item to the agent. `label` is the app's words, verb + noun ("Ask {agent} for a video from this template"); `text` (default the label) is what the agent is asked; `action` posts to the app's own route instead (it gets `about`, `back` and `text`) |
+
+**Items.** `about` is `"<kind>:<id>"`; the app says what it is:
+
+```python
+@platform.agent_about("post")
+def post_about(post_id: str) -> platform.About | None:
+    post = store.get(UUID(post_id))
+    if post is None:
+        return None  # the ask answers "gone"
+    return platform.About(
+        post.title,  # in the thread and the prompt
+        context=post.brief,  # plain text after the person's words
+        conversation=post.conversation,  # continue the post's chat (D226); None: the kit's
+        href=f"/posts/{post_id}",
+    )
+```
+
+The kind `job` also names what the app's running jobs work on. Mark the
+steps the agent does, and give them words:
+
+```python
+jobs.Kind("Script", (jobs.Step("write", run=write, agent=True), jobs.Step("fetch", run=fetch)))
+WORDS = {"en": {"step_write": "{agent} writes the script"}, ...}
+```
+
+and the panel says "Iris writes the script for *Agent team teaser*".
+
+**A question** is the kit's job `agent_ask`: `platform.run_agent(<lead>,
+prompt, conversation=..., user=<who asked>)` through the relay (plan 032), as
+the app's non-person account (D222), so the prompt names the person and the
+item until the relay knows the person (D362). The answer shows in the panel;
+while it is awaited the thread reloads itself every 5 seconds. The person
+who asked can cancel it. A person has at most three open questions. The kit's
+questions never appear in `jobs.recent()`, `jobs.counts()` or the app's
+state.
+
+| In Python | What |
+|---|---|
+| `platform.agents()`, `platform.lead_agent()` | the agents the app runs (`Agent`: `slug`, `name`, `role`, `portrait`, `lead`, `initials`), lead first; `[]`/None without any |
+| `platform.agent_now(words=WORDS)` | `AgentNow`: `agent`, `working` (`Work`: the job, its step, the line in three parts, `href`), `waiting` (`Waiting`: `title`, `why`, `href`, `since`, `state`) |
+| `platform.agent_thread(about=None)` | the thread, newest first (`Message`, `state`: `pending`, `answered`, `failed`, `cancelled`) |
+| `@platform.agent_about(kind)`, `platform.About` | how the app resolves its items |
+
+The thread is the app's: everyone who may open the app sees it, and the box
+says so (D350). It holds who asked, never more about people.
+
+In tests, the fixtures `panel_agents` (`NEXPATCH_AGENTS` with Iris and Lina)
+and `agent_relay` (a `FakeAgents` that answers the questions at once:
+`agent_relay.agents["Iris"] = lambda prompt: "..."`, `agent_relay.prompts`)
+run a question end to end: `panel.ask(...)`, then
+`jobs.Worker().run_one(kit=True)`.
+
 ## The package
 
 | Module | What | Needs |
@@ -520,7 +618,7 @@ test. Each page extends one of **seven layouts** (D312, and plan 051's
 | `gallery` | `nexpatch/layouts/gallery.html` | `heading`, `action`, `filters`, `cards` (one `<li>` per card), `empty` | as `list` |
 | `form` | `nexpatch/layouts/form.html` | `heading`, `intro`, `fields`, `submit` | `errors`, `form_action`, `submit_label`, `submit_busy`, `cancel_url` |
 | `detail` | `nexpatch/layouts/detail.html` | `heading`, `state`, `facts` (`<dt>`/`<dd>`), `actions`, `history` | `state` |
-| `workspace` | `nexpatch/layouts/workspace.html` | `heading`, `state`, `actions`, `work`, `panel` (empty by default), `panel_bar` | `state`, `panel_label` |
+| `workspace` | `nexpatch/layouts/workspace.html` | `heading`, `state`, `actions`, `work`, `panel` (the agent panel with `[agent] panel = true`, else empty), `panel_bar` | `state`, `about` (the item the agent panel's questions are about), `panel_label` |
 | `job` | `nexpatch/layouts/job.html` (= `nexpatch/job.html`) | see "Jobs" | |
 
 A list known only at run time comes from a function:
@@ -559,9 +657,10 @@ makes the whole card its target), text, and `.np-actions` at the card's foot.
 
 **A workspace** is where a person and an agent work on one thing (a post, a
 draft, a job's stages): the work fills the page and the panel sits beside
-it, as long as the page and sticky while the work scrolls. The panel is
-empty by default; the kit's agent panel (plan 051, D368, `[agent] panel =
-true`) goes into it, or an app fills `{% block panel %}` itself. Where the
+it, as long as the page and sticky while the work scrolls. With `[agent]
+panel = true` the kit's agent panel is in it (plan 051, D368; "The agent in
+the app" below), about the context's `about`; otherwise it is empty, or an
+app fills `{% block panel %}` itself. Where the
 workspace is narrower than 52rem (a phone, a tablet, a narrow window), the
 panel turns into a bar at the bottom of the page (`{% block panel_bar %}`)
 that opens it over the page, with the browser's popover: no script. Without
@@ -685,7 +784,11 @@ things the app passes when it offers them (UX rule F2): `typical=jobs.typical(jo
 POST route calling `jobs.cancel`: the secondary button *Cancel job*). An app
 that made the table itself (the template's `0001_tables.sql`) keeps it:
 `jobs.migrate` only adds what is missing, and `0002_jobs_cancel.sql` adds the
-state `cancelled`.
+state `cancelled`; `0003_jobs_agent_messages.sql` adds the agent panel's
+thread. `jobs.Step(..., agent=True)` marks a step the app's lead agent does
+(the agent panel's "now"). The kit's own kinds (`agent_ask`) share the table
+but stay out of `recent`, `counts` and the state, and a worker runs them in a
+loop of their own; `jobs.register` refuses their names.
 
 ## CI: one entry point
 

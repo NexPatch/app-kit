@@ -281,9 +281,12 @@ def templates(directory: Path | str, app_words=None) -> Jinja2Templates:
     pages.install(result, app_words)
     # The frame (plan 045): shell_context(), shell_page() and page_title() for
     # base.html, the side bar from app.toml's [[pages]].
-    from nexpatch_app import frame
+    from nexpatch_app import frame, panel
 
     frame.install(result, menu)
+    # The agent panel (plan 051): agent_panel_data() and agent_kit() for
+    # nexpatch/agent.html.
+    panel.install(result, app_words)
     return result
 
 

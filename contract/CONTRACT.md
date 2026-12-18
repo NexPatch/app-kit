@@ -326,7 +326,7 @@ gives each granted need as environment:
 | `database` | `DATABASE_URL_FILE` (a file holding the URL of the app's own Postgres database) |
 | `volume` | `DATA_DIR` (`/data`, the only writable place besides `/tmp`); `DATA_KEY_FILE` (a file holding the app's data key, 32 bytes as URL-safe Base64, apphost 0.11.0 or newer) |
 | `model` | `LLM_BASE_URL`, `LLM_API_KEY_FILE`, `LLM_MODEL` (the relay to the company model) |
-| `agents` | `AGENTS_URL`, `AGENTS_API_KEY_FILE` (the relay to granted AgenticOS agents) |
+| `agents` | `AGENTS_URL`, `AGENTS_API_KEY_FILE` (the relay to granted AgenticOS agents); `NEXPATCH_AGENTS` (plan 051: the agents' public view for the agent panel, below) |
 | tools of other apps (a grant `uses`) | `TOOLS_URL` (the relay, `http://relay:8080`), `TOOLS_API_KEY_FILE` (the relay token), `TOOLS` (the grants) |
 
 Grants in `site.toml` (contract 3 adds the last two):
@@ -428,7 +428,7 @@ into the app: the kit draws an agent panel on the app's overview and
 `workspace` pages, with what the agent does now and what waits for a person,
 both from the app's state, so it needs `state = true` (UX S9). The panel is
 for people: the image's label `agent` and `GET /_app/agent` name only
-`state` and `guide`.
+`state` and `guide`. See [The agent panel](#the-agent-panel).
 
 `GET /_app/agent` answers for every contract 3 container app of this kit,
 with or without an agent's face: apphost reads it at deploy.
@@ -541,6 +541,54 @@ it likes):
 Every layout also shows `used` (a list: what the result was made from) and
 `check` (a text: what the person should check), UX rule A2.
 
+## The agent panel
+
+Contract 3, container apps with `[agent] panel = true` (plan 051, D368). The
+app's lead agent sits on its pages: its face, name and role, what it does now
+(the app's running jobs whose step has `agent=True`), what waits for a person
+(the app's state, needs you first), a box to ask it and the thread of
+questions and answers.
+
+**Who** is the installation's (D367): apphost passes the agents the app runs
+(its `[[apps.app]] agents` grant, lead first) with their public view from
+plan 050's manifest as `NEXPATCH_AGENTS`:
+
+```json
+[{"slug": "iris", "name": "Iris", "role": "Marketing director",
+  "portrait": "/_brand/agents/iris.png", "lead": true}]
+```
+
+`name` is required; `slug` (`a-z 0-9 -`), `role` and `portrait` (a path of
+the app's host, or `null`: the initials) are optional; the first entry with
+`"lead": true` leads, else the first. At most 10. Without the variable, or
+with a broken one, the panel draws nothing and the ask answers that no agent
+works in the app. An app never names an installation's agent: its words say
+`{agent}`.
+
+**The routes** (the kit's, for people behind the gate; errors are pages):
+
+| Route | What |
+|---|---|
+| `POST /_kit/agent/ask` | a form: `text` (1 to 2,000 characters), optional `about` (`<kind>:<id>`, the item on the page, resolved by the app's `@platform.agent_about("<kind>")`; unknown or gone: refused), `back` (a path of the app). Queues the question as the kit's job `agent_ask` and answers 303 to `back#np-agent-thread`; a problem goes back as `?np-ask=empty`, `long`, `busy` (three open questions per person), `gone` or `none` |
+| `POST /_kit/agent/cancel` | a form: `message` (its id); only the person who asked; 303 back. Again, or after the answer: nothing changes |
+| `GET /_kit/agent/thread?about=` | the thread, newest first, at most 20: a fragment of HTML for the panel, or JSON with `?format=json` or `Accept: application/json` (`agent`, `about`, `pending`, `messages`) |
+
+**The question's run** goes through `platform.run_agent` (plan 032) as the
+app's non-person account (D222): the prompt names the person who asks, the
+item and the app, and `user` is the person, until the relay knows the person
+(D362). It continues the item's conversation (`About.conversation`), else
+the one the kit keeps for the item, or for the app's own thread (D226).
+Anything the agent changes goes through the app's tools (D345).
+
+**The thread** is the table `kit_agent_messages` in the app's database (the
+kit's migration `0003_jobs_agent_messages.sql`, applied by `jobs.migrate`):
+who asked, when, the text, the agent, the item, the answer, the job, the
+conversation's handle. Everyone who may open the app sees it, and the panel
+says so; it holds nothing about people but who asked (D350).
+
+`nexpatch-app check` warns when an app with the panel lacks the needs
+`agents` (the relay) or `database` (the thread), besides S9.
+
 ## Data rules
 
 Contract 3 (D258): `[data]` is required.
@@ -629,7 +677,10 @@ then the steps above.
 
 - [Pages and navigation](#pages-and-navigation): the layouts `gallery` and
   `workspace`, and `icon` on `[[pages]]`.
-- [The agent's face](#the-agents-face): `[agent] panel`.
+- [The agent's face](#the-agents-face): `[agent] panel`; [The agent
+  panel](#the-agent-panel): `NEXPATCH_AGENTS`, `POST /_kit/agent/ask`,
+  `POST /_kit/agent/cancel`, `GET /_kit/agent/thread`, the table
+  `kit_agent_messages`.
 - The checks S8–S10 warn; errors for contract 3 from 2027-02-01. No new
   contract: all of it is optional in 3.
 

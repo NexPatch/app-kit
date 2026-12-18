@@ -73,6 +73,11 @@ AGENT_V3 = JOBS_V2 | {
     "agent": {"state": True, "guide": "agent.md"},
     "views": [{"name": "job", "layout": "job"}, {"name": "posts", "layout": "table"}],
 }
+# Plan 051: the agent in the app's pages.
+PANEL_V3 = AGENT_V3 | {
+    "needs": ["volume", "database", "agents"],
+    "agent": {"state": True, "guide": "agent.md", "panel": True},
+}
 
 
 def test_labels():
@@ -250,6 +255,8 @@ RULES += [
     (AGENT_V3 | {"agent": {}}, "say what agents get"),
     (AGENT_V3 | {"agent": {"state": False}}, "say what agents get"),
     (AGENT_V3 | {"agent": {"state": True, "tools": True}}, "unknown keys"),
+    (AGENT_V3 | {"agent": {"panel": "yes"}}, "agent.panel"),
+    (AGENT_V3 | {"agent": {"panel": False}}, "say what agents get"),
     (AGENT_V3 | {"agent": {"guide": "/etc/agent.md"}}, "agent.guide"),
     (STATIC_V3 | {"agent": {"state": True}}, "only for kind"),
     (STATIC_V3 | {"views": [{"name": "job", "layout": "job"}]}, "only for kind"),

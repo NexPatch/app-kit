@@ -811,7 +811,23 @@ def check_agent(folder: Path, cfg: appconfig.AppConfig) -> tuple[list[str], list
                 f"warning: [[provides]] {tool.name} has no effect (read, change or outside): "
                 "an agent's call waits for a person every time (plan 049, D347)"
             )
+    if cfg.agent is not None and cfg.agent.panel:
+        warnings += panel_warnings(cfg)
     return problems, warnings
+
+
+def panel_warnings(cfg: appconfig.AppConfig) -> list[str]:
+    """What the agent panel (``[agent] panel = true``, plan 051, D368) needs
+    beyond the state (rule S9): the relay its questions go through, the
+    database its thread and questions are kept in."""
+    found = []
+    for need, why in (
+        ("agents", "the questions go to the agent through the relay"),
+        ("database", "the thread and the questions' jobs are kept there"),
+    ):
+        if need not in cfg.needs:
+            found.append(f'warning: [agent] panel = true needs "{need}": {why} (plan 051)')
+    return found
 
 
 def _check_static(folder: Path, cfg: appconfig.AppConfig) -> list[str]:

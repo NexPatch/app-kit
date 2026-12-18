@@ -90,6 +90,7 @@ From Microsoft's Guidelines for Human-AI Interaction (Amershi et al. 2019,
 | **A3** Correction is cheap: ask for changes, start again, or do it by hand; a failure is never a dead end (G9) | Kit (job page retry), review |
 | **A4** What leaves our systems waits for a person; the approval names the action, the target and the effect (D49, D162, D266; [WCAG 3.3.4](https://www.w3.org/WAI/WCAG22/Understanding/error-prevention-legal-financial-data.html)) | Kit (`decision`), review |
 | **A5** Uncertainty in words with an action ("bitte prüfen"), never a percentage (G10) | Review |
+| **A6** The agent is present where the work is (plan 051, D368): its face, what it does now, what waits for you first; asking it never interrupts the page; the thread says who sees it, and holds nothing about people but who asked (D350) | Kit (`nexpatch/agent.html`, `[agent] panel`) |
 
 ## Turned down
 

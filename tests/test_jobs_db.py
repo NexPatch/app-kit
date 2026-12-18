@@ -16,9 +16,13 @@ KINDS = {
 }
 
 
+KIT_MIGRATIONS = ["0001_jobs_queue.sql", "0002_jobs_cancel.sql", "0003_jobs_agent_messages.sql"]
+
+
 def drop_queue() -> None:
-    """No jobs table and no record of the kit's queue migration."""
+    """No jobs table, no agent thread and no record of the kit's queue migrations."""
     with platform.connect() as conn:
+        conn.execute("DROP TABLE IF EXISTS kit_agent_messages")
         conn.execute("DROP TABLE IF EXISTS jobs CASCADE")
         if conn.execute("SELECT to_regclass('schema_migrations')").fetchone()[0]:
             conn.execute("DELETE FROM schema_migrations WHERE name LIKE '%%_jobs_%%'")
@@ -29,7 +33,7 @@ def queue_db(database_url, tmp_path, monkeypatch):
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     drop_queue()
     with platform.connect() as conn:
-        assert jobs.migrate(conn) == ["0001_jobs_queue.sql", "0002_jobs_cancel.sql"]
+        assert jobs.migrate(conn) == KIT_MIGRATIONS
     with platform.connect() as conn:
         assert jobs.migrate(conn) == []
     jobs.register(KINDS)
@@ -98,7 +102,7 @@ def test_an_app_that_made_the_table_itself_keeps_it(database_url):
         )
         conn.execute("INSERT INTO jobs (kind, created_by) VALUES ('old', 'anna')")
     with platform.connect() as conn:
-        assert jobs.migrate(conn) == ["0001_jobs_queue.sql", "0002_jobs_cancel.sql"]
+        assert jobs.migrate(conn) == KIT_MIGRATIONS
     old = jobs.recent()[0]
     assert old.kind == "old" and old.failure is None and old.cancel_requested_at is None
     drop_queue()
