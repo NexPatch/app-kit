@@ -338,6 +338,16 @@ def test_a_page_on_another_layout_is_s4s_not_s8s(tmp_path):
     assert any("S4 pages /templates has layout 'gallery'" in f for f in frame_found), frame_found
 
 
+def test_a_job_page_is_a_workspace(tmp_path):
+    """A jobs app's /jobs/{id} extends the kit's job page, which is a
+    workspace: S4 and S8 accept it without copying the job's parts."""
+    job = '{% extends "nexpatch/job.html" %}{% block result %}<p>x</p>{% endblock %}'
+    folder = _app(tmp_path, GOOD | {"post.html": job})
+    assert _findings(folder) == []
+    found = uxcheck.frame_findings(folder, appconfig.load(folder / "app.toml"))
+    assert not [str(f) for f in found if "S4" in str(f)], found
+
+
 def test_a_workspace_needs_a_panel(tmp_path):
     toml = APP_TOML.replace("[agent]\nstate = true\npanel = true\n", "")
     found = _findings(_app(tmp_path, GOOD, toml))

@@ -11,9 +11,15 @@
     /jobs/<id>/retry and /jobs/<id>/files/), typical (jobs.typical(job.kind):
     "This usually takes 2–4 minutes") and cancel_url (a POST route calling
     jobs.cancel: the button "Cancel job" while it works). A step's name shows
-    as the word "step_<name>" when the app has one. -#}
-{% extends "nexpatch/base.html" %}
+    as the word "step_<name>" when the app has one.
+
+    The page is a workspace (nexpatch/layouts/workspace.html, plan 051 D366):
+    the job is its work; with [agent] panel = true the lead agent's panel
+    sits beside it, asked about "job:<id>" (the app's agent_about("job")).
+    An app may fill the blocks panel and panel_bar itself. -#}
+{% extends "nexpatch/layouts/workspace.html" %}
 {% from "nexpatch/ui.html" import state_badge with context %}
+{% from "nexpatch/agent.html" import agent_panel, agent_bar with context %}
 {%- set working = job.state in ("queued", "running") %}
 {%- set heading = job_title or say.job %}
 {% block title %}{{ heading }} · {{ app_title or app_name }}{% endblock %}
@@ -22,10 +28,12 @@
   {% if working %}<meta http-equiv="refresh" content="10">{% endif %}
   {% block job_head %}{% endblock %}
 {% endblock %}
-{% block content %}
-  <h1>{{ heading }}</h1>
-  <p class="np-job-status">{{ state_badge(job.state) }}
-    <span class="muted small">{{ say.job_started_by.format(who=job.created_by, when=job.created_at | when) }}</span></p>
+{% block heading %}{{ heading }}{% endblock %}
+{% block state %}{{ state_badge(job.state) }}{% endblock %}
+{% block panel %}{{ agent_panel(about | default("job:" ~ job.id), inside=True) }}{% endblock %}
+{% block panel_bar %}{{ agent_bar(about | default("job:" ~ job.id)) }}{% endblock %}
+{% block work %}
+  <p class="np-job-status muted small">{{ say.job_started_by.format(who=job.created_by, when=job.created_at | when) }}</p>
 
   {% if working %}
     {%- set total = job.steps | length %}

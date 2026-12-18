@@ -352,7 +352,11 @@ _LAYOUT_TEMPLATES = {
     "detail": ("nexpatch/layouts/detail.html",),
     "job": ("nexpatch/layouts/job.html", "nexpatch/job.html"),
     "gallery": ("nexpatch/layouts/gallery.html",),
-    "workspace": ("nexpatch/layouts/workspace.html",),
+    "workspace": (
+        "nexpatch/layouts/workspace.html",
+        "nexpatch/job.html",
+        "nexpatch/layouts/job.html",
+    ),
 }
 _OWN_FRAME = re.compile(r"<footer\b|class\s*=\s*[\"'][^\"']*\bnp-(side|sidenav|foot)\b", re.I)
 _EXTENDS = re.compile(r"""\{%-?\s*extends\s+["']([^"']+)["']""")
@@ -798,6 +802,8 @@ def frame_findings(folder: Path, cfg) -> list[Finding]:
 # (infra plan 051, D366, D368, D370; rules S8–S10 of contract/UX.md): firm like
 # S1–S7, errors for contract 3 from FIRM_FROM.
 
+# The kit's job page (nexpatch/job.html) is a workspace: the job is its work.
+_JOB_PAGES = ("nexpatch/job.html", "nexpatch/layouts/job.html")
 # S8: the block a page on these layouts must fill, and what goes in it.
 _REQUIRED_BLOCKS = {
     "gallery": (("cards", "the cards of the grid, one <li> each"),),
@@ -870,8 +876,10 @@ def layout_findings(folder: Path, cfg) -> list[Finding]:
         )
         for name in names:
             where = f"app/templates/{name}"
+            # The kit's job page is a workspace whose work is the job itself.
+            job = _extends_any(name, lookup, _JOB_PAGES)
             for block, what in _REQUIRED_BLOCKS[page.layout]:
-                if not _fills(name, block, lookup, kit):
+                if not (job and block == "work") and not _fills(name, block, lookup, kit):
                     out.append(
                         Finding(
                             "S8",

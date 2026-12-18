@@ -71,7 +71,7 @@ layouts `gallery` and `workspace`, and the agent in the app.
 
 | Rule | How |
 |---|---|
-| **S8** A page on a layout fills what the layout is for: a `gallery` page its block `cards` (one `<li>` per card), a `workspace` page its block `work`; a `workspace` has a panel beside the work: `[agent] panel = true` (the kit's agent panel) or its own block `panel`. Without one it is a `detail` | Check (the page and the pages it extends) |
+| **S8** A page on a layout fills what the layout is for: a `gallery` page its block `cards` (one `<li>` per card), a `workspace` page its block `work` (a job's page extends the kit's `nexpatch/job.html`, itself a workspace whose work is the job); a `workspace` has a panel beside the work: `[agent] panel = true` (the kit's agent panel) or its own block `panel`. Without one it is a `detail` | Check (the page and the pages it extends) |
 | **S9** `[agent] panel = true` needs `[agent] state = true`: the panel's "now" and "waits for you" come from the app's state | Check |
 | **S10** `[look] artwork` is one of the installation's `[[brand.artwork]]` (its `key`, else its file's name without folder and extension, as `/_brand/brand.json` lists it); else the picture band shows the glow | Check (`check --live`; a note when no brand is served, as in a local run) |
 
