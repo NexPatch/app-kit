@@ -289,6 +289,76 @@ installed (NexPatch/infra `stacks/agenticos`, done there):
 uv pip install --system "nexpatch-app[web] @ https://github.com/NexPatch/app-kit/releases/download/v1.0.0/nexpatch_app-1.0.0-py3-none-any.whl"
 ```
 
+## The agent's face (plan 049)
+
+An app is work an agent can hand off (infra plan 049, D345–D351): it gives
+the agents that use it its state, its guide, what each tool does and views of
+its results in the chat. All optional in contract 3; details:
+[CONTRACT.md, "The agent's face"](contract/CONTRACT.md#the-agents-face).
+
+```toml
+[[provides]]
+name = "make_post"
+description = "Start a post from a brief; answers at once with the job"
+effect = "change"                 # read, change or outside (only outside waits for a person)
+job = "post"                      # template jobs: the kind of job it starts
+view = "job"                      # the view the chat draws with the answer
+
+[agent]
+state = true                      # GET /_app/state and the tool `state`
+guide = "agent.md"                # short part (before a line ---): instructions; long part: tool `guide`
+
+[[views]]
+name = "job"
+layout = "job"                    # card, table, state, job or media; or template = "app/views/x.html"
+```
+
+| In the package | What |
+|---|---|
+| `@platform.state` | `fn()` returns the state (`summary`, `attention`, `counts`; a dict or `platform.State`); the kit adds `updated` and refuses one beyond the limits. A `jobs` app without one answers from its jobs |
+| `platform.job_tool(name, description, InModel, prepare=None)` | a provided tool that queues a job of the kind app.toml's `job` names and answers at once with `{"job", "state", "href"}` (`platform.JobStarted`); `prepare(data, call)` makes the job's input |
+| `platform.job_page("/posts/{id}")` | the job's page in the app (default `/jobs/{id}`), linked from a job tool's answer and `job_status` |
+| `@platform.job_result` | `fn(job)` returns what `job_status` adds to a finished job's `result` (a dict) |
+
+The kit serves `GET /_app/agent` for every contract 3 app, and the reserved
+tools `state`, `guide`, `job_status` (for views) and `job_cancel` where they
+apply. An app with an agent's face carries two more labels, `agent` and
+`views` (build arguments `APP_AGENT`, `APP_VIEWS`). `nexpatch-app check`
+checks agent.md (its limits, and that the image gets it) and warns on a
+provided tool without `effect`; `check --live` checks `/_app/agent`, the
+state and the reserved tools.
+
+### Views: results in the chat
+
+A view is what the chat draws with a tool's result (MCP Apps, as AgenticOS
+draws it). Declare it in `[[views]]`, name it on a tool (`view = "posts"`),
+and the kit serves `GET /_app/views/<name>`: one self-contained document
+(the kit's CSS, the bridge, the words in the installation's language, the
+fallback tokens the relay replaces), at most 512 KiB, loading nothing from
+elsewhere. The five layouts draw the tool's `structuredContent`:
+
+| Layout | Draws |
+|---|---|
+| `card` | one record: `title` or `name`, a `state` badge, the other fields |
+| `table` | `rows` (or the first list of objects), sortable; a row's `href` opens it in the app |
+| `state` | the app's state: `summary`, `counts`, `attention` |
+| `job` | a job tool's answer, then `job_status` until it ends; *Cancel* while it runs. The view with layout `job` is named `job` |
+| `media` | `media`/`image` (a `data:image/...;base64,` address or `{src, alt, caption}`), `title`, `text` |
+
+Every layout shows `used` (what the result was made from) and `check` (what
+the person should check), and ends with "Open in <app>" (from
+`APP_BASE_URL`). A field's label is the app's word `field_<key>`. An app's
+own view is a template that extends `nexpatch/views/base.html` and sets
+`window.NPView = {draw: function (data, kit) {...}}` in its block `draw`;
+it sets data only as text. The tool `state` draws a view named `state`.
+
+In tests, `testing.render_view("posts", {"rows": [...]})` returns the
+document, its `problems`, a `preview` to open in a browser, and with Node on
+PATH what the view drew (`text`, one line per element), the tools it called
+and the links it opened; `answers` and `actions` drive it (a job's polling,
+a click). `nexpatch-app check` refuses an own view that loads from elsewhere
+or does not extend the base; `check --live` fetches each view.
+
 ## The package
 
 | Module | What | Needs |
@@ -296,6 +366,8 @@ uv pip install --system "nexpatch-app[web] @ https://github.com/NexPatch/app-kit
 | `config` | read and check app.toml, the labels | standard library |
 | `platform` | `setup(app)` (`/_app/health/live`, `/_app/health/ready`, `/_app/metrics`, a contract 1 app's health path, `/.well-known/nexpatch-app`, contract 3's `/_app/tools` and `/_app/data/`, `/_kit/`, `/_brand/`, security headers, request metrics, request id, JSON logs); `add_check`, `metrics`; the signed-in person from the gate; database, volume, model relay, AgenticOS agents through the relay; `tool`, `call_tool`, `data_export`, `data_delete`; forms | `[web]` |
 | `tools` | what `platform` re-exports for contract 3's tools and data endpoints | `[web]` |
+| `agent` | what `platform` re-exports for the agent's face (plan 049): state, guide, reserved and job tools | `[web]` |
+| `views` | the views at `/_app/views/` (plan 049); `viewcheck` holds their rules (standard library) | `[web]` |
 | `crypto` | what `platform` re-exports to encrypt the app's own files with the data key (`DATA_KEY_FILE`): `encrypt`, `decrypt`, `write_encrypted`, `read_encrypted`; see [Encrypt the app's files](#encrypt-the-apps-files) | `[crypto]` |
 | `telemetry` | what `platform` re-exports for health, metrics and logs | `[web]` |
 | `db` | the app's SQL migrations, in order, once each | psycopg (the app's) |

@@ -45,7 +45,7 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 
-from nexpatch_app import __version__, design, uxcheck
+from nexpatch_app import __version__, design, uxcheck, viewcheck
 from nexpatch_app import config as appconfig
 
 BINARY_SUFFIXES = {".woff2", ".woff", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".pdf"}
@@ -168,8 +168,11 @@ def _v3_tables(cfg: appconfig.AppConfig) -> list[str]:
                 "[[provides]]",
                 f"name = {_toml_string(tool.name)}",
                 f"description = {_toml_string(tool.description)}",
-                "",
             ]
+            for key in appconfig.PROVIDES_OPTIONAL:
+                if getattr(tool, key):
+                    lines.append(f"{key} = {_toml_string(getattr(tool, key))}")
+            lines.append("")
         if not cfg.provides:
             lines += [
                 "# Tools this app offers other apps and agents, through the relay (D256). Each",
@@ -195,7 +198,35 @@ def _v3_tables(cfg: appconfig.AppConfig) -> list[str]:
         f"reads_from = {_toml_list(data.reads_from)}",
     ]
     if cfg.kind == "container":
+        lines += _agent_tables(cfg)
         lines += _pages_tables(cfg)
+    return lines
+
+
+def _agent_tables(cfg: appconfig.AppConfig) -> list[str]:
+    """[agent] and [[views]] (plan 049), when the app has an agent's face."""
+    if not cfg.has_agent_face:
+        return []
+    lines = [
+        "",
+        "# The agent's face (plan 049): state = true answers /_app/state and the tool",
+        "# `state`; guide is agent.md (its short part, before a line ---, goes to every",
+        "# agent bound to the app; the long part is the tool `guide`). [[views]] are",
+        "# what the chat draws with a tool's answer: layout card, table, state, job or",
+        "# media, or the app's own template.",
+    ]
+    if cfg.agent is not None:
+        lines.append("[agent]")
+        if cfg.agent.state:
+            lines.append("state = true")
+        if cfg.agent.guide:
+            lines.append(f"guide = {_toml_string(cfg.agent.guide)}")
+    for view in cfg.views:
+        lines += ["", "[[views]]", f"name = {_toml_string(view.name)}"]
+        if view.layout:
+            lines.append(f"layout = {_toml_string(view.layout)}")
+        else:
+            lines.append(f"template = {_toml_string(view.template)}")
     return lines
 
 
@@ -710,6 +741,61 @@ def _check_container(folder: Path, cfg: appconfig.AppConfig) -> list[str]:
     return problems
 
 
+def _in_image(folder: Path, rel: str) -> str | None:
+    """A problem when a file outside app/ is not copied into the image."""
+    if rel.startswith("app/"):
+        return None
+    dockerfile = folder / "Dockerfile"
+    if dockerfile.is_file() and rel not in dockerfile.read_text(encoding="utf-8"):
+        return f"Dockerfile does not copy {rel} into the image"
+    dockerignore = folder / ".dockerignore"
+    if dockerignore.is_file():
+        lines = [line.strip() for line in dockerignore.read_text(encoding="utf-8").splitlines()]
+        if "*" in lines and f"!{rel}" not in lines:
+            return f".dockerignore keeps {rel} out of the image build (add !{rel})"
+    return None
+
+
+def check_agent(folder: Path, cfg: appconfig.AppConfig) -> tuple[list[str], list[str]]:
+    """(problems, warnings) of the agent's face (plan 049): agent.md and the
+    views' templates exist, fit their limits and reach the image; a provided
+    tool without ``effect`` is a warning (agents wait for a person on it)."""
+    problems: list[str] = []
+    warnings: list[str] = []
+    if cfg.kind != "container" or not cfg.has_agent_face:
+        return problems, warnings
+    if cfg.agent is not None and cfg.agent.guide:
+        guide = folder / cfg.agent.guide
+        if not guide.is_file():
+            problems.append(f"agent.guide: {cfg.agent.guide} is missing")
+        else:
+            text = guide.read_text(encoding="utf-8")
+            problems += [f"{cfg.agent.guide}: {p}" for p in appconfig.guide_problems(text)]
+            copied = _in_image(folder, cfg.agent.guide)
+            if copied:
+                problems.append(copied)
+    for view in cfg.views:
+        if not view.template:
+            continue
+        if not (folder / view.template).is_file():
+            problems.append(f"views {view.name}: {view.template} is missing")
+            continue
+        text = (folder / view.template).read_text(encoding="utf-8")
+        problems += [
+            f"views {view.name}: {view.template} {p}" for p in viewcheck.template_problems(text)
+        ]
+        copied = _in_image(folder, view.template)
+        if copied:
+            problems.append(copied)
+    for tool in cfg.provides:
+        if not tool.effect:
+            warnings.append(
+                f"warning: [[provides]] {tool.name} has no effect (read, change or outside): "
+                "an agent's call waits for a person every time (plan 049, D347)"
+            )
+    return problems, warnings
+
+
 def _check_static(folder: Path, cfg: appconfig.AppConfig) -> list[str]:
     problems = []
     fields = folder / cfg.fields
@@ -850,10 +936,13 @@ def check_folder(folder: Path, site_apps: list[dict] | None = None) -> tuple[lis
         return [f"app.toml: {e}"], []
     problems = (_check_container if cfg.kind == "container" else _check_static)(folder, cfg)
     problems += _check_code(folder, cfg)
+    agent_problems, agent_warnings = check_agent(folder, cfg)
+    problems += agent_problems
     styled = design.style_problems(folder, cfg.kind)
     if cfg.contract >= 3:
         problems += styled
     dated, warnings = check_dates(cfg)
+    warnings = [*warnings, *agent_warnings]
     if cfg.contract < 3:
         warnings = [
             *warnings,
@@ -879,6 +968,9 @@ def check_folder(folder: Path, site_apps: list[dict] | None = None) -> tuple[lis
         about += f", tier {cfg.tier}, review by {cfg.review_by}"
         if cfg.provides:
             about += f", provides {list(cfg.tool_names)}"
+        if cfg.has_agent_face:
+            face = [k for k in appconfig.AGENT_KEYS if cfg.agent and getattr(cfg.agent, k)]
+            about += f", agent {face}, views {list(cfg.view_names)}"
     notes = [about, *warnings]
     if site_apps is not None:
         more, extra = _check_site(cfg, site_apps)
@@ -1068,6 +1160,7 @@ def _v3_live_problems(base: str, cfg: appconfig.AppConfig | None, about: dict | 
     path = appconfig.TOOLS_PATH
     status, _, body = _live_get(base + path)
     served: list[str] = []
+    reserved: list[str] = []
     if status != 200:
         problems.append(f"{path}: answered {status or body.decode()}, not 200 (contract 3)")
     else:
@@ -1083,8 +1176,13 @@ def _v3_live_problems(base: str, cfg: appconfig.AppConfig | None, about: dict | 
                 problem = _tool_problem(tool)
                 if problem:
                     problems.append(f"{path}: {problem}")
-                elif isinstance(tool, dict):
+                elif tool.get("reserved") is True:
+                    reserved.append(tool["name"])
+                else:
                     served.append(tool["name"])
+                    problems += [f"{path}: {p}" for p in _declared_problems(tool, cfg)]
+    if status == 200 and cfg is not None:
+        problems += _reserved_problems(cfg, reserved)
     if status == 200 and isinstance(declared, list):
         if sorted(served) != sorted(declared):
             only_served = sorted(set(served) - set(declared))
@@ -1106,6 +1204,165 @@ def _v3_live_problems(base: str, cfg: appconfig.AppConfig | None, about: dict | 
 
     if personal:
         problems += _data_live_problems(base, app_id)
+    problems += _agent_live_problems(base, cfg, app_id, reserved)
+    return problems
+
+
+def _declared_problems(tool: dict, cfg: appconfig.AppConfig | None) -> list[str]:
+    """An app's own tool says the effect and view app.toml declares (plan 049)."""
+    declared = cfg.provided(tool["name"]) if cfg is not None else None
+    if declared is None:
+        return []
+    return [
+        f"tool {tool['name']}: {key} {tool.get(key, '')!r}, app.toml says {getattr(declared, key)!r}"
+        for key in ("effect", "view")
+        if tool.get(key, "") != getattr(declared, key)
+    ]
+
+
+def _reserved_problems(cfg: appconfig.AppConfig, reserved: list[str]) -> list[str]:
+    """The kit's tools are there when they apply (plan 049); `guide` depends on
+    agent.md's long part and is checked through /_app/agent."""
+    path = appconfig.TOOLS_PATH
+    want = set()
+    if cfg.agent is not None and cfg.agent.state:
+        want.add("state")
+    if cfg.jobs_offered:
+        want |= {"job_status", "job_cancel"}
+    missing = sorted(want - set(reserved))
+    return [f"{path}: the kit's tools {missing} are missing"] if missing else []
+
+
+def state_problems(state: object) -> list[str]:
+    """What breaks the state's shape (plan 049, D346); standard library only."""
+    if not isinstance(state, dict):
+        return ["not a JSON object"]
+    problems = []
+    unknown = sorted(set(state) - {"summary", "attention", "counts", "updated"})
+    if unknown:
+        problems.append(f"unknown keys {unknown}")
+    summary = state.get("summary")
+    if not isinstance(summary, str) or not summary.strip() or "\n" in summary:
+        problems.append("summary is not one line of text")
+    elif len(summary) > appconfig.STATE_SUMMARY_MAX:
+        problems.append(f"summary is longer than {appconfig.STATE_SUMMARY_MAX} characters")
+    attention = state.get("attention")
+    if not isinstance(attention, list) or len(attention) > appconfig.STATE_ATTENTION_MAX:
+        problems.append(f"attention is not a list of at most {appconfig.STATE_ATTENTION_MAX}")
+    else:
+        for item in attention:
+            if not isinstance(item, dict) or not isinstance(item.get("title"), str):
+                problems.append("an attention item has no title")
+            else:
+                href = str(item.get("href") or "")
+                if href and (not href.startswith("/") or href.startswith("//")):
+                    problems.append(f"attention {item['title']!r}: href is not a path of the app")
+    counts = state.get("counts")
+    if not isinstance(counts, dict) or len(counts) > appconfig.STATE_COUNTS_MAX:
+        problems.append(f"counts is not an object of at most {appconfig.STATE_COUNTS_MAX}")
+    elif not all(isinstance(v, int) and not isinstance(v, bool) for v in counts.values()):
+        problems.append("counts holds something that is not a whole number")
+    if not isinstance(state.get("updated"), str):
+        problems.append("updated is missing")
+    return problems
+
+
+def _agent_live_problems(
+    base: str, cfg: appconfig.AppConfig | None, app_id: object, reserved: list[str]
+) -> list[str]:
+    """Plan 049: /_app/agent, and /_app/state and the tools `state` and `guide`
+    where they apply."""
+    problems: list[str] = []
+    path = appconfig.AGENT_PATH
+    status, _, body = _live_get(base + path)
+    face = cfg is not None and cfg.has_agent_face
+    if status == 404 and not face:
+        return problems  # a kit from before plan 049
+    if status != 200:
+        problems.append(f"{path}: answered {status or body.decode()}, not 200")
+        return problems
+    agent = _json_of(problems, path, body)
+    if not isinstance(agent, dict):
+        problems.append(f"{path}: not a JSON object")
+        return problems
+    for key, kind in (("instructions", str), ("guide", bool), ("state", bool), ("views", list)):
+        if not isinstance(agent.get(key), kind):
+            problems.append(f"{path}: {key} is not a {kind.__name__}")
+    if agent.get("app") != app_id:
+        problems.append(f"{path}: app {agent.get('app')!r}, not {app_id!r}")
+    if len(agent.get("instructions") or "") > appconfig.GUIDE_SHORT_MAX:
+        problems.append(f"{path}: instructions longer than {appconfig.GUIDE_SHORT_MAX} characters")
+    if cfg is not None:
+        if bool(agent.get("state")) != bool(cfg.agent and cfg.agent.state):
+            problems.append(f"{path}: state {agent.get('state')!r}, app.toml says otherwise")
+        if agent.get("views") != list(cfg.view_names):
+            problems.append(
+                f"{path}: views {agent.get('views')!r}, app.toml has {list(cfg.view_names)}"
+            )
+        if cfg.agent is not None and cfg.agent.guide and not agent.get("instructions"):
+            problems.append(f"{path}: no instructions, but app.toml names {cfg.agent.guide}")
+    if agent.get("state") is True:
+        for where, (status, _, body) in (
+            (appconfig.STATE_PATH, _live_get(base + appconfig.STATE_PATH)),
+            (
+                f"{appconfig.TOOLS_PATH}/state",
+                _live_post(base + f"{appconfig.TOOLS_PATH}/state", b"{}"),
+            ),
+        ):
+            if status != 200:
+                problems.append(f"{where}: answered {status or body.decode()}, not 200")
+                continue
+            found = _json_of(problems, where, body)
+            if found is not None:
+                problems += [f"{where}: {p}" for p in state_problems(found)]
+    else:
+        status, _, _ = _live_get(base + appconfig.STATE_PATH)
+        if status != 404:
+            problems.append(
+                f"{appconfig.STATE_PATH}: answered {status}, not 404 (no [agent] state)"
+            )
+    if agent.get("guide") is True:
+        where = f"{appconfig.TOOLS_PATH}/guide"
+        status, _, body = _live_post(base + where, b"{}")
+        found = _json_of(problems, where, body) if status == 200 else None
+        if status != 200:
+            problems.append(f"{where}: answered {status or body.decode()}, not 200")
+        elif not isinstance(found, dict) or not isinstance(found.get("guide"), str):
+            problems.append(f'{where}: not {{"guide": "<the long part>"}}')
+    elif "guide" in reserved:
+        problems.append(f"{appconfig.TOOLS_PATH}: lists `guide`, but {path} says there is none")
+    names = list(cfg.view_names) if cfg is not None else agent.get("views")
+    if names:
+        problems += _views_live_problems(base, names)
+    return problems
+
+
+def _views_live_problems(base: str, names: list) -> list[str]:
+    """Plan 049, D349: /_app/views names the views, and each is one
+    self-contained text/html;profile=mcp-app document that keeps the rules."""
+    problems: list[str] = []
+    path = appconfig.VIEWS_PATH
+    status, _, body = _live_get(base + path)
+    if status != 200:
+        return [f"{path}: answered {status or body.decode()}, not 200"]
+    listing = _json_of(problems, path, body)
+    served = (
+        [v.get("name") for v in listing["views"] if isinstance(v, dict)]
+        if isinstance(listing, dict) and isinstance(listing.get("views"), list)
+        else None
+    )
+    if served != list(names):
+        problems.append(f"{path}: views {served!r}, app.toml has {list(names)}")
+    for name in names:
+        where = f"{path}/{name}"
+        status, content_type, body = _live_get(base + where)
+        if status != 200:
+            problems.append(f"{where}: answered {status}, not 200")
+            continue
+        if not content_type.replace(" ", "").startswith(appconfig.VIEW_MIME):
+            problems.append(f"{where}: content type {content_type!r}, not {appconfig.VIEW_MIME}")
+        document = body.decode("utf-8", errors="replace")
+        problems += [f"{where}: {p}" for p in viewcheck.document_problems(document)]
     return problems
 
 
@@ -1122,6 +1379,15 @@ def _tool_problem(tool: object) -> str | None:
         schema = tool.get(key)
         if not isinstance(schema, dict) or schema.get("type") != "object":
             return f'tool {name}: {key} is not a JSON Schema with "type": "object"'
+    if "effect" in tool and tool["effect"] not in appconfig.EFFECTS:
+        return f"tool {name}: effect {tool['effect']!r}, not one of {list(appconfig.EFFECTS)}"
+    visibility = tool.get("visibility", ["model", "app"])
+    if not isinstance(visibility, list) or not set(visibility) <= {"model", "app"}:
+        return f"tool {name}: visibility {visibility!r}: a list of 'model' and 'app'"
+    if tool.get("reserved") is True and name not in appconfig.RESERVED_TOOLS:
+        return f"tool {name}: reserved, but not one of the kit's {list(appconfig.RESERVED_TOOLS)}"
+    if tool.get("reserved") is not True and name in appconfig.RESERVED_TOOLS:
+        return f"tool {name}: the kit's name, not marked reserved"
     return None
 
 

@@ -20,6 +20,8 @@ Use these helpers instead of reading either directly.
 | ``@tool(name, description)``, ``ToolCall``, ``ToolError`` | contract 3, ``[[provides]]`` | the app's tools at ``/_app/tools`` (``nexpatch_app.tools``) |
 | ``call_tool(app, tool, payload, user=None)`` | a grant ``uses`` in site.toml | ``TOOLS_URL``, ``TOOLS_API_KEY_FILE`` (else ``AGENTS_API_KEY_FILE``) |
 | ``data_export(fn)``, ``data_delete(fn)`` | contract 3, ``[data] personal = true`` | the handlers of ``/_app/data/export`` and ``/_app/data/delete`` |
+| ``@state``, ``State``, ``Attention`` | ``[agent] state = true`` (plan 049) | what ``/_app/state`` and the tool ``state`` answer (``nexpatch_app.agent``) |
+| ``job_tool(name, description, Input)``, ``job_page(path)``, ``@job_result`` | ``[[provides]] job`` (plan 049) | a tool that queues a job and answers at once; ``job_status`` and ``job_cancel`` |
 | ``@nav_children(path)`` | ``[[pages]]`` | the side bar's run-time children of a page (``nexpatch_app.frame``) |
 | ``front_end(app, "/ui", directory)`` | – | a built front end served inside the platform's frame (D313) |
 
@@ -46,6 +48,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from nexpatch_app import config as appconfig
 from nexpatch_app import telemetry
 from nexpatch_app import tools as _tools
+from nexpatch_app.agent import Attention, JobStarted, State, job_page, job_result, state
 from nexpatch_app.crypto import (
     CryptoError,
     DecryptError,
@@ -74,10 +77,12 @@ from nexpatch_app.tools import (
     call_tool,
     data_delete,
     data_export,
+    job_tool,
     tool,
 )
 
 __all__ = [
+    "Attention",
     "CryptoError",
     "DecryptError",
     "JobMetrics",
@@ -94,6 +99,10 @@ __all__ = [
     "front_end",
     "has_data_key",
     "is_encrypted",
+    "JobStarted",
+    "job_page",
+    "job_result",
+    "job_tool",
     "read_encrypted",
     "write_encrypted",
     "heartbeat_check",
@@ -101,6 +110,8 @@ __all__ = [
     "nav_children",
     "remove_check",
     "request_id",
+    "State",
+    "state",
     "tool",
 ]
 
@@ -166,6 +177,9 @@ def setup(
       version, revision (contract 3 also tier, review_by, personal, provides);
     - contract 3: ``GET /_app/tools`` and ``POST /_app/tools/<name>`` for the
       tools registered with ``@platform.tool`` (an empty list without any),
+      ``GET /_app/agent`` and, with ``[agent] state = true``,
+      ``GET /_app/state``, the kit's reserved tools and, with ``[[views]]``,
+      ``GET /_app/views`` and ``GET /_app/views/<name>`` (plan 049),
       and with ``[data] personal = true`` ``GET /_app/data/export?user=`` and
       ``POST /_app/data/delete?user=`` for the handlers registered with
       ``platform.data_export`` and ``platform.data_delete``;
@@ -218,6 +232,10 @@ def setup(
     app.add_api_route(WELL_KNOWN, well_known, methods=["GET"], include_in_schema=False)
     if config.contract >= 3 and config.kind == "container":
         _tools.mount(app, config)
+        if config.views:
+            from nexpatch_app import views as _views
+
+            _views.mount(app, config, words)
     app.add_exception_handler(StarletteHTTPException, _error_handler(words, config))
     app.mount(KIT_PATH, StaticFiles(directory=KIT_DIR), name="nexpatch-kit")
     app.mount(BRAND_PATH, StaticFiles(directory=BRAND_DIR), name="nexpatch-brand")

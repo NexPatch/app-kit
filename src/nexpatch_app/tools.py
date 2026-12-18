@@ -4,6 +4,7 @@ it calls, and its personal-data endpoints. ``platform`` re-exports all of it.
 | Helper | What |
 |---|---|
 | ``@platform.tool(name, description)`` | a function with a Pydantic input model and output model becomes a tool: listed at ``GET /_app/tools``, run at ``POST /_app/tools/<name>`` |
+| ``platform.job_tool(name, description, input_model)`` | a tool that starts a job of the kind app.toml's ``job`` names and answers at once (plan 049, ``nexpatch_app.agent``) |
 | ``platform.call_tool(app, tool, payload, user=None)`` | call another app's tool through the relay (``TOOLS_URL``), with this app's relay token |
 | ``platform.data_export(fn)``, ``platform.data_delete(fn)`` | the handlers behind ``GET /_app/data/export?user=`` and ``POST /_app/data/delete?user=`` (``[data] personal = true``) |
 
@@ -98,7 +99,11 @@ class ToolCall:
 
 @dataclass(frozen=True)
 class Tool:
-    """A registered tool."""
+    """A registered tool. ``effect``, ``view`` and ``visibility`` are set for
+    the kit's reserved tools; an app's own tool takes them from its
+    ``[[provides]]`` entry (plan 049). ``starts_job``: a ``job_tool``, whose
+    call queues a job of the kind app.toml names (``prepare`` makes the job's
+    input from the tool's)."""
 
     name: str
     description: str
@@ -106,14 +111,35 @@ class Tool:
     input_model: type[BaseModel]
     output_model: type[BaseModel]
     call_param: str | None
+    effect: str = ""
+    view: str = ""
+    visibility: tuple[str, ...] = ()
+    reserved: bool = False
+    starts_job: bool = False
+    prepare: Callable[..., Any] | None = None
 
-    def describe(self) -> dict[str, Any]:
-        return {
+    def describe(self, config: appconfig.AppConfig | None = None) -> dict[str, Any]:
+        """The tool's entry at ``GET /_app/tools``: name, description, schemas,
+        and (plan 049) ``effect``, ``view``, ``visibility`` and ``reserved``
+        when set."""
+        entry: dict[str, Any] = {
             "name": self.name,
             "description": self.description,
             "input_schema": _schema(self.input_model),
             "output_schema": _schema(self.output_model),
         }
+        declared = config.provided(self.name) if config is not None and not self.reserved else None
+        effect = self.effect or (declared.effect if declared else "")
+        view = self.view or (declared.view if declared else "")
+        if effect:
+            entry["effect"] = effect
+        if view:
+            entry["view"] = view
+        if self.visibility:
+            entry["visibility"] = list(self.visibility)
+        if self.reserved:
+            entry["reserved"] = True
+        return entry
 
 
 _tools: dict[str, Tool] = {}
@@ -135,8 +161,7 @@ def tool(name: str, description: str) -> Callable[[Callable[..., Any]], Callable
     ``name`` and ``description`` are those of its ``[[provides]]`` entry in
     app.toml; ``nexpatch-app check --live`` fails when the two lists differ.
     """
-    if not isinstance(name, str) or not appconfig.TOOL_NAME_RE.match(name):
-        raise ValueError(f"tool name {name!r}: 2 to 64 of a-z 0-9 _, starting with a letter")
+    _check_name(name)
     if (
         not isinstance(description, str)
         or not description.strip()
@@ -159,14 +184,62 @@ def tool(name: str, description: str) -> Callable[[Callable[..., Any]], Callable
                 call_param = param.name
             elif param.default is inspect.Parameter.empty:
                 raise TypeError(f"tool {name}: {param.name} is neither ToolCall nor optional")
-        if name in _tools and _tools[name].fn is not fn:
-            raise ValueError(f"tool {name} is registered twice")
-        if name not in _tools and len(_tools) >= appconfig.PROVIDES_MAX:
-            raise ValueError(f"at most {appconfig.PROVIDES_MAX} tools")
-        _tools[name] = Tool(name, description, fn, hints[params[0].name], output, call_param)
+        _add(Tool(name, description, fn, hints[params[0].name], output, call_param))
         return fn
 
     return register
+
+
+def _check_name(name: object) -> None:
+    if not isinstance(name, str) or not appconfig.TOOL_NAME_RE.match(name):
+        raise ValueError(f"tool name {name!r}: 2 to 64 of a-z 0-9 _, starting with a letter")
+    if name in appconfig.RESERVED_TOOLS:
+        raise ValueError(
+            f"tool name {name!r} is the kit's own (plan 049): {list(appconfig.RESERVED_TOOLS)}"
+        )
+
+
+def _add(found: Tool) -> None:
+    name = found.name
+    if name in _tools and _tools[name].fn is not found.fn:
+        raise ValueError(f"tool {name} is registered twice")
+    if name not in _tools and len(_tools) >= appconfig.PROVIDES_MAX:
+        raise ValueError(f"at most {appconfig.PROVIDES_MAX} tools")
+    _tools[name] = found
+
+
+def job_tool(
+    name: str,
+    description: str,
+    input_model: type[BaseModel],
+    *,
+    prepare: Callable[..., Any] | None = None,
+) -> None:
+    """Register a provided tool that starts a job (plan 049, D347): its
+    ``[[provides]]`` entry names the kind (``job = "post"``, template jobs).
+    A call checks the input against ``input_model``, queues the job with that
+    input (or ``prepare(data, call)``, a dict, when given) and answers at once
+    with ``{"job", "state", "href"}``; the chat follows it with ``job_status``.
+    Who started it is the person the call is for, else the caller."""
+    _check_name(name)
+    if not _is_model(input_model):
+        raise TypeError(f"tool {name}: input_model is a Pydantic model")
+    if prepare is not None and not callable(prepare):
+        raise TypeError(f"tool {name}: prepare is a function (data, call) -> dict")
+    from nexpatch_app import agent
+
+    _add(
+        Tool(
+            name,
+            description,
+            agent.start_job,
+            input_model,
+            agent.JobStarted,
+            "call",
+            starts_job=True,
+            prepare=prepare,
+        )
+    )
 
 
 def tools() -> list[Tool]:
@@ -220,11 +293,17 @@ def mount(app: FastAPI, config: appconfig.AppConfig) -> None:
     registries are read at each request, so tools registered after ``setup``
     count."""
 
+    from nexpatch_app import agent
+
+    reserved = {t.name: t for t in agent.mount(app, config)}
+
     async def list_tools() -> dict[str, Any]:
-        return {"contract": 3, "app": config.id, "tools": [t.describe() for t in tools()]}
+        listed = [t.describe(config) for t in tools()]
+        listed += [t.describe() for t in reserved.values()]
+        return {"contract": 3, "app": config.id, "tools": listed}
 
     async def run_tool(name: str, request: Request) -> JSONResponse:
-        found = _tools.get(name)
+        found = reserved.get(name) or _tools.get(name)
         if found is None:
             return _error(404, f"no tool {name!r}")
         body = await request.body()
@@ -244,6 +323,8 @@ def mount(app: FastAPI, config: appconfig.AppConfig) -> None:
             email=request.headers.get(EMAIL_HEADER, ""),
         )
         kwargs = {found.call_param: call} if found.call_param else {}
+        if found.starts_job:
+            kwargs |= {"config": config, "tool": found}
         started = time.monotonic()
         status = 200
         try:

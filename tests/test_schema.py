@@ -10,6 +10,7 @@ import pytest
 
 from nexpatch_app import config as appconfig
 from tests.test_config import (
+    AGENT_V3,
     CONTAINER,
     CONTAINER_V2,
     CONTAINER_V3,
@@ -48,6 +49,7 @@ def test_the_schema_is_valid():
         MINIMAL_V3,
         SHOWCASE_V3,
         STATIC_V3,
+        AGENT_V3,
     ],
 )
 def test_both_accept(data):
