@@ -310,6 +310,7 @@ view = "job"                      # the view the chat draws with the answer
 [agent]
 state = true                      # GET /_app/state and the tool `state`
 guide = "agent.md"                # short part (before a line ---): instructions; long part: tool `guide`
+panel = true                      # plan 051: the agent panel in the app's own pages (needs state)
 
 [[views]]
 name = "job"
@@ -497,19 +498,29 @@ path = "/posts/{id}"
 words = "post"
 layout = "detail"
 nav = false                       # reached from the list
+
+[[pages]]
+path = "/templates"
+words = "templates"
+group = "make"
+layout = "gallery"
+icon = "layout-template"          # optional (plan 051): a Lucide icon for the side bar
 ```
 
 `nexpatch-app page add /posts --layout list --words posts --group make`
-writes the entry, the route in `app/main.py`, the page on its layout, the
-words in `app/words.py` and a test. Each page extends one of **five layouts**
-(D312), so every app has the same anatomy:
+(`--icon file-text` for the icon) writes the entry, the route in
+`app/main.py`, the page on its layout, the words in `app/words.py` and a
+test. Each page extends one of **seven layouts** (D312, and plan 051's
+`gallery` and `workspace`, D366), so every app has the same anatomy:
 
 | Layout | Template | Blocks | Context |
 |---|---|---|---|
 | `page` | `nexpatch/layouts/page.html` | `heading`, `action` (the one primary action), `body` | |
 | `list` | `nexpatch/layouts/list.html` | `heading`, `action`, `filters`, `list`, `empty` | `items` (empty: the empty state), `empty_text`, `empty_href`, `empty_label` |
+| `gallery` | `nexpatch/layouts/gallery.html` | `heading`, `action`, `filters`, `cards` (one `<li>` per card), `empty` | as `list` |
 | `form` | `nexpatch/layouts/form.html` | `heading`, `intro`, `fields`, `submit` | `errors`, `form_action`, `submit_label`, `submit_busy`, `cancel_url` |
 | `detail` | `nexpatch/layouts/detail.html` | `heading`, `state`, `facts` (`<dt>`/`<dd>`), `actions`, `history` | `state` |
+| `workspace` | `nexpatch/layouts/workspace.html` | `heading`, `state`, `actions`, `work`, `panel` (empty by default), `panel_bar` | `state`, `panel_label` |
 | `job` | `nexpatch/layouts/job.html` (= `nexpatch/job.html`) | see "Jobs" | |
 
 A list known only at run time comes from a function:
@@ -527,12 +538,55 @@ def projects(request):
 exported page (`/ui/about.html`, Next.js `out/`) gets the shell the same way;
 other files are served as they are. Never a shell in JavaScript.
 
-`nexpatch-app check` warns (UX rules S1–S7) until 2027-02-01, then refuses a
+**A gallery** (templates, a library, pictures, videos) draws its cards in
+a grid that fills the page, each at least 280 px wide, one column on a
+phone. A card is an `<li>`; the kit draws it as glass and lays out what is
+in it: a poster first (the first `<img>`, `<picture>`, `<video>` or
+`.np-poster`, edge to edge, 16:9), a title (`<h2>` or `<h3>`; a link in it
+makes the whole card its target), text, and `.np-actions` at the card's foot.
+
+```html
+{% extends "nexpatch/layouts/gallery.html" %}
+{% block action %}<a class="button" href="/templates/new">{{ say.new_template }}</a>{% endblock %}
+{% block cards %}{% for t in items %}
+  <li>
+    <img src="{{ t.poster }}" alt="">
+    <h2><a href="/templates/{{ t.id }}">{{ t.title }}</a></h2>
+    <p class="muted">{{ t.note }}</p>
+  </li>
+{% endfor %}{% endblock %}
+```
+
+**A workspace** is where a person and an agent work on one thing (a post, a
+draft, a job's stages): the work fills the page and the panel sits beside
+it, as long as the page and sticky while the work scrolls. The panel is
+empty by default; the kit's agent panel (plan 051, D368, `[agent] panel =
+true`) goes into it, or an app fills `{% block panel %}` itself. Where the
+workspace is narrower than 52rem (a phone, a tablet, a narrow window), the
+panel turns into a bar at the bottom of the page (`{% block panel_bar %}`)
+that opens it over the page, with the browser's popover: no script. Without
+a panel the work takes the whole width.
+
+```html
+{% extends "nexpatch/layouts/workspace.html" %}
+{% block state %}{{ state_badge(post.state) }}{% endblock %}
+{% block actions %}<a class="button" href="/posts/{{ post.id }}/approve">{{ say.approve_post }}</a>{% endblock %}
+{% block work %}<article class="card">…</article>{% endblock %}
+```
+
+Their CSS is `/_kit/layouts.css` (base.html loads it after `app.css`);
+like every page they use the width the frame gives them and never change it
+(S7).
+
+`nexpatch-app check` warns (UX rules S1–S10) until 2027-02-01, then refuses a
 contract 3 app: no `[[pages]]`, a page route that is not declared, a declared
 path without a route, words missing in `de` or `en`, a template that does not
 extend its layout, a frame of its own (`<header>`, `<footer>`, `app_nav`), one
-of our pages shown in an `<iframe>` (S6), or CSS that changes the frame's
-width (S7).
+of our pages shown in an `<iframe>` (S6), CSS that changes the frame's
+width (S7), a gallery without cards or a workspace without its work or a
+panel (S8), or `[agent] panel = true` without `state = true` (S9).
+`check --live` adds S10: `[look] artwork` must be one of the installation's
+artwork, as `/_brand/brand.json` lists it.
 An app that still passes `app_nav` and `nav_current` gets its side bar drawn
 the same way until it moves.
 
@@ -651,7 +705,7 @@ jobs:
 | `app / checks` | pull requests, pushes to main | the PR title is a Conventional Commit; container: `nexpatch-app check`, ruff, shellcheck, pytest with a throwaway Postgres, an image build without push; static: `nexpatch-app check` (contract, `fields.json`, the page loads nothing from elsewhere, `data-app` is the app's id) and each page bundles |
 | `app / image` | push to main (after green checks), release | pushes `ghcr.io/nexpatch/<repository>:sha-<full 40-char commit>`; reuses a tag built from the same commit and **fails on one built from another**; never `latest`; then posts the check run **`image`** |
 | `image` (check run) | with `app / image` | on the commit, posted with CI's token; its summary and text are `{"image": "ghcr.io/…:sha-…", "digest": "sha256:…", "revision": "<commit>"}` (plus `"release"` for a release) |
-| `pages` (check run) | container apps, pull requests and runs by hand, inside `app / checks` | **report only, never red.** The built image runs as apphost runs it, signed in through the gate's headers; Playwright takes a desktop (1440 px) and a phone (390 px) picture, dark, of every `[[pages]]` path without a `{parameter}` (else `/`). The pictures are the workflow artifact **`pages`** (14 days); the check run's table lists each page and what to look at: not one `<h1>`, wider than the phone, a frame (`<iframe>`) inside the page, console errors, failed requests. `neutral` when there is something to look at. The reviewer looks at the pictures against [UX.md](contract/UX.md) (D292); the log says only how many pages, so a private app's pages stay in its artifact |
+| `pages` (check run) | container apps, pull requests and runs by hand, inside `app / checks` | **report only, never red.** The built image runs as apphost runs it, signed in through the gate's headers; Playwright takes a desktop (1440 px) and a phone (390 px) picture, dark, of every `[[pages]]` path without a `{parameter}` (else `/`). The pictures are the workflow artifact **`pages`** (14 days); the check run's table lists each page and what to look at: not one `<h1>`, wider than the phone, a page that uses less than half the frame's width on a 1920 px screen (plan 051, D370: from the left-most to the right-most thing it draws; not a `form` or an empty state), a frame (`<iframe>`) inside the page, console errors, failed requests. `neutral` when there is something to look at. The reviewer looks at the pictures against [UX.md](contract/UX.md) (D292); the log says only how many pages, so a private app's pages stay in its artifact |
 
 The image is one plain manifest (`provenance: false`), so apphost resolves
 and pulls it by digest. Static apps get `app / checks` only (their `image` job

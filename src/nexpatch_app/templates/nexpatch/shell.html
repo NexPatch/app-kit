@@ -34,7 +34,9 @@
       title, name, version, href   the app (an app's title is the current
                    item in the top bar; empty on a platform page)
       nav          the side bar: a list of {label, items}; an item is
-                   {label, href, current, children, list_id, data, external}
+                   {label, href, current, children, list_id, data, external,
+                   icon}; icon is a Lucide icon's name or "" (plan 051), for
+                   an icon tile the side bar may draw
       user         the person {display, initials, email, groups}, or none
       later        true: the person and the Apps menu are filled in by the
                    page's own script (home): both are drawn with every entry

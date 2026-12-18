@@ -275,13 +275,15 @@
             "pattern": "^[a-z][a-z0-9_]{0,63}$"
           },
           "layout": {
-            "description": "The kit's layout the page's template extends.",
+            "description": "The kit's layout the page's template extends (gallery and workspace: plan 051, D366).",
             "enum": [
               "page",
               "list",
               "form",
               "detail",
-              "job"
+              "job",
+              "gallery",
+              "workspace"
             ]
           },
           "group": {
@@ -301,6 +303,12 @@
           "nav": {
             "description": "false: no side bar entry (a page reached from another, such as a record). A path with a parameter needs false.",
             "type": "boolean"
+          },
+          "icon": {
+            "description": "Optional (plan 051, D365): a Lucide icon's name for the side bar, such as 'layout-template'.",
+            "type": "string",
+            "maxLength": 48,
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
           }
         }
       }
@@ -322,7 +330,7 @@
       }
     },
     "agent": {
-      "description": "Contract 3, container only, optional (plan 049, D346, D348): what agents get besides the tools. state = true: the app answers GET /_app/state and the reserved tool state. guide: the path of agent.md; its short part (before the first line ---, at most 2,000 characters) is the MCP server's instructions, its long part (at most 50,000) the reserved tool guide.",
+      "description": "Contract 3, container only, optional (plan 049, D346, D348): what agents get besides the tools. state = true: the app answers GET /_app/state and the reserved tool state. guide: the path of agent.md; its short part (before the first line ---, at most 2,000 characters) is the MCP server's instructions, its long part (at most 50,000) the reserved tool guide. panel = true (plan 051, D368): the kit's agent panel on the app's overview and workspace pages; it needs state = true (check, UX S9).",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -332,6 +340,9 @@
         "guide": {
           "type": "string",
           "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9._/-]+\\.md$"
+        },
+        "panel": {
+          "type": "boolean"
         }
       },
       "anyOf": [
@@ -346,6 +357,16 @@
           ],
           "properties": {
             "state": {
+              "const": true
+            }
+          }
+        },
+        {
+          "required": [
+            "panel"
+          ],
+          "properties": {
+            "panel": {
               "const": true
             }
           }

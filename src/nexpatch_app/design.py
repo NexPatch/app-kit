@@ -23,6 +23,7 @@ and every page ``{% extends "nexpatch/base.html" %}`` with the blocks
 | ``/_brand/skins/`` | ``<skin>.css`` | a skin: more ``--np-*`` values over tokens.css, only the installation's (below) |
 | ``/_kit/`` | ``shell.css`` | the top bar, menus, side bar and footer every NexPatch tool shares (D133, plan 045 D309); ``nexpatch/shell.html`` draws them |
 | ``/_kit/`` | ``app.css`` | the page: type, cards, forms, buttons, lists, only ``var(--np-*)`` |
+| ``/_kit/`` | ``layouts.css`` | the layouts ``gallery`` and ``workspace`` (plan 051, D366), same rule |
 | ``/_kit/`` | ``send.js`` | the send button of static apps (``nexpatch_app.send``) |
 
 **Skins.** Every page takes its whole look from the ``--np-*`` tokens, so a
