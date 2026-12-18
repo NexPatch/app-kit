@@ -496,7 +496,7 @@ with or without an agent's face: apphost reads it at deploy.
 | Key | Rule |
 |---|---|
 | `summary` | one line, 1 to 200 characters, in the installation's language |
-| `attention` | what needs a person, at most 20, oldest first: `title` (1 to 120 characters, one line), `why` (at most 120), `href` (a path of the app), `since` (a time, optional) |
+| `attention` | what needs a person, at most 20, those that need a person before those that failed: `title` (1 to 120 characters, one line), `why` (at most 120), `href` (a path of the app), `since` (a time, optional), `kind` (`needs`, the default, or `failed`; a failed item is drawn in the failed colour, never as "Needs you") |
 | `counts` | at most 10 named numbers (`a-z 0-9 _`), none below 0 |
 | `updated` | when the state was read; the kit adds it |
 
@@ -505,6 +505,14 @@ with or without an agent's face: apphost reads it at deploy.
   `waiting`, `running`, `queued` and `failed`. Any app may answer its own with
   `@platform.state` (a function returning a dict of these keys); the kit
   refuses an answer beyond the limits (500, and the log says why).
+- To **add** to the state instead of replacing it, an app registers
+  `@platform.state_extra` (app-kit#145): a function returning a list of
+  attention items, or a dict with `attention`, `counts` and `summary` (one
+  more phrase). Its items join the kit's default (or the app's own
+  `@platform.state`) in `/_app/state`, the tool `state` and the agent panel;
+  the same count key adds up; the phrase follows the summary (or replaces
+  "Nothing waits"). A failing extra breaks `/_app/state` like a failing
+  state, but never the panel: the panel logs it and leaves it out.
 - **No personal data** while the relay cannot tell which person an agent's
   call is for (plan 049, D350): titles of work, never details about people.
 

@@ -350,7 +350,11 @@
     if (items.length) {
       var list = el("ul", "np-list");
       items.forEach(function (item) {
-        var line = add(el("li"), el("strong", "", item.title || ""));
+        // app-kit issue 145: a failed item in the failed colour with its own word,
+        // never read as "needs you".
+        var failed = item.kind === "failed";
+        var line = add(el("li", failed ? "np-item-failed" : "np-item-needs"), el("strong", "", item.title || ""));
+        if (failed) line.appendChild(el("span", "np-badge-failed", say("view_item_failed")));
         if (item.why) line.appendChild(el("span", "np-muted", " · " + item.why));
         if (item.since) line.appendChild(el("span", "np-muted", " · " + shown(item.since)));
         if (item.href && config.base_url) {

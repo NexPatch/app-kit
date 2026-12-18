@@ -21,6 +21,7 @@ Use these helpers instead of reading either directly.
 | ``call_tool(app, tool, payload, user=None)`` | a grant ``uses`` in site.toml | ``TOOLS_URL``, ``TOOLS_API_KEY_FILE`` (else ``AGENTS_API_KEY_FILE``) |
 | ``data_export(fn)``, ``data_delete(fn)`` | contract 3, ``[data] personal = true`` | the handlers of ``/_app/data/export`` and ``/_app/data/delete`` |
 | ``@state``, ``State``, ``Attention`` | ``[agent] state = true`` (plan 049) | what ``/_app/state`` and the tool ``state`` answer (``nexpatch_app.agent``) |
+| ``@state_extra``, ``Extra`` | ``[agent] state = true`` | items, counts and a phrase added to the state (default or ``@state``) and the agent panel, needing a person first, failed after (app-kit#145) |
 | ``job_tool(name, description, Input)``, ``job_page(path)``, ``@job_result`` | ``[[provides]] job`` (plan 049) | a tool that queues a job and answers at once; ``job_status`` and ``job_cancel`` |
 | ``agents()``, ``lead_agent()``, ``agent_now()``, ``agent_thread()``, ``@agent_about(kind)``, ``About`` | ``[agent] panel = true`` (plan 051) | ``NEXPATCH_AGENTS``; the agent panel's routes ``/_kit/agent/`` and macros (``nexpatch_app.panel``) |
 | ``@nav_children(path)`` | ``[[pages]]`` | the side bar's run-time children of a page (``nexpatch_app.frame``) |
@@ -50,7 +51,16 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from nexpatch_app import config as appconfig
 from nexpatch_app import telemetry
 from nexpatch_app import tools as _tools
-from nexpatch_app.agent import Attention, JobStarted, State, job_page, job_result, state
+from nexpatch_app.agent import (
+    Attention,
+    Extra,
+    JobStarted,
+    State,
+    job_page,
+    job_result,
+    state,
+    state_extra,
+)
 from nexpatch_app.crypto import (
     CryptoError,
     DecryptError,
@@ -124,6 +134,8 @@ __all__ = [
     "request_id",
     "State",
     "state",
+    "state_extra",
+    "Extra",
     "tool",
 ]
 

@@ -73,6 +73,10 @@ body { margin: 0; padding: 4px; }
 .np-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .np-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
 .np-list .np-button { margin-left: auto; }
+/* app-kit#145: what needs a person in the needs colour, what failed in red */
+.np-list li.np-item-needs, .np-list li.np-item-failed { border-left: 3px solid var(--np-state-needs); padding-left: 8px; }
+.np-list li.np-item-failed { border-left-color: var(--np-red); }
+.np-badge-failed { color: var(--np-red); font-weight: 600; margin-left: 4px; }
 .np-steps { padding-left: 20px; }
 .np-steps li span:first-child { margin-right: 8px; }
 
