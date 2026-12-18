@@ -187,6 +187,7 @@ def _v3_tables(cfg: appconfig.AppConfig) -> list[str]:
                 "# [[provides]]",
                 '# name = "list_customers"',
                 '# description = "Customers with open projects"',
+                '# effect = "read"   # read, change or outside (plan 049): outside waits for a person',
                 "",
             ]
     data = cfg.data or appconfig.DataRules()
