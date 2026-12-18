@@ -477,7 +477,7 @@ and they are not in the label `provides`:
 |---|---|---|---|
 | `state` | `[agent] state = true` | `{}` → the state | `read` |
 | `guide` | agent.md has a long part | `{}` → `{"guide"}` | `read` |
-| `job_status` | a tool has `job` | `{"job": "<uuid>"}` → `{"job", "kind", "title", "state", "step", "steps": [{"name", "state"}], "typical": [low, high] \| null, "result", "href", "updated"}`; `visibility: ["app"]` (for views, not the model), `view: "job"` | `read` |
+| `job_status` | a tool has `job` | `{"job": "<uuid>"}` → `{"job", "kind", "title", "state", "step", "steps": [{"name", "state"}], "typical": [low, high] \| null, "result", "href", "updated"}`. With a view named `job`: `view: "job"` and `visibility: ["app"]` (the job's page follows it, the model does not); without one, neither (the model may ask) | `read` |
 | `job_cancel` | a tool has `job` | `{"job"}` → `{"job", "state": "cancelled" \| "stopping"}`; 404 unknown, 409 neither queued nor running | `change` |
 
 `result` is null until the job ends: then `{"files": [...]}` and what the
@@ -493,7 +493,10 @@ declares them, and the reserved ones also `visibility` and `reserved`.
 `[[views]]` declares what the chat draws with a tool's result (the MCP Apps
 extension, as AgenticOS draws it): `name` (`^[a-z][a-z0-9_-]{1,39}$`, unique)
 and exactly one of `layout` (`card`, `table`, `state`, `job` or `media`) and
-`template` (an HTML file in the app's folder). At most 20.
+`template` (an HTML file in the app's folder). At most 20. The view with
+layout `job` is named `job`: a page may call a tool only when that tool's view
+is the page's own (the relay and the chat hold it so), and `job_status` names
+the view `job`. A job tool says `view = "job"`.
 
 `GET /_app/views/<name>` answers `text/html;profile=mcp-app`: **one
 self-contained document of at most 512 KiB** that loads nothing from

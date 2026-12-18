@@ -627,6 +627,11 @@ def _views(views: object) -> tuple[View, ...]:
         layout = entry.get("layout", "")
         if "layout" in entry and layout not in VIEW_LAYOUTS:
             raise AppTomlError(f"views {name}: layout {layout!r}: one of {list(VIEW_LAYOUTS)}")
+        if layout == "job" and name != "job":
+            raise AppTomlError(
+                f'views {name}: the job layout\'s view is named "job": only the page of that '
+                "view may follow the job with job_status"
+            )
         template = entry.get("template", "")
         if "template" in entry and (
             not isinstance(template, str) or not VIEW_TEMPLATE_RE.match(template)

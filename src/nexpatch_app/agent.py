@@ -415,11 +415,17 @@ def reserved_tools(config: appconfig.AppConfig, root: Path | None = None) -> lis
             )
         )
     if config.jobs_offered:
-        found += _job_tools()
+        found += _job_tools(JOB_VIEW in config.view_names)
     return found
 
 
-def _job_tools() -> list[_tools.Tool]:
+# The view that follows a job. A page may call job_status only when that
+# tool's view is the page's own (the relay and AgenticOS hold it so), so
+# job_status names this view, and only when the app declares it.
+JOB_VIEW = "job"
+
+
+def _job_tools(with_view: bool) -> list[_tools.Tool]:
     from nexpatch_app import jobs
 
     def status_tool(data: JobIn) -> JobStatus:
@@ -445,8 +451,10 @@ def _job_tools() -> list[_tools.Tool]:
             JobStatus,
             None,
             effect="read",
-            view="job",
-            visibility=("app",),
+            # With the view the job's page calls it and the model does not;
+            # without one the model may ask, as the job's only follower.
+            view=JOB_VIEW if with_view else "",
+            visibility=("app",) if with_view else (),
             reserved=True,
         ),
         _tools.Tool(

@@ -429,6 +429,56 @@ def test_job_cancel(monkeypatch):
     assert client.post("/_app/tools/job_cancel", json={"job": job_id}).status_code == 404
 
 
+def test_job_status_names_the_job_view_only_when_there_is_one():
+    """The relay lets a page call job_status only when that tool's view is the
+    page's own; a view a tool names must exist (apphost#87)."""
+    data = AGENT_V3 | {
+        "provides": [
+            {"name": "make_post", "description": "Start", "effect": "change", "job": "post"}
+        ],
+        "views": [{"name": "posts", "layout": "table"}],
+    }
+    tools = {t["name"]: t for t in TestClient(_app(data)).get("/_app/tools").json()["tools"]}
+    assert "view" not in tools["job_status"] and "visibility" not in tools["job_status"]
+    assert (tools["job_cancel"]["effect"], tools["job_status"]["effect"]) == ("change", "read")
+
+
+@pytest.mark.parametrize(
+    "agent_table, long_part",
+    [
+        ({"state": True, "guide": "agent.md"}, True),
+        ({"state": True, "guide": "agent.md"}, False),
+        ({"guide": "agent.md"}, True),
+        ({"state": True}, True),
+    ],
+)
+def test_agent_labels_and_reserved_tools_agree(tmp_path, agent_table, long_part):
+    """What apphost's deploy check holds (apphost#87): `app` is the image's id;
+    `guide` is true exactly when the tool `guide` is listed; `instructions`
+    only when the label `agent` names guide; `state` listed exactly when the
+    label names state; job_status and job_cancel together; every reserved
+    tool with reserved and its effect; each view a tool names declared."""
+    (tmp_path / "agent.md").write_text("Short." + ("\n---\nLong." if long_part else ""))
+    data = AGENT_V3 | {"agent": agent_table}
+    cfg = appconfig.parse(data)
+    client = TestClient(_app(data))
+    face = client.get("/_app/agent").json()
+    tools = {t["name"]: t for t in client.get("/_app/tools").json()["tools"]}
+    label = cfg.labels()["ai.nexpatch.app.agent"].split(",")
+    assert face["app"] == cfg.labels()["ai.nexpatch.app.id"]
+    assert face["guide"] == ("guide" in tools)
+    assert bool(face["instructions"]) <= ("guide" in label)
+    assert ("state" in tools) == ("state" in label)
+    assert ("job_status" in tools) == ("job_cancel" in tools)
+    effects = {"state": "read", "guide": "read", "job_status": "read", "job_cancel": "change"}
+    for name, tool in tools.items():
+        if name in effects:
+            assert tool["reserved"] is True and tool["effect"] == effects[name]
+        if "view" in tool:
+            assert tool["view"] in cfg.view_names
+    assert set(cfg.labels()["ai.nexpatch.app.provides"].split(",")).isdisjoint(effects)
+
+
 def test_no_job_tools_without_a_job(monkeypatch):
     data = AGENT_V3 | {
         "provides": [{"name": "list_posts", "description": "Posts", "effect": "read"}]

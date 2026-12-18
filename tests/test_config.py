@@ -242,6 +242,10 @@ RULES += [
     (AGENT_V3 | {"views": [{"name": "job"}]}, "exactly one"),
     (AGENT_V3 | {"views": [{"name": "job", "layout": "poster"}]}, "layout"),
     (AGENT_V3 | {"views": [{"name": "Job", "layout": "job"}]}, "views: name"),
+    (
+        AGENT_V3 | {"provides": [], "views": [{"name": "follow", "layout": "job"}]},
+        'is named "job"',
+    ),
     (AGENT_V3 | {"views": [{"name": "job", "template": "../x.html"}]}, "template"),
     (AGENT_V3 | {"agent": {}}, "say what agents get"),
     (AGENT_V3 | {"agent": {"state": False}}, "say what agents get"),

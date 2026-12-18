@@ -353,7 +353,7 @@
       ]
     },
     "views": {
-      "description": "Contract 3, container only, optional (plan 049, D349): pages the chat draws with a tool's result (MCP Apps), from a kit layout or the app's own template. Served at GET /_app/views/<name> as one self-contained text/html;profile=mcp-app document of at most 512 KiB.",
+      "description": "Contract 3, container only, optional (plan 049, D349): pages the chat draws with a tool's result (MCP Apps), from a kit layout or the app's own template. Served at GET /_app/views/<name> as one self-contained text/html;profile=mcp-app document of at most 512 KiB. The view with layout job is named job: job_status names it, and only its page may call job_status.",
       "type": "array",
       "maxItems": 20,
       "items": {
@@ -392,7 +392,24 @@
               "template"
             ]
           }
-        ]
+        ],
+        "if": {
+          "properties": {
+            "layout": {
+              "const": "job"
+            }
+          },
+          "required": [
+            "layout"
+          ]
+        },
+        "then": {
+          "properties": {
+            "name": {
+              "const": "job"
+            }
+          }
+        }
       }
     }
   },
