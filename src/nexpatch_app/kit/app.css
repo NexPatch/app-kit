@@ -24,11 +24,12 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  /* The quiet glow the glass sits on (the guide's "ambient"). */
+  /* The glow the glass sits on, as strong as the guide's "ambient" (its
+     three discs at 13, 10 and 8 %): glass always blurs something. */
   background:
-    radial-gradient(60vmax 50vmax at 0% 0%, color-mix(in srgb, var(--np-glow-1) 9%, transparent), transparent 70%),
-    radial-gradient(50vmax 45vmax at 100% 30%, color-mix(in srgb, var(--np-glow-2) 6%, transparent), transparent 70%),
-    radial-gradient(45vmax 40vmax at 40% 100%, color-mix(in srgb, var(--np-glow-3) 5%, transparent), transparent 70%);
+    radial-gradient(60vmax 50vmax at 0% 0%, color-mix(in srgb, var(--np-glow-1) 13%, transparent), transparent 70%),
+    radial-gradient(50vmax 45vmax at 100% 30%, color-mix(in srgb, var(--np-glow-2) 10%, transparent), transparent 70%),
+    radial-gradient(45vmax 40vmax at 40% 100%, color-mix(in srgb, var(--np-glow-3) 8%, transparent), transparent 70%);
   background-attachment: fixed;
 }
 
@@ -39,8 +40,14 @@ main {
   margin: 0 auto;
   padding: 40px 24px 0;
 }
-main.wide { max-width: 1040px; }
+main.wide { max-width: var(--np-frame, 1600px); }
 
+/* An app's pages ([[pages]], the side bar) use the frame's whole width
+   (shell.css, D364): lists, cards, tables and records spread out. Text keeps
+   a reading measure, and a form stays a form's width: nobody reads a line or
+   fills a field across 1,300 px. */
+.np-page p { max-width: 72ch; }
+.np-head[data-np-layout="form"] ~ * { max-width: 46rem; }
 .np-page > h1:first-child { margin-top: 0; }
 
 /* Type: tight, bold headings against light text; H2 in capitals. */
@@ -128,6 +135,23 @@ code {
   animation: np-turn 1s linear infinite;
 }
 @keyframes np-turn { to { transform: rotate(360deg); } }
+
+/* A section's header (ui.html section_head, the guide's ".sh"): the H2 on
+   the left, its description on the right, bottom-aligned; stacked on phones. */
+.np-section-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px 48px;
+  align-items: end;
+  margin: 2.75rem 0 1.25rem;
+}
+.np-page > .np-section-head:first-child { margin-top: 0; }
+.np-section-head > h2 { margin: 0; font-size: clamp(1.35rem, 1rem + 1.2vw, 2.1rem); line-height: 1; letter-spacing: -0.03em; }
+.np-section-text p { margin: 0; color: var(--np-muted); max-width: 56ch; }
+.np-section-text .np-actions { margin: 12px 0 0; }
+@media (max-width: 860px) {
+  .np-section-head { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* An empty list: why, and the first action. */
 .np-empty { padding: 24px; border: 1px dashed var(--np-line); border-radius: var(--np-radius); color: var(--np-muted); }

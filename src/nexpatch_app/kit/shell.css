@@ -4,7 +4,14 @@
    infra serves the copy of the kit release it pins at /_brand/shell.css for
    home, docs, people, the edge's pages and the sign-in.
    Only --np-* from tokens.css, so a page includes tokens.css, then this,
-   then app.css (an app) and its own CSS. */
+   then app.css (an app) and its own CSS.
+
+   The frame (infra plan 051, D364, proposed): one width for the top bar, an
+   app's pages and the footer, so they line up on every page. An installation
+   may set --np-frame and --np-gutter in its tokens.css or skin; the kit's
+   defaults are 1600 px (Material 3's "extra-large" window starts there,
+   Carbon's grid stops at 1584 px) and a gutter that grows with the screen.
+   What is inside a page keeps its own measure (app.css). */
 .np-bar {
   position: sticky;
   top: 0;
@@ -18,9 +25,9 @@
 .np-bar .np-wrap,
 .np-foot .np-wrap {
   box-sizing: border-box;
-  max-width: 1040px;
+  max-width: var(--np-frame, 1600px);
   margin: 0 auto;
-  padding: 0 24px;
+  padding: 0 var(--np-gutter, clamp(16px, 3vw, 40px));
   display: flex;
   align-items: center;
   gap: 24px;
@@ -107,7 +114,7 @@
   flex-wrap: wrap;
   gap: 8px 24px;
   /* The hairline as wide as the content, not the padding. */
-  background: linear-gradient(var(--np-sep), var(--np-sep)) 24px 0 / calc(100% - 48px) 0.5px no-repeat;
+  background: linear-gradient(var(--np-sep), var(--np-sep)) var(--np-gutter, clamp(16px, 3vw, 40px)) 0 / calc(100% - 2 * var(--np-gutter, clamp(16px, 3vw, 40px))) 0.5px no-repeat;
   padding-top: 20px;
 }
 .np-foot a {
@@ -239,7 +246,11 @@
 
 /* An app's own pages ([[pages]] in app.toml, the side macro): the same side
    bar in every app, a row of tabs on phones. */
-main.np-with-side { max-width: 1040px; }
+main.np-with-side {
+  max-width: var(--np-frame, 1600px);
+  padding-left: var(--np-gutter, clamp(16px, 3vw, 40px));
+  padding-right: var(--np-gutter, clamp(16px, 3vw, 40px));
+}
 .np-layout { display: grid; grid-template-columns: 216px minmax(0, 1fr); gap: 40px; align-items: start; }
 .np-side { position: sticky; top: 76px; max-height: calc(100vh - 96px); overflow-y: auto; padding-bottom: 24px; }
 .np-sidenav ul { list-style: none; margin: 0; padding: 0; }
