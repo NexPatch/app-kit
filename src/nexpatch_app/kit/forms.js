@@ -29,7 +29,11 @@
   // F1: the click answers at once, and a second click sends nothing.
   document.querySelectorAll("form[data-np-busy]").forEach(function (form) {
     var buttons = form.querySelectorAll("button[type=submit], button:not([type])");
-    var labels = Array.prototype.map.call(buttons, function (b) { return b.textContent; });
+    // The button's own nodes (an agent's face, an icon), not only its text:
+    // pageshow runs on every load and must give back exactly what was there.
+    var labels = Array.prototype.map.call(buttons, function (b) {
+      return Array.prototype.map.call(b.childNodes, function (n) { return n.cloneNode(true); });
+    });
     form.addEventListener("submit", function (event) {
       if (form.dataset.npSending) { event.preventDefault(); return; }
       form.dataset.npSending = "1";
@@ -49,7 +53,10 @@
     });
     window.addEventListener("pageshow", function () {
       delete form.dataset.npSending;
-      buttons.forEach(function (b, i) { b.disabled = false; b.textContent = labels[i]; });
+      buttons.forEach(function (b, i) {
+        b.disabled = false;
+        b.replaceChildren.apply(b, labels[i].map(function (n) { return n.cloneNode(true); }));
+      });
     });
   });
 
