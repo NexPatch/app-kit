@@ -45,7 +45,7 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 
-from nexpatch_app import __version__, design, uxcheck
+from nexpatch_app import __version__, design, uxcheck, viewcheck
 from nexpatch_app import config as appconfig
 
 BINARY_SUFFIXES = {".woff2", ".woff", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".pdf"}
@@ -780,6 +780,10 @@ def check_agent(folder: Path, cfg: appconfig.AppConfig) -> tuple[list[str], list
         if not (folder / view.template).is_file():
             problems.append(f"views {view.name}: {view.template} is missing")
             continue
+        text = (folder / view.template).read_text(encoding="utf-8")
+        problems += [
+            f"views {view.name}: {view.template} {p}" for p in viewcheck.template_problems(text)
+        ]
         copied = _in_image(folder, view.template)
         if copied:
             problems.append(copied)
@@ -1327,6 +1331,38 @@ def _agent_live_problems(
             problems.append(f'{where}: not {{"guide": "<the long part>"}}')
     elif "guide" in reserved:
         problems.append(f"{appconfig.TOOLS_PATH}: lists `guide`, but {path} says there is none")
+    names = list(cfg.view_names) if cfg is not None else agent.get("views")
+    if names:
+        problems += _views_live_problems(base, names)
+    return problems
+
+
+def _views_live_problems(base: str, names: list) -> list[str]:
+    """Plan 049, D349: /_app/views names the views, and each is one
+    self-contained text/html;profile=mcp-app document that keeps the rules."""
+    problems: list[str] = []
+    path = appconfig.VIEWS_PATH
+    status, _, body = _live_get(base + path)
+    if status != 200:
+        return [f"{path}: answered {status or body.decode()}, not 200"]
+    listing = _json_of(problems, path, body)
+    served = (
+        [v.get("name") for v in listing["views"] if isinstance(v, dict)]
+        if isinstance(listing, dict) and isinstance(listing.get("views"), list)
+        else None
+    )
+    if served != list(names):
+        problems.append(f"{path}: views {served!r}, app.toml has {list(names)}")
+    for name in names:
+        where = f"{path}/{name}"
+        status, content_type, body = _live_get(base + where)
+        if status != 200:
+            problems.append(f"{where}: answered {status}, not 200")
+            continue
+        if not content_type.replace(" ", "").startswith(appconfig.VIEW_MIME):
+            problems.append(f"{where}: content type {content_type!r}, not {appconfig.VIEW_MIME}")
+        document = body.decode("utf-8", errors="replace")
+        problems += [f"{where}: {p}" for p in viewcheck.document_problems(document)]
     return problems
 
 

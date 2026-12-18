@@ -11,6 +11,7 @@
 | ``model_env`` | a fake relay address and key for ``platform.llm_chat`` |
 | ``agents_env`` | a fake relay address and key for ``platform.run_agent`` |
 | ``FakeAgents`` | a stand-in for the relay's agents: pass ``.transport`` to ``run_agent`` |
+| ``render_view(view, result)`` | a view of the app (plan 049) with a tool's result: its document, its problems, a preview to open in a browser, and what it draws (with Node) |
 
 No test reaches a real host, model or database, except the database tests
 when ``TEST_DATABASE_URL`` names a throwaway Postgres (CI starts one).
@@ -21,7 +22,11 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
+import subprocess
 from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -183,3 +188,138 @@ def assert_words_complete(words: dict[str, dict[str, str]]) -> None:
         problems.append(f'German words that say "du", not "Sie": {du}')
     if problems:
         raise AssertionError("; ".join(problems))
+
+
+# --- views (plan 049, D349) ------------------------------------------------------
+
+HARNESS = Path(__file__).resolve().parent / "view_harness.js"
+# A stand-in for the chat, put before the view's script in ``preview``: it
+# answers ui/initialize and sends the result, so a browser draws the view.
+_PREVIEW_HOST = """<script>(function () {
+var page = window, result = __RESULT__, theme = __THEME__;
+var host = {postMessage: function (m) { setTimeout(function () { answer(m); }, 0); }};
+Object.defineProperty(window, "parent", {value: host, configurable: true});
+function deliver(m) { var e = new MessageEvent("message", {data: m});
+  Object.defineProperty(e, "source", {value: host}); page.dispatchEvent(e); }
+function answer(m) {
+  if (m.method === "ui/initialize") deliver({jsonrpc: "2.0", id: m.id, result: {protocolVersion: "2026-01-26",
+    hostContext: {theme: theme, locale: "en", displayMode: "inline"}}});
+  else if (m.method === "ui/notifications/initialized")
+    deliver({jsonrpc: "2.0", method: "ui/notifications/tool-result", params: result});
+  else if (m.id !== undefined) deliver({jsonrpc: "2.0", id: m.id,
+    error: {code: -32000, message: "the preview has no host for " + m.method}});
+}
+})();</script>"""
+
+
+@dataclass
+class RenderedView:
+    """A view drawn with a tool's result (``render_view``).
+
+    ``document``: what ``GET /_app/views/<name>`` answers; ``problems``: what
+    breaks the view's rules (empty when fine); ``preview``: the document with
+    a stand-in host that sends the result (write it to a file and open it);
+    ``outline``: what the view drew, one line per element (``h2.np-h: Title``),
+    ``calls``: the tools it called, ``links``: the links it asked to open,
+    ``theme``: the theme it took, and ``errors``: script errors. Without Node
+    (``node`` on PATH) only the first three are set and ``drawn`` is False.
+    """
+
+    document: str
+    problems: list[str]
+    preview: str
+    drawn: bool = False
+    outline: list[str] = field(default_factory=list)
+    calls: list[dict] = field(default_factory=list)
+    links: list[str] = field(default_factory=list)
+    sizes: list[int] = field(default_factory=list)
+    theme: str | None = None
+    errors: list[str] = field(default_factory=list)
+
+    @property
+    def text(self) -> str:
+        """The outline as one text, to assert on."""
+        return "\n".join(self.outline)
+
+
+def tool_result(structured: dict | None = None, *, error: str | None = None) -> dict:
+    """A tool's result as an MCP host passes it to a view (``CallToolResult``)."""
+    if error is not None:
+        return {"content": [{"type": "text", "text": error}], "isError": True}
+    return {
+        "content": [{"type": "text", "text": json.dumps(structured, ensure_ascii=False)}],
+        "structuredContent": structured,
+        "isError": False,
+    }
+
+
+def render_view(
+    view: str | Any,
+    result: dict,
+    *,
+    config: Any = None,
+    words: dict | None = None,
+    theme: str = "dark",
+    answers: dict[str, list[dict]] | None = None,
+    actions: list[dict] | None = None,
+    root: Path | None = None,
+) -> RenderedView:
+    """Render the app's view ``view`` (a name of ``[[views]]``, or a ``View``)
+    with ``result``: the tool's structured output (a dict), or a whole
+    ``tool_result(...)``. With Node, drive it like the chat does: ``answers``
+    are the results of the tools the view calls, in order (``{"job_status":
+    [{...}, {...}]}``, each a structured output or ``{"error": "..."}``), and
+    ``actions`` are ``{"click": "<button text>"}`` and ``{"advance": n}`` (n
+    timers, such as a job's polling). ``config`` defaults to app.toml, ``words``
+    to none of the app's own."""
+    from nexpatch_app import config as appconfig
+    from nexpatch_app import views
+
+    cfg = config or appconfig.load()
+    found = view
+    if isinstance(view, str):
+        found = next((v for v in cfg.views if v.name == view), None)
+        if found is None:
+            raise AssertionError(f"no view {view!r} in [[views]] {list(cfg.view_names)}")
+    document = views.render(cfg, found, words=words, root=root)
+    whole = result if "isError" in result or "structuredContent" in result else tool_result(result)
+    host = _PREVIEW_HOST.replace("__RESULT__", json.dumps(whole).replace("<", "\\u003c")).replace(
+        "__THEME__", json.dumps(theme)
+    )
+    preview = document.replace(
+        '<script type="application/json"', host + '<script type="application/json"', 1
+    )
+    rendered = RenderedView(document, views.document_problems(document), preview)
+    node = shutil.which("node")
+    if node is None:
+        return rendered
+    feed = {
+        "document": document,
+        "result": whole,
+        "theme": theme,
+        "answers": {
+            name: [a if "error" in a else tool_result(a) for a in results]
+            for name, results in (answers or {}).items()
+        },
+        "actions": actions or [],
+    }
+    done = subprocess.run(  # noqa: S603 - node on PATH, the kit's own harness
+        [node, str(HARNESS)],
+        input=json.dumps(feed),
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    try:
+        out = json.loads(done.stdout)
+    except ValueError:
+        raise AssertionError(f"the view harness failed: {done.stderr[-2000:]}") from None
+    rendered.drawn = True
+    rendered.outline = out.get("outline", [])
+    rendered.calls = out.get("calls", [])
+    rendered.links = out.get("links", [])
+    rendered.sizes = out.get("sizes", [])
+    rendered.theme = out.get("theme")
+    rendered.errors = out.get("errors", [])
+    return rendered

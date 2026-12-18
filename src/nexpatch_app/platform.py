@@ -178,7 +178,8 @@ def setup(
     - contract 3: ``GET /_app/tools`` and ``POST /_app/tools/<name>`` for the
       tools registered with ``@platform.tool`` (an empty list without any),
       ``GET /_app/agent`` and, with ``[agent] state = true``,
-      ``GET /_app/state`` and the kit's reserved tools (plan 049),
+      ``GET /_app/state``, the kit's reserved tools and, with ``[[views]]``,
+      ``GET /_app/views`` and ``GET /_app/views/<name>`` (plan 049),
       and with ``[data] personal = true`` ``GET /_app/data/export?user=`` and
       ``POST /_app/data/delete?user=`` for the handlers registered with
       ``platform.data_export`` and ``platform.data_delete``;
@@ -231,6 +232,10 @@ def setup(
     app.add_api_route(WELL_KNOWN, well_known, methods=["GET"], include_in_schema=False)
     if config.contract >= 3 and config.kind == "container":
         _tools.mount(app, config)
+        if config.views:
+            from nexpatch_app import views as _views
+
+            _views.mount(app, config, words)
     app.add_exception_handler(StarletteHTTPException, _error_handler(words, config))
     app.mount(KIT_PATH, StaticFiles(directory=KIT_DIR), name="nexpatch-kit")
     app.mount(BRAND_PATH, StaticFiles(directory=BRAND_DIR), name="nexpatch-brand")

@@ -1,0 +1,104 @@
+/* A NexPatch app's view in the chat (infra plan 049, D349): small, calm and
+   in the company style, inside the chat's own frame. Only the --np-* tokens
+   (D213); no fonts are loaded (the sandbox has no network), so the brand's
+   font names fall back to the system's. The theme follows the chat
+   (data-theme on <html>, set by view.js). */
+
+* { box-sizing: border-box; }
+html {
+  font-family: var(--np-font);
+  color: var(--np-fg);
+  background: transparent;
+  line-height: 1.5;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+body { margin: 0; padding: 4px; }
+#np-view { display: flex; flex-direction: column; gap: 8px; }
+
+.np-card {
+  background: var(--np-card);
+  border: 1px solid var(--np-line);
+  border-radius: var(--np-radius);
+  padding: 14px 16px;
+}
+.np-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.np-h {
+  font-family: var(--np-font-heading);
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+.np-head .np-h { margin: 0; }
+.np-summary { margin: 0 0 8px; font-weight: 600; }
+.np-muted { color: var(--np-muted); margin: 6px 0 0; font-size: 0.875rem; }
+.np-text { white-space: pre-wrap; margin: 8px 0; }
+.np-error { color: var(--np-red); margin: 8px 0; }
+
+.np-badge {
+  font-family: var(--np-font-mono);
+  font-size: 0.75rem;
+  border: 1px solid var(--np-sep);
+  border-radius: var(--np-radius);
+  padding: 1px 8px;
+  white-space: nowrap;
+}
+.np-badge[data-state="running"],
+.np-badge[data-state="queued"] { color: var(--np-state-working); border-color: var(--np-state-working); }
+.np-badge[data-state="needs_review"] { color: var(--np-state-needs); border-color: var(--np-state-needs); }
+.np-badge[data-state="done"] { color: var(--np-state-done); border-color: var(--np-state-done); }
+.np-badge[data-state="failed"] { color: var(--np-red); border-color: var(--np-red); }
+
+.np-fields { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 8px 0 0; }
+.np-fields dt { color: var(--np-muted); }
+.np-fields dd { margin: 0; overflow-wrap: anywhere; }
+.np-fields .np-fields { margin: 0; }
+
+.np-scroll { overflow-x: auto; }
+.np-table { border-collapse: collapse; width: 100%; font-size: 0.875rem; }
+.np-table th, .np-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--np-sep); }
+.np-table th .np-button { border: 0; padding: 0; background: none; color: var(--np-muted); font-weight: 600; }
+.np-table tr.np-link { cursor: pointer; }
+.np-table tr.np-link:hover td { background: var(--np-tile); }
+
+.np-chips, .np-list, .np-steps { margin: 8px 0 0; padding: 0; }
+.np-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.np-chips li {
+  font-family: var(--np-font-mono);
+  font-size: 0.75rem;
+  background: var(--np-tile);
+  border-radius: var(--np-radius);
+  padding: 2px 8px;
+}
+.np-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.np-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
+.np-list .np-button { margin-left: auto; }
+.np-steps { padding-left: 20px; }
+.np-steps li span:first-child { margin-right: 8px; }
+
+.np-media { margin: 8px 0; }
+.np-media img { display: block; max-width: 100%; height: auto; border-radius: var(--np-radius); }
+.np-media figcaption { color: var(--np-muted); font-size: 0.875rem; margin-top: 4px; }
+
+.np-notes { margin-top: 8px; }
+.np-check {
+  border-left: 3px solid var(--np-state-needs);
+  padding: 4px 0 4px 10px;
+  margin-top: 8px;
+}
+.np-check p { margin: 2px 0 0; }
+
+.np-button {
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--np-fg);
+  background: var(--np-tile);
+  border: 1px solid var(--np-line);
+  border-radius: var(--np-radius);
+  padding: 4px 12px;
+  cursor: pointer;
+}
+.np-button:hover { border-color: var(--np-accent); }
+.np-button:focus-visible { outline: 2px solid var(--np-accent); outline-offset: 2px; }
+.np-primary { background: var(--np-accent); border-color: var(--np-accent); color: var(--np-page); }
+.np-foot { display: flex; justify-content: flex-end; }

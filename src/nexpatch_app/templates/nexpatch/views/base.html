@@ -1,0 +1,24 @@
+{#- A view in the chat (infra plan 049, D349): one self-contained document.
+    The relay replaces the content of <style data-np-tokens> with the
+    installation's tokens. An app's own view extends this template and fills
+    the block draw: <script>window.NPView = {draw: function (data, kit) {...}};</script>
+    kit gives el(tag, class, text), add(parent, ...), say(key, values),
+    fields(object, skip), media(value), callTool(name, args), openApp(href),
+    problem(text) and redraw(data). Set data only as text. -#}
+<!doctype html>
+<html lang="{{ language }}" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<style data-np-tokens>{{ tokens }}</style>
+<style>{{ view_css }}</style>
+{%- block head %}{% endblock %}
+</head>
+<body>
+<main id="np-view" aria-live="polite"></main>
+<script type="application/json" id="np-view-config">{{ config_json }}</script>
+{%- block draw %}{% endblock %}
+<script>{{ view_js }}</script>
+</body>
+</html>
