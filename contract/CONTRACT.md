@@ -282,7 +282,7 @@ bar, marks the current page from the request's path and writes the page's
 | `[nav] groups` | the side bar's groups in order, at most 10, each a key of the app's `WORDS` (its heading) |
 | `[[pages]] path` | `/` or segments of `A-Z a-z 0-9 . _ ~ -` and `{parameters}`; not under `/_app`, `/_kit`, `/_brand`, `/static`, `/api`, `/.well-known`; each once |
 | `words` | a key of the app's `WORDS` in `de` and `en`: the link's label and the page's title |
-| `layout` | `page`, `list`, `form`, `detail`, `job`, `gallery` or `workspace`: the kit layout (`nexpatch/layouts/<layout>.html`) the page's template extends. `gallery` (cards in a grid) and `workspace` (the work beside the agent panel) are plan 051's (D366) |
+| `layout` | `page`, `list`, `form`, `detail`, `job`, `gallery` or `workspace`: the kit layout (`nexpatch/layouts/<layout>.html`) the page's template extends. `gallery` (cards in a grid) and `workspace` (the work beside the agent panel) are plan 051's (D366); the kit's job page `nexpatch/job.html` is a `workspace` too, so a job's page may be either `job` or `workspace` |
 | `group` | one of `[nav] groups`; none: at the top of the side bar, without a heading |
 | `groups` | the Keycloak groups that see the link; none: everyone. **It only hides the link**: the gate and the app still decide access |
 | `nav` | `false`: no side bar entry (a record reached from its list). A path with a parameter needs `false` |

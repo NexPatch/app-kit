@@ -201,6 +201,31 @@ def page(monkeypatch, job, language="en", **context):
 STEPS = [{"name": "draft", "state": "done"}, {"name": "check", "state": "running"}]
 
 
+def test_the_job_page_is_a_workspace(monkeypatch):
+    """Plan 051 (D366): the job is the work; its title and state head it, and
+    without an agent in the app there is no panel, so the work takes the width."""
+    html = page(monkeypatch, a_job(state="needs_review"))
+    assert '<div class="np-head" data-np-layout="workspace">' in html
+    assert '<div class="np-workspace">' in html and "<aside" not in html
+    title = html[html.index('<div class="np-title">') :]
+    assert title.index("<h1>") < title.index('data-state="needs_review"') < title.index("</div>")
+    assert '<section class="card"><p>The offer</p></section>' in html
+
+
+def test_the_job_page_has_the_agent_beside_it(monkeypatch, panel_agents, tmp_path):
+    from tests.test_panel import APP_TOML
+
+    (tmp_path / "app.toml").write_text(APP_TOML.replace("{panel}", "true"))
+    monkeypatch.setenv("NEXPATCH_APP_TOML", str(tmp_path / "app.toml"))
+    job = a_job(state="needs_review")
+    html = page(monkeypatch, job)
+    assert '<div class="np-workspace" data-np-panel>' in html
+    # Questions on the job's page are about the job, unless the app says otherwise.
+    assert f'<input type="hidden" name="about" value="job:{job.id}">' in html
+    other = page(monkeypatch, job, about="post:7")
+    assert '<input type="hidden" name="about" value="post:7">' in other
+
+
 def test_a_running_job_says_where_it_is_and_reloads(monkeypatch):
     html = page(monkeypatch, a_job(steps=STEPS))
     assert '<meta http-equiv="refresh" content="10">' in html
