@@ -25,6 +25,7 @@ Use these helpers instead of reading either directly.
 | ``agents()``, ``lead_agent()``, ``agent_now()``, ``agent_thread()``, ``@agent_about(kind)``, ``About`` | ``[agent] panel = true`` (plan 051) | ``NEXPATCH_AGENTS``; the agent panel's routes ``/_kit/agent/`` and macros (``nexpatch_app.panel``) |
 | ``@nav_children(path)`` | ``[[pages]]`` | the side bar's run-time children of a page (``nexpatch_app.frame``) |
 | ``front_end(app, "/ui", directory)`` | – | a built front end served inside the platform's frame (D313) |
+| ``handoff.receive(on_file)``, ``handoff.send(resolve)`` | contract 3, ``volume``, ``[[provides]] receive_file`` / ``send_file`` | files between an AgenticOS sandbox and the app by a one-use slot, never through the model (infra plan 054, D382; ``nexpatch_app.handoff``) |
 
 Needs the ``web`` extra: ``nexpatch-app[web]``.
 """
