@@ -2,6 +2,7 @@
 # brand.toml [brand] that brand/tokens.css.j2 (a copy of NexPatch/infra
 # ansible/roles/stack/templates/brand/tokens.css.j2) uses. Copied, never
 # invented: refresh both with scripts/gen_tokens.py --from <infra> <brand> (infra plan 044).
+# [brand.motion] feeds brand/tokens-motion.css.j2 (plan 048, D338).
 [brand]
 name = "NexPatch"
 accent = "#932d09"
@@ -49,3 +50,49 @@ glow_3_dark = "#c7bfff"
 state_working_dark = "#ff571a"
 state_needs_dark = "#f59e0b"
 state_done_dark = "#22c55e"
+
+[brand.motion]
+ease_out = "cubic-bezier(0.22, 1, 0.36, 1)"
+ease_in = "cubic-bezier(0.64, 0, 0.78, 0)"
+ease_in_out = "cubic-bezier(0.65, 0, 0.35, 1)"
+duration_short = "240ms"
+duration_medium = "480ms"
+duration_long = "900ms"
+stagger = "90ms"
+blur = "16px"
+
+[brand.motion.formats.16x9]
+safe_top = "5%"
+safe_right = "5%"
+safe_bottom = "5%"
+safe_left = "5%"
+type_headline = "112px"
+type_body = "52px"
+type_caption = "48px"
+
+[brand.motion.formats.9x16]
+safe_top = "12%"
+safe_right = "6%"
+safe_bottom = "20%"
+safe_left = "6%"
+type_headline = "96px"
+type_body = "48px"
+type_caption = "44px"
+
+[brand.motion.formats.1x1]
+safe_top = "6%"
+safe_right = "6%"
+safe_bottom = "6%"
+safe_left = "6%"
+type_headline = "84px"
+type_body = "44px"
+type_caption = "40px"
+
+[brand.motion.formats.4x5]
+safe_top = "6%"
+safe_right = "6%"
+safe_bottom = "6%"
+safe_left = "6%"
+type_headline = "88px"
+type_body = "44px"
+type_caption = "40px"
