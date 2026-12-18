@@ -63,10 +63,7 @@ jobs:
           - { name: web, new: --template web }
           - { name: jobs, new: --template jobs }
           - { name: web-frontend, new: --template web --frontend }
-          # optional until CANARY_TOKEN reaches NexPatch/app-studio (a person
-          # widens the token): its result shows, but does not hold v1 back.
-          # The lane still needs this job's success for a Studio bump.
-          - { name: studio, repository: NexPatch/app-studio, optional: true }
+          - { name: studio, repository: NexPatch/app-studio }
           - { name: briefing-dev, repository: NexPatch/app-briefing-dev }
           # Its doctor test compares the environment with uv.lock; the canary
           # installs the candidate kit over the lock on purpose, so it cannot pass.

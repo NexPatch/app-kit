@@ -289,11 +289,12 @@ bar, marks the current page from the request's path and writes the page's
 - A front end (React, Next.js) is served by `platform.front_end(app, "/ui",
   directory)` inside `base.html`: the shell is drawn on the server (D313).
 
-`nexpatch-app check` warns (rules S1–S5 of [UX.md](UX.md)) when a contract 3
+`nexpatch-app check` warns (rules S1–S7 of [UX.md](UX.md)) when a contract 3
 app declares no pages, a route that draws a page is not declared or a declared
 path has no route, a page's words lack `de` or `en`, a page's template does not
-extend its layout, or a page draws its own top bar, footer or side bar (or
-passes `app_nav`). They become errors for contract 3 on 2027-02-01, with
+extend its layout, a page draws its own top bar, footer or side bar (or
+passes `app_nav`), shows one of our pages in an `<iframe>`, or its CSS
+changes the frame's width. They become errors for contract 3 on 2027-02-01, with
 plan 042's (D316). No new contract: `[[pages]]` is an optional key of 3.
 
 ## The UX standard

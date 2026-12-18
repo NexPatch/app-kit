@@ -524,10 +524,12 @@ def projects(request):
 exported page (`/ui/about.html`, Next.js `out/`) gets the shell the same way;
 other files are served as they are. Never a shell in JavaScript.
 
-`nexpatch-app check` warns (UX rules S1–S5) until 2027-02-01, then refuses a
+`nexpatch-app check` warns (UX rules S1–S7) until 2027-02-01, then refuses a
 contract 3 app: no `[[pages]]`, a page route that is not declared, a declared
 path without a route, words missing in `de` or `en`, a template that does not
-extend its layout, or a frame of its own (`<header>`, `<footer>`, `app_nav`).
+extend its layout, a frame of its own (`<header>`, `<footer>`, `app_nav`), one
+of our pages shown in an `<iframe>` (S6), or CSS that changes the frame's
+width (S7).
 An app that still passes `app_nav` and `nav_current` gets its side bar drawn
 the same way until it moves.
 
@@ -646,6 +648,7 @@ jobs:
 | `app / checks` | pull requests, pushes to main | the PR title is a Conventional Commit; container: `nexpatch-app check`, ruff, shellcheck, pytest with a throwaway Postgres, an image build without push; static: `nexpatch-app check` (contract, `fields.json`, the page loads nothing from elsewhere, `data-app` is the app's id) and each page bundles |
 | `app / image` | push to main (after green checks), release | pushes `ghcr.io/nexpatch/<repository>:sha-<full 40-char commit>`; reuses a tag built from the same commit and **fails on one built from another**; never `latest`; then posts the check run **`image`** |
 | `image` (check run) | with `app / image` | on the commit, posted with CI's token; its summary and text are `{"image": "ghcr.io/…:sha-…", "digest": "sha256:…", "revision": "<commit>"}` (plus `"release"` for a release) |
+| `pages` (check run) | container apps, pull requests and runs by hand, inside `app / checks` | **report only, never red.** The built image runs as apphost runs it, signed in through the gate's headers; Playwright takes a desktop (1440 px) and a phone (390 px) picture, dark, of every `[[pages]]` path without a `{parameter}` (else `/`). The pictures are the workflow artifact **`pages`** (14 days); the check run's table lists each page and what to look at: not one `<h1>`, wider than the phone, a frame (`<iframe>`) inside the page, console errors, failed requests. `neutral` when there is something to look at. The reviewer looks at the pictures against [UX.md](contract/UX.md) (D292); the log says only how many pages, so a private app's pages stay in its artifact |
 
 The image is one plain manifest (`provenance: false`), so apphost resolves
 and pulls it by digest. Static apps get `app / checks` only (their `image` job
