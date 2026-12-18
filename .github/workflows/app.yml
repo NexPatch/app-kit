@@ -284,6 +284,37 @@ jobs:
             "X-Auth-Request-Groups": "staff",
           };
           const slug = (p) => (p === "/" ? "start" : p.replace(/^\/+|\/+$/g, "").replace(/[^a-zA-Z0-9]+/g, "-"));
+          // How much of the frame's width a page uses on a 1920 px screen (plan
+          // 051, D370): from the left-most to the right-most thing it draws (text, a
+          // picture, a field, a box with a background or a border) against the top
+          // bar's frame. None for a form (it keeps its width) or an empty state.
+          const share = () => {
+            if (document.querySelector('[data-np-layout="form"], .np-empty')) return null;
+            const wrap = document.querySelector(".np-bar .np-wrap");
+            const box = document.querySelector(".np-page") || document.querySelector("main");
+            if (!wrap || !box) return null;
+            const ws = getComputedStyle(wrap);
+            const frame = wrap.clientWidth - parseFloat(ws.paddingLeft) - parseFloat(ws.paddingRight);
+            let left = Infinity, right = -Infinity;
+            const add = (r) => { left = Math.min(left, r.left); right = Math.max(right, r.right); };
+            for (const el of box.querySelectorAll("*")) {
+              const r = el.getBoundingClientRect();
+              if (r.width < 1 || r.height < 1) continue;
+              const st = getComputedStyle(el);
+              const drawn = /^(img|video|canvas|svg|input|textarea|select|table|picture)$/i.test(el.tagName)
+                || st.backgroundImage !== "none" || !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(st.backgroundColor)
+                || ["Top", "Bottom", "Left", "Right"].some((k) => parseFloat(st[`border${k}Width`]) > 0 && st[`border${k}Style`] !== "none");
+              if (drawn && st.visibility !== "hidden") add(r);
+            }
+            const range = document.createRange();
+            const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+            for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+              if (!n.textContent.trim()) continue;
+              range.selectNodeContents(n);
+              for (const r of range.getClientRects()) if (r.width >= 1) add(r);
+            }
+            return frame > 0 && right > left ? Math.round((100 * (right - left)) / frame) : null;
+          };
           fs.mkdirSync("out", { recursive: true });
           const browser = await chromium.launch();
           const pages = cfg.paths.map((path) => ({ path, file: slug(path), views: {} }));
@@ -309,6 +340,11 @@ jobs:
                 })));
                 await page.screenshot({ path: `out/${p.file}-${view}.png`, fullPage: true, animations: "disabled" });
                 r.picture = `${p.file}-${view}.png`;
+                if (view === "desktop") {
+                  await page.setViewportSize({ width: 1920, height: 1080 });
+                  await page.waitForTimeout(100);
+                  r.share = await page.evaluate(share);
+                }
               } catch (e) {
                 r.error = String(e.message || e).split("\n")[0].slice(0, 200);
               }
@@ -363,7 +399,7 @@ jobs:
               lines.append(f"No pictures this time. [The run]({os.environ['RUN_URL']}).")
           else:
               lines += [
-                  f"Pictures of every page, desktop (1440 px) and phone (390 px), dark, signed in: **[download the artifact \"pages\"]({link})** (kept 14 days).",
+                  f"Pictures of every page, desktop (1440 px) and phone (390 px), dark, signed in: **[download the artifact \"pages\"]({link})** (kept 14 days). A page that uses less than half the frame's width on a 1920 px screen is named (plan 051, D370).",
                   "",
                   "Look at each against [UX.md](https://github.com/NexPatch/app-kit/blob/main/contract/UX.md): one purpose per page, the frame's width, no frame inside a page, half the words.",
                   "",
@@ -382,6 +418,7 @@ jobs:
                       if v.get("status", 200) >= 400: notes.append(f"{view}: HTTP {v['status']}")
                       if view == "desktop" and v.get("h1", 1) != 1: notes.append(f"{v.get('h1')} × h1")
                       if view == "phone" and v.get("wider"): notes.append("wider than the phone")
+                      if view == "desktop" and v.get("share") is not None and v["share"] < 50: notes.append(f"{v['share']} % of the frame at 1920 px")
                       if view == "desktop" and v.get("frames"): notes.append(f"{v['frames']} × iframe")
                       if v.get("console"): notes.append(f"{view}: {v['console']} console errors")
                       if v.get("failed"): notes.append(f"{view}: {v['failed']} failed requests")

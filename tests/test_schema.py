@@ -15,7 +15,9 @@ from tests.test_config import (
     CONTAINER_V2,
     CONTAINER_V3,
     JOBS_V2,
+    LOOK_V3,
     MINIMAL_V3,
+    PANEL_V3,
     RULES,
     SHOWCASE_V3,
     STATIC,
@@ -50,6 +52,9 @@ def test_the_schema_is_valid():
         SHOWCASE_V3,
         STATIC_V3,
         AGENT_V3,
+        PANEL_V3,
+        PANEL_V3 | {"agent": {"panel": True}},
+        LOOK_V3,
     ],
 )
 def test_both_accept(data):
@@ -103,6 +108,10 @@ def test_the_same_constants():
     assert data["owns"]["maxItems"] == appconfig.OWNS_MAX
     assert data["owns"]["items"]["maxLength"] == appconfig.OWNS_TEXT_MAX
     assert data["reads_from"]["items"]["pattern"] == appconfig.READS_FROM_RE.pattern
+    look = props["look"]["properties"]
+    assert set(look) == set(appconfig.LOOK_KEYS)
+    assert look["artwork"]["pattern"] == appconfig.ARTWORK_KEY_RE.pattern
+    assert look["density"]["enum"] == list(appconfig.DENSITIES)
     assert set(props) == appconfig.KEYS
     assert SCHEMA["required"] == list(appconfig.COMMON_KEYS)
 

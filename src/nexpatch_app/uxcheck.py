@@ -351,6 +351,12 @@ _LAYOUT_TEMPLATES = {
     "form": ("nexpatch/layouts/form.html",),
     "detail": ("nexpatch/layouts/detail.html",),
     "job": ("nexpatch/layouts/job.html", "nexpatch/job.html"),
+    "gallery": ("nexpatch/layouts/gallery.html",),
+    "workspace": (
+        "nexpatch/layouts/workspace.html",
+        "nexpatch/job.html",
+        "nexpatch/layouts/job.html",
+    ),
 }
 _OWN_FRAME = re.compile(r"<footer\b|class\s*=\s*[\"'][^\"']*\bnp-(side|sidenav|foot)\b", re.I)
 _EXTENDS = re.compile(r"""\{%-?\s*extends\s+["']([^"']+)["']""")
@@ -790,3 +796,144 @@ def frame_findings(folder: Path, cfg) -> list[Finding]:
                         )
                     )
     return out
+
+
+# --- the layouts gallery and workspace, the agent panel, the look ------------------
+# (infra plan 051, D366, D368, D370; rules S8–S10 of contract/UX.md): firm like
+# S1–S7, errors for contract 3 from FIRM_FROM.
+
+# The kit's job page (nexpatch/job.html) is a workspace: the job is its work.
+_JOB_PAGES = ("nexpatch/job.html", "nexpatch/layouts/job.html")
+# S8: the block a page on these layouts must fill, and what goes in it.
+_REQUIRED_BLOCKS = {
+    "gallery": (("cards", "the cards of the grid, one <li> each"),),
+    "workspace": (("work", "the thing a person and the agent work on"),),
+}
+
+
+def _block_body(block: str) -> re.Pattern[str]:
+    return re.compile(
+        r"\{%-?\s*block\s+" + re.escape(block) + r"\s*-?%\}(.*?)\{%-?\s*endblock", re.S
+    )
+
+
+def _fills(name: str, block: str, lookup: dict[str, str], kit: set[str]) -> bool:
+    """Whether the page ``name``, or a page of the app it extends, fills
+    ``block`` with something (the kit's own templates fill nothing)."""
+    seen: set[str] = set()
+    while name in lookup and name not in kit and name not in seen:
+        seen.add(name)
+        text = _JINJA_COMMENTS.sub("", lookup[name])
+        if any(body.strip() for body in _block_body(block).findall(text)):
+            return True
+        found = _EXTENDS.search(text)
+        if not found:
+            return False
+        name = found.group(1)
+    return False
+
+
+def layout_findings(folder: Path, cfg) -> list[Finding]:
+    """Rules S8 and S9 (plan 051): a gallery page fills its cards, a
+    workspace page its work and has a panel; the agent panel has the state it
+    shows."""
+    if cfg.kind != "container" or cfg.contract < 3:
+        return []
+    out: list[Finding] = []
+    agent = cfg.agent
+    panel = bool(agent is not None and agent.panel)
+    if panel and not agent.state:
+        out.append(
+            Finding(
+                "S9",
+                "app.toml",
+                '[agent] panel = true without state = true: the panel\'s "now" and "waits for'
+                " you\" come from the app's state (/_app/state)",
+                True,
+            )
+        )
+    pages = [p for p in cfg.pages if p.layout in _REQUIRED_BLOCKS]
+    root = folder / "app" / "templates"
+    if not pages or not root.is_dir():
+        return out
+    from nexpatch_app.design import _kit_pages
+
+    templates = {
+        p.relative_to(root).as_posix(): p.read_text(encoding="utf-8", errors="replace")
+        for p in sorted(root.rglob("*.html"))
+    }
+    kit_pages = _kit_pages()
+    lookup = {**kit_pages, **templates}
+    kit = set(kit_pages) - set(templates)
+    routes = app_routes(folder)
+    for page in pages:
+        names = dict.fromkeys(
+            n
+            for r in routes
+            if r.pattern == page.pattern
+            for n in r.templates
+            if n in templates and _extends_any(n, lookup, _LAYOUT_TEMPLATES[page.layout])
+        )
+        for name in names:
+            where = f"app/templates/{name}"
+            # The kit's job page is a workspace whose work is the job itself.
+            job = _extends_any(name, lookup, _JOB_PAGES)
+            for block, what in _REQUIRED_BLOCKS[page.layout]:
+                if not (job and block == "work") and not _fills(name, block, lookup, kit):
+                    out.append(
+                        Finding(
+                            "S8",
+                            where,
+                            f"pages {page.path} has layout {page.layout!r}: fill block {block}"
+                            f" ({what})",
+                            True,
+                        )
+                    )
+            if page.layout == "workspace" and not panel and not _fills(name, "panel", lookup, kit):
+                out.append(
+                    Finding(
+                        "S8",
+                        where,
+                        f"pages {page.path} has layout 'workspace' but no panel: set [agent]"
+                        " panel = true (the agent beside the work) or fill block panel; a page"
+                        " without one is a 'detail'",
+                        True,
+                    )
+                )
+    return out
+
+
+def artwork_keys(brand: object) -> list[str]:
+    """The keys of an installation's artwork in ``/_brand/brand.json``
+    (``[[brand.artwork]]``): an entry's ``key``, else its file's name without
+    folder and extension (``artwork/bioai-flock.webp`` is ``bioai-flock``)."""
+    entries = brand.get("artwork") if isinstance(brand, dict) else None
+    keys = []
+    for entry in entries if isinstance(entries, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        key = entry.get("key")
+        if not isinstance(key, str) or not key:
+            file = entry.get("file")
+            key = file.rsplit("/", 1)[-1].split(".", 1)[0] if isinstance(file, str) else ""
+        if key:
+            keys.append(key)
+    return keys
+
+
+def artwork_findings(artwork: str, brand: object) -> list[Finding]:
+    """Rule S10 (plan 051, ``check --live``): app.toml's ``[look] artwork`` is
+    a key of the installation's artwork; else the picture band shows the
+    glow."""
+    keys = artwork_keys(brand)
+    if not artwork or artwork in keys:
+        return []
+    return [
+        Finding(
+            "S10",
+            "app.toml",
+            f"[look] artwork {artwork!r} is not one of the installation's"
+            f" ({', '.join(keys) or 'none'}): the picture band shows the glow instead",
+            True,
+        )
+    ]

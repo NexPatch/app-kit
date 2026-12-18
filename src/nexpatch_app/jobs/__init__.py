@@ -20,6 +20,11 @@ app's, ``needs = ["database", "volume"]``).
 | ``Step``, ``Kind``, ``StepResult``, ``RenderRequest`` | what a kind is made of (``steps.py``) |
 | ``Failure(word, detail)`` | raised in a step: the job fails with ``word`` (a key of the app's or the kit's words) on its page, ``detail`` in the log |
 | ``LocalExecutor``, ``RemoteExecutor(render=fn)`` | where a step runs (``executors.py``) |
+| ``Step(..., agent=True)`` | the app's lead agent does the step: the agent panel shows it under "now" (infra plan 051, ``nexpatch_app.panel``) |
+
+The kit has kinds of its own (``agent_ask``, the agent panel's questions):
+they share the table, stay out of ``recent``, ``counts`` and the app's state,
+and the worker runs them in a loop of their own.
 
 The page: ``{% extends "nexpatch/job.html" %}`` (state, steps, failure in
 words with *Start again*, files, log; blocks ``result`` and ``decision``).
@@ -45,7 +50,7 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from nexpatch_app.jobs import queue
-from nexpatch_app.jobs.executors import Executor, LocalExecutor, RemoteExecutor
+from nexpatch_app.jobs.executors import Executor, KitExecutor, LocalExecutor, RemoteExecutor
 from nexpatch_app.jobs.queue import (
     Job,
     approve,
@@ -68,6 +73,7 @@ __all__ = [
     "Failure",
     "Job",
     "Kind",
+    "KitExecutor",
     "LocalExecutor",
     "RemoteExecutor",
     "RenderRequest",
@@ -91,6 +97,8 @@ __all__ = [
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 _KINDS: dict[str, Kind] = {}
+# The kit's own kinds (queue.KIT_KINDS), registered by the part that runs them.
+_KIT_KINDS: dict[str, Kind] = {}
 
 
 def migrate(conn: psycopg.Connection) -> list[str]:
@@ -104,14 +112,30 @@ def migrate(conn: psycopg.Connection) -> list[str]:
 
 
 def register(kinds: Mapping[str, Kind]) -> None:
-    """Make ``kinds`` the app's kinds of job (replaces any registered before)."""
+    """Make ``kinds`` the app's kinds of job (replaces any registered before).
+    The kit's own names (``agent_ask``) are refused."""
+    taken = sorted(set(kinds) & set(queue.KIT_KINDS))
+    if taken:
+        raise ValueError(f"the kinds {taken} are the kit's own; name yours differently")
     _KINDS.clear()
     _KINDS.update(kinds)
 
 
 def kinds() -> Mapping[str, Kind]:
-    """The registered kinds of job."""
+    """The app's registered kinds of job."""
     return _KINDS
+
+
+def register_kit(name: str, kind: Kind) -> None:
+    """One of the kit's own kinds (``queue.KIT_KINDS``), for the worker."""
+    if name not in queue.KIT_KINDS:
+        raise ValueError(f"{name!r} is not one of the kit's kinds {queue.KIT_KINDS}")
+    _KIT_KINDS[name] = kind
+
+
+def kit_kinds() -> Mapping[str, Kind]:
+    """The kit's own kinds registered in this app (none without the agent panel)."""
+    return _KIT_KINDS
 
 
 def create(kind: str, input: dict, created_by: str) -> UUID:
@@ -123,9 +147,9 @@ def create(kind: str, input: dict, created_by: str) -> UUID:
 
 def retry(job_id: UUID, created_by: str) -> UUID | None:
     """A failed job again: a new job of the same kind and input, queued now.
-    None when there is no such job or it did not fail."""
+    None when there is no such job, it did not fail, or it is the kit's own."""
     job = queue.get(job_id)
-    if job is None or job.state != "failed":
+    if job is None or job.state != "failed" or job.kind in queue.KIT_KINDS:
         return None
     kind = _KINDS.get(job.kind)
     names = [s.name for s in kind.steps] if kind else [s["name"] for s in job.steps]

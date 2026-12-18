@@ -97,7 +97,10 @@ DATA_EXPORT_PATH = "/_app/data/export"
 DATA_DELETE_PATH = "/_app/data/delete"
 
 # The agent's face (plan 049, D345-D349): optional keys of contract 3.
-AGENT_KEYS = ("state", "guide")
+# panel (plan 051, D368): the kit's agent panel on the app's own pages; it is
+# for people, so the image's label "agent" names only state and guide.
+AGENT_KEYS = ("state", "guide", "panel")
+AGENT_LABEL_KEYS = ("state", "guide")
 GUIDE_RE = re.compile(r"^(?!/)(?!.*\.\.)[A-Za-z0-9._/-]+\.md$")
 # agent.md: the short part (before the first line that is exactly ---) is the
 # MCP server's instructions; the long part is the reserved tool `guide`.
@@ -131,7 +134,15 @@ FIELDS_RE = re.compile(r"^(?!/)(?!.*\.\.)[A-Za-z0-9._/-]+\.json$")
 
 # Contract v3's pages and side bar (plan 045, D311, D312): optional until
 # 2027-02-01 (D316). Only what the frame needs: no routing, no access rules.
-LAYOUTS = ("page", "list", "form", "detail", "job")
+# gallery and workspace: plan 051 (D366).
+LAYOUTS = ("page", "list", "form", "detail", "job", "gallery", "workspace")
+# The look (plan 051, D365, D367): optional in contract 3, container apps.
+# artwork is a key of the installation's [[brand.artwork]] (its own key, else
+# its file name without the extension: "bioai-flock"; apphost looks it up and
+# passes NEXPATCH_LOOK); density is how tight tables and lists are.
+LOOK_KEYS = ("artwork", "density")
+ARTWORK_KEY_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
+DENSITIES = ("comfortable", "compact")
 WORD_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 # "/", or segments of letters, digits and . _ ~ - and {parameters}.
 PAGE_PATH_RE = re.compile(r"^/$|^(/([A-Za-z0-9._~-]+|\{[a-z_][a-z0-9_]{0,31}\}))+$")
@@ -139,13 +150,16 @@ PAGE_PATH_MAX = 200
 GROUP_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ -]{0,63}$")
 PAGES_MAX = 40
 NAV_GROUPS_MAX = 10
-PAGE_KEYS = ("path", "words", "layout", "group", "groups", "nav")
+PAGE_KEYS = ("path", "words", "layout", "group", "groups", "nav", "icon")
+# A Lucide icon's name (plan 051, D365): "layout-template", "file-text".
+ICON_RE = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
+ICON_MAX = 48
 NAV_KEYS = ("groups",)
 
 COMMON_KEYS = ("contract", "id", "name", "kind", "owner", "title", "description", "design")
 V2_KEYS = ("template",)
-V3_KEYS = ("tier", "review_by", "provides", "data", "pages", "nav", "agent", "views")
-CONTAINER_KEYS = ("port", "health", "needs", "provides", "pages", "nav", "agent", "views")
+V3_KEYS = ("tier", "review_by", "provides", "data", "pages", "nav", "agent", "views", "look")
+CONTAINER_KEYS = ("port", "health", "needs", "provides", "pages", "nav", "agent", "views", "look")
 STATIC_KEYS = ("audience", "recipient", "fields")
 KEYS = frozenset(COMMON_KEYS + V2_KEYS + V3_KEYS + CONTAINER_KEYS + STATIC_KEYS)
 
@@ -161,6 +175,10 @@ LABEL_KEYS_V3 = (*LABEL_KEYS_V2, "tier", "review_by", "personal", "provides")
 # these two, so an app without one keeps its Dockerfile. "agent" lists
 # "state" and "guide" (those set), "views" the view names; "" for none.
 LABEL_KEYS_AGENT = ("agent", "views")
+# Plan 051: only an app with [look] carries "look" (the keys [look] sets, in
+# that order: "artwork=bioai-flock,density=compact"), so apphost can pass
+# NEXPATCH_LOOK.
+LABEL_KEYS_LOOK = ("look",)
 
 
 class AppTomlError(ValueError):
@@ -185,10 +203,12 @@ class Provided:
 class AgentFace:
     """``[agent]`` (contract 3, plan 049): ``state`` serves ``/_app/state`` and
     the tool ``state``; ``guide`` is the path of agent.md (instructions and the
-    tool ``guide``), "" for none."""
+    tool ``guide``), "" for none; ``panel`` (plan 051, D368) puts the kit's
+    agent panel on the app's overview and workspace pages."""
 
     state: bool = False
     guide: str = ""
+    panel: bool = False
 
 
 @dataclass(frozen=True)
@@ -202,12 +222,28 @@ class View:
 
 
 @dataclass(frozen=True)
+class Look:
+    """``[look]`` (contract 3, plan 051, D367): ``artwork`` is a key of the
+    installation's ``[[brand.artwork]]`` ("" = none: the glow), ``density``
+    ``comfortable`` or ``compact`` ("" = not said: comfortable)."""
+
+    artwork: str = ""
+    density: str = ""
+
+    @property
+    def label(self) -> str:
+        """The label ``look``: ``artwork=<key>,density=<density>``, those set."""
+        return ",".join(f"{k}={getattr(self, k)}" for k in LOOK_KEYS if getattr(self, k))
+
+
+@dataclass(frozen=True)
 class Page:
     """One ``[[pages]]`` entry (contract 3, plan 045, D311): a page the frame
     knows. ``words`` is a key of the app's WORDS (its label and title),
     ``group`` one of ``[nav] groups`` ("" = the top, without a heading),
     ``groups`` the Keycloak groups that see its link (empty = everyone; the app
-    still checks access itself), ``nav`` False = no side bar entry."""
+    still checks access itself), ``nav`` False = no side bar entry, ``icon``
+    a Lucide icon's name for the side bar ("" = none; plan 051, D365)."""
 
     path: str
     words: str
@@ -215,6 +251,7 @@ class Page:
     group: str = ""
     groups: tuple[str, ...] = ()
     nav: bool = True
+    icon: str = ""
 
     @property
     def pattern(self) -> str:
@@ -272,6 +309,8 @@ class AppConfig:
     # contract v3, optional (plan 049): the agent's face
     agent: AgentFace | None = None
     views: tuple[View, ...] = ()
+    # contract v3, optional (plan 051): the look
+    look: Look | None = None
 
     @property
     def personal(self) -> bool:
@@ -320,18 +359,22 @@ class AppConfig:
             "personal": "true" if self.personal else "false",
             "provides": ",".join(self.tool_names),
             "agent": ",".join(
-                k for k in AGENT_KEYS if self.agent is not None and getattr(self.agent, k)
+                k for k in AGENT_LABEL_KEYS if self.agent is not None and getattr(self.agent, k)
             ),
             "views": ",".join(self.view_names),
+            "look": self.look.label if self.look else "",
         }
 
     @property
     def label_keys(self) -> tuple[str, ...]:
         """The label keys of this app's contract (v2 adds ``template``, v3 adds
         ``tier``, ``review_by``, ``personal`` and ``provides``; an app with an
-        agent's face also ``agent`` and ``views``, plan 049)."""
+        agent's face also ``agent`` and ``views``, plan 049; an app with
+        ``[look]`` also ``look``, plan 051)."""
         keys = {1: LABEL_KEYS, 2: LABEL_KEYS_V2}.get(self.contract, LABEL_KEYS_V3)
-        return (*keys, *LABEL_KEYS_AGENT) if self.has_agent_face else keys
+        if self.has_agent_face:
+            keys = (*keys, *LABEL_KEYS_AGENT)
+        return (*keys, *LABEL_KEYS_LOOK) if self.look else keys
 
     def labels(self) -> dict[str, str]:
         """The image's labels ``ai.nexpatch.app.*`` (container apps only)."""
@@ -561,6 +604,8 @@ def _v3(data: dict, contract: int, kind: str) -> dict:
         raise AppTomlError(
             'tier = "showcase" needs [data] owns: the data the app is the source of truth for'
         )
+    if kind != "container" and "look" in data:
+        raise AppTomlError('[look]: only for kind = "container" (plan 051; the kit draws it)')
     if kind != "container" and ("pages" in data or "nav" in data):
         raise AppTomlError(
             '[[pages]] and [nav]: only for kind = "container" (a static app is one page)'
@@ -575,6 +620,7 @@ def _v3(data: dict, contract: int, kind: str) -> dict:
         "nav_groups": nav_groups,
         "agent": _agent(data.get("agent")),
         "views": views,
+        "look": _look(data.get("look")),
     }
 
 
@@ -583,7 +629,9 @@ def _agent(table: object) -> AgentFace | None:
     if table is None:
         return None
     if not isinstance(table, dict):
-        raise AppTomlError('agent: a table [agent] with state = true and/or guide = "agent.md"')
+        raise AppTomlError(
+            'agent: a table [agent] with state = true, guide = "agent.md" and/or panel = true'
+        )
     unknown = sorted(set(table) - set(AGENT_KEYS))
     if unknown:
         raise AppTomlError(f"agent: unknown keys {unknown}; only {list(AGENT_KEYS)}")
@@ -596,12 +644,41 @@ def _agent(table: object) -> AgentFace | None:
             f"agent.guide {guide!r}: the path of a Markdown file in the app's folder, "
             "such as 'agent.md'"
         )
-    if not state and not guide:
+    panel = table.get("panel", False)
+    if not isinstance(panel, bool):
+        raise AppTomlError(f"agent.panel {panel!r}: true or false")
+    if not state and not guide and not panel:
         raise AppTomlError(
             'agent: say what agents get: state = true (the tool `state`), guide = "agent.md"'
-            " (the instructions and the tool `guide`), or both"
+            " (the instructions and the tool `guide`), panel = true (the agent in the app's"
+            " pages), or more of them"
         )
-    return AgentFace(state=state, guide=guide)
+    return AgentFace(state=state, guide=guide, panel=panel)
+
+
+def _look(table: object) -> Look | None:
+    """``[look]`` (plan 051, D367), optional: the app's picture and density."""
+    if table is None:
+        return None
+    if not isinstance(table, dict):
+        raise AppTomlError('look: a table [look] with artwork = "<key>" and/or density')
+    unknown = sorted(set(table) - set(LOOK_KEYS))
+    if unknown:
+        raise AppTomlError(f"look: unknown keys {unknown}; only {list(LOOK_KEYS)}")
+    artwork = table.get("artwork", "")
+    if "artwork" in table and (not isinstance(artwork, str) or not ARTWORK_KEY_RE.match(artwork)):
+        raise AppTomlError(
+            f"look.artwork {artwork!r}: a key of the installation's [[brand.artwork]] "
+            "(1 to 40 of a-z 0-9 -), such as 'bioai-flock'"
+        )
+    density = table.get("density", "")
+    if "density" in table and density not in DENSITIES:
+        raise AppTomlError(f"look.density {density!r}: one of {list(DENSITIES)}")
+    if not artwork and not density:
+        raise AppTomlError(
+            'look: say what the app looks like: artwork = "<key>", density = "compact", or both'
+        )
+    return Look(artwork=artwork, density=density)
 
 
 def _views(views: object) -> tuple[View, ...]:
@@ -724,7 +801,14 @@ def _pages(pages: object, nav: object) -> tuple[tuple[Page, ...], tuple[str, ...
                 f"pages {path}: a page with a parameter is reached from another page: "
                 "set nav = false"
             )
-        out.append(Page(path, word, layout, group, tuple(groups), in_nav))
+        icon = entry.get("icon", "")
+        if "icon" in entry and (
+            not isinstance(icon, str) or len(icon) > ICON_MAX or not ICON_RE.match(icon)
+        ):
+            raise AppTomlError(
+                f"pages {path}: icon {icon!r}: a Lucide icon's name, such as 'layout-template'"
+            )
+        out.append(Page(path, word, layout, group, tuple(groups), in_nav, icon))
     patterns = [p.pattern for p in out]
     doubles = sorted({p for p in patterns if patterns.count(p) > 1})
     if doubles:
@@ -808,7 +892,7 @@ def _static(data: dict) -> dict:
     wrong = [
         k
         for k in CONTAINER_KEYS
-        if k in data and k not in ("provides", "pages", "nav", "agent", "views")
+        if k in data and k not in ("provides", "pages", "nav", "agent", "views", "look")
     ]
     if wrong:
         raise AppTomlError(f'{wrong}: only for kind = "container"')

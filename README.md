@@ -82,6 +82,7 @@ A container app's image carries app.toml as labels; apphost reads them.
 | `ai.nexpatch.app.contract`, `.id`, `.owner`, `.kind`, `.design` | contract v1 and v2 (`.contract` is `"1"` or `"2"`) |
 | `ai.nexpatch.app.template` | contracts 2 and 3: `page`, `web` or `jobs` (build argument `APP_TEMPLATE`) |
 | `ai.nexpatch.app.tier`, `.review_by`, `.personal`, `.provides` | contract 3 only (`APP_TIER`, `APP_REVIEW_BY`, `APP_PERSONAL`, `APP_PROVIDES`) |
+| `ai.nexpatch.app.look` | contract 3, only with `[look]` (`APP_LOOK`): `artwork=<key>,density=<density>` (plan 051, "The look") |
 | `org.opencontainers.image.revision` | the full commit the image was built from |
 
 `nexpatch-app labels` prints them; `--build-args` and `--docker-args` give the
@@ -310,6 +311,7 @@ view = "job"                      # the view the chat draws with the answer
 [agent]
 state = true                      # GET /_app/state and the tool `state`
 guide = "agent.md"                # short part (before a line ---): instructions; long part: tool `guide`
+panel = true                      # plan 051: the agent panel in the app's own pages (needs state)
 
 [[views]]
 name = "job"
@@ -361,6 +363,104 @@ PATH what the view drew (`text`, one line per element), the tools it called
 and the links it opened; `answers` and `actions` drive it (a job's polling,
 a click). `nexpatch-app check` refuses an own view that loads from elsewhere
 or does not extend the base; `check --live` fetches each view.
+
+## The agent in the app (plan 051)
+
+Plan 049 brings an app into the chat; the **agent panel** brings the agent
+into the app (D368): the app's lead agent on its pages, beside the work, with
+its face, name and role, what waits for you (first, F3), what it does right
+now, a box to ask it, and the thread of questions and answers. It interrupts
+nobody: no pop-ups, no pushes; the state colours of the style guide (working
+turns, needs you never moves).
+
+```toml
+[agent]
+state = true      # "waits for you" comes from the state (S9)
+panel = true      # the panel, and the routes /_kit/agent/
+```
+
+with `needs` including `agents` (the questions go through the relay) and
+`database` (the thread and the questions' jobs), and the kit's job worker
+running (`jobs.Worker()`, as a `jobs` app has; the questions run in a loop of
+their own, never behind a long job). Who the agents are is the
+installation's: apphost passes `NEXPATCH_AGENTS`, lead first ([CONTRACT.md,
+"The agent panel"](contract/CONTRACT.md#the-agent-panel)). The app's words
+say `{agent}`, never a name.
+
+**Where it shows.** A `workspace` page has it by default (pass `about`, the
+item on the page). Any other page puts its work beside it:
+
+```html
+{% extends "nexpatch/layouts/page.html" %}
+{% from "nexpatch/agent.html" import with_agent, ask_button with context %}
+{% block body %}
+  {% call with_agent() %}…the overview…{% endcall %}
+{% endblock %}
+```
+
+Where the page is wide enough the panel is a column beside the work, sticky
+like the side bar; narrower, a bar at the bottom that opens it over the page
+(the browser's popover, as the workspace's). A briefing app's Today page
+(the kit's briefing engine) has it too.
+
+| Part (`nexpatch/agent.html`) | What |
+|---|---|
+| `with_agent(about=None)` | a call block: the work, the panel beside it; without the panel only the work |
+| `agent_panel(about=None, inside=False)` | the panel alone; `inside=True`: only its content, for a panel the page has |
+| `agent_bar(about=None)` | the bar's face, name and state (the workspace's `panel_bar`) |
+| `ask_form(about=None, placeholder=None)` | the ask box alone |
+| `ask_button(about, label, text=None, action=None, busy=None)` | "Ask on the work": a button that hands the item to the agent. `label` is the app's words, verb + noun ("Ask {agent} for a video from this template"); `text` (default the label) is what the agent is asked; `action` posts to the app's own route instead (it gets `about`, `back` and `text`) |
+
+**Items.** `about` is `"<kind>:<id>"`; the app says what it is:
+
+```python
+@platform.agent_about("post")
+def post_about(post_id: str) -> platform.About | None:
+    post = store.get(UUID(post_id))
+    if post is None:
+        return None  # the ask answers "gone"
+    return platform.About(
+        post.title,  # in the thread and the prompt
+        context=post.brief,  # plain text after the person's words
+        conversation=post.conversation,  # continue the post's chat (D226); None: the kit's
+        href=f"/posts/{post_id}",
+    )
+```
+
+The kind `job` also names what the app's running jobs work on. Mark the
+steps the agent does, and give them words:
+
+```python
+jobs.Kind("Script", (jobs.Step("write", run=write, agent=True), jobs.Step("fetch", run=fetch)))
+WORDS = {"en": {"step_write": "{agent} writes the script"}, ...}
+```
+
+and the panel says "Iris writes the script for *Agent team teaser*".
+
+**A question** is the kit's job `agent_ask`: `platform.run_agent(<lead>,
+prompt, conversation=..., user=<who asked>)` through the relay (plan 032), as
+the app's non-person account (D222), so the prompt names the person and the
+item until the relay knows the person (D362). The answer shows in the panel;
+while it is awaited the thread reloads itself every 5 seconds. The person
+who asked can cancel it. A person has at most three open questions. The kit's
+questions never appear in `jobs.recent()`, `jobs.counts()` or the app's
+state.
+
+| In Python | What |
+|---|---|
+| `platform.agents()`, `platform.lead_agent()` | the agents the app runs (`Agent`: `slug`, `name`, `role`, `portrait`, `lead`, `initials`), lead first; `[]`/None without any |
+| `platform.agent_now(words=WORDS)` | `AgentNow`: `agent`, `working` (`Work`: the job, its step, the line in three parts, `href`), `waiting` (`Waiting`: `title`, `why`, `href`, `since`, `state`) |
+| `platform.agent_thread(about=None)` | the thread, newest first (`Message`, `state`: `pending`, `answered`, `failed`, `cancelled`) |
+| `@platform.agent_about(kind)`, `platform.About` | how the app resolves its items |
+
+The thread is the app's: everyone who may open the app sees it, and the box
+says so (D350). It holds who asked, never more about people.
+
+In tests, the fixtures `panel_agents` (`NEXPATCH_AGENTS` with Iris and Lina)
+and `agent_relay` (a `FakeAgents` that answers the questions at once:
+`agent_relay.agents["Iris"] = lambda prompt: "..."`, `agent_relay.prompts`)
+run a question end to end: `panel.ask(...)`, then
+`jobs.Worker().run_one(kit=True)`.
 
 ## The package
 
@@ -497,20 +597,41 @@ path = "/posts/{id}"
 words = "post"
 layout = "detail"
 nav = false                       # reached from the list
+
+[[pages]]
+path = "/templates"
+words = "templates"
+group = "make"
+layout = "gallery"
+icon = "layout-template"          # optional (plan 051): a Lucide icon for the side bar
 ```
 
 `nexpatch-app page add /posts --layout list --words posts --group make`
-writes the entry, the route in `app/main.py`, the page on its layout, the
-words in `app/words.py` and a test. Each page extends one of **five layouts**
-(D312), so every app has the same anatomy:
+(`--icon file-text` for the icon) writes the entry, the route in
+`app/main.py`, the page on its layout, the words in `app/words.py` and a
+test. Each page extends one of **seven layouts** (D312, and plan 051's
+`gallery` and `workspace`, D366), so every app has the same anatomy:
 
 | Layout | Template | Blocks | Context |
 |---|---|---|---|
 | `page` | `nexpatch/layouts/page.html` | `heading`, `action` (the one primary action), `body` | |
 | `list` | `nexpatch/layouts/list.html` | `heading`, `action`, `filters`, `list`, `empty` | `items` (empty: the empty state), `empty_text`, `empty_href`, `empty_label` |
+| `gallery` | `nexpatch/layouts/gallery.html` | `heading`, `action`, `filters`, `cards` (one `<li>` per card), `empty` | as `list` |
 | `form` | `nexpatch/layouts/form.html` | `heading`, `intro`, `fields`, `submit` | `errors`, `form_action`, `submit_label`, `submit_busy`, `cancel_url` |
 | `detail` | `nexpatch/layouts/detail.html` | `heading`, `state`, `facts` (`<dt>`/`<dd>`), `actions`, `history` | `state` |
+| `workspace` | `nexpatch/layouts/workspace.html` | `heading`, `state`, `actions`, `work`, `panel` (the agent panel with `[agent] panel = true`, else empty), `panel_bar` | `state`, `about` (the item the agent panel's questions are about), `panel_label` |
 | `job` | `nexpatch/layouts/job.html` (= `nexpatch/job.html`) | see "Jobs" | |
+
+**The width** (plan 051, D364) is the frame's, one for the top bar, the
+pages and the footer: the whole window up to `--np-frame` (default 1920 px)
+with a gutter `--np-gutter` that grows with the screen, both settable in an
+installation's `tokens.css` or skin. A page with the side bar uses the whole
+width, and what is inside keeps a measure so nothing stretches: paragraphs at
+72 characters, a `form` page's form at 46rem, a table as wide as its columns
+need (at least 48rem, at most the page), an empty state or error summary at
+46rem. To use the width, put parts side by side in `<div class="np-grid">`
+(columns of at least 20rem, as many as fit). An app sizes what is inside its
+page, never the frame (S7).
 
 A list known only at run time comes from a function:
 
@@ -527,12 +648,56 @@ def projects(request):
 exported page (`/ui/about.html`, Next.js `out/`) gets the shell the same way;
 other files are served as they are. Never a shell in JavaScript.
 
-`nexpatch-app check` warns (UX rules S1–S7) until 2027-02-01, then refuses a
+**A gallery** (templates, a library, pictures, videos) draws its cards in
+a grid that fills the page, each at least 280 px wide, one column on a
+phone. A card is an `<li>`; the kit draws it as glass and lays out what is
+in it: a poster first (the first `<img>`, `<picture>`, `<video>` or
+`.np-media`, edge to edge, 16:9), a title (`<h2>` or `<h3>`; a link in it
+makes the whole card its target), text, and `.np-actions` at the card's foot.
+
+```html
+{% extends "nexpatch/layouts/gallery.html" %}
+{% block action %}<a class="button" href="/templates/new">{{ say.new_template }}</a>{% endblock %}
+{% block cards %}{% for t in items %}
+  <li>
+    <img src="{{ t.poster }}" alt="">
+    <h2><a href="/templates/{{ t.id }}">{{ t.title }}</a></h2>
+    <p class="muted">{{ t.note }}</p>
+  </li>
+{% endfor %}{% endblock %}
+```
+
+**A workspace** is where a person and an agent work on one thing (a post, a
+draft, a job's stages): the work fills the page and the panel sits beside
+it, as long as the page and sticky while the work scrolls. With `[agent]
+panel = true` the kit's agent panel is in it (plan 051, D368; "The agent in
+the app" below), about the context's `about`; otherwise it is empty, or an
+app fills `{% block panel %}` itself. Where the
+workspace is narrower than 52rem (a phone, a tablet, a narrow window), the
+panel turns into a bar at the bottom of the page (`{% block panel_bar %}`)
+that opens it over the page, with the browser's popover: no script. Without
+a panel the work takes the whole width.
+
+```html
+{% extends "nexpatch/layouts/workspace.html" %}
+{% block state %}{{ state_badge(post.state) }}{% endblock %}
+{% block actions %}<a class="button" href="/posts/{{ post.id }}/approve">{{ say.approve_post }}</a>{% endblock %}
+{% block work %}<article class="card">…</article>{% endblock %}
+```
+
+Their CSS is `/_kit/layouts.css` (base.html loads it after `app.css`);
+like every page they use the width the frame gives them and never change it
+(S7).
+
+`nexpatch-app check` warns (UX rules S1–S10) until 2027-02-01, then refuses a
 contract 3 app: no `[[pages]]`, a page route that is not declared, a declared
 path without a route, words missing in `de` or `en`, a template that does not
 extend its layout, a frame of its own (`<header>`, `<footer>`, `app_nav`), one
-of our pages shown in an `<iframe>` (S6), or CSS that changes the frame's
-width (S7).
+of our pages shown in an `<iframe>` (S6), CSS that changes the frame's
+width (S7), a gallery without cards or a workspace without its work or a
+panel (S8), or `[agent] panel = true` without `state = true` (S9).
+`check --live` adds S10: `[look] artwork` must be one of the installation's
+artwork, as `/_brand/brand.json` lists it.
 An app that still passes `app_nav` and `nav_current` gets its side bar drawn
 the same way until it moves.
 
@@ -568,7 +733,8 @@ def home(request: Request):
 | `{{ say.start }}` | a word in the installation's language (`NEXPATCH_LANGUAGE`): the app's `WORDS`, then the kit's page words (`pages.UI_WORDS`), then the shell's |
 | `{{ moment \| when }}`, `{{ moment \| day }}` | the company's time (`NEXPATCH_TIMEZONE`, default Europe/Berlin), the language's format |
 | `{{ say_json("js_") }}` | the `js_*` words as JSON for `<script type="application/json">` (the page allows no inline script) |
-| `{% from "nexpatch/ui.html" import state_badge, empty, field, error_summary, decision with context %}` | the parts: an agent's state in words and its token (working turns, "needs you" never moves), an empty list with its first action, a field that keeps its value and says its error, the error summary at the top, a decision that names its effect |
+| `{% from "nexpatch/ui.html" import state_badge, empty, field, error_summary, decision, section_head with context %}` | the parts: an agent's state in words and its token (working turns, "needs you" never moves), an empty list with its first action, a field that keeps its value and says its error, the error summary at the top, a decision that names its effect |
+| `{{ section_head(say.scenes, say.scenes_intro) }}`, or `{% call section_head(title, text) %}…{% endcall %}` with an action | a section's header as the style guide draws it: the H2 on the left, one or two sentences on the right, stacked on phones |
 | `<form data-np-busy>`, `<select data-np-only-with>`, `data-np-copy` | `/_kit/forms.js`, on every page: the button answers at once and takes no second click, an option only with another field's value, copy with a status line |
 
 The rules these blocks serve are [contract/UX.md](contract/UX.md);
@@ -582,6 +748,57 @@ in its language, never JSON; `raise platform.PageError(404)` or
 `/_kit/`, `/_brand/` and `/static/` keep JSON errors. In tests,
 `testing.assert_words_complete(WORDS)` refuses differing keys, empty words and
 "du"; `testing.contrast_ratio(fg, bg)` measures a token pair.
+
+## The look: the style guide's parts (plan 051)
+
+Every app looks like the style guide (`/_brand/guide.html`) because the
+guide's parts are the kit's (infra plan 051, D365). `base.html` loads
+`/_kit/look.css` after `app.css`; the macros are in `nexpatch/look.html`.
+Only `--np-*` tokens, so the installation's brand decides every colour.
+
+```toml
+# app.toml (contract 3, container apps, optional)
+[look]
+artwork = "bioai-flock"  # a key of the installation's [[brand.artwork]]
+density = "compact"      # or "comfortable" (the default)
+```
+
+```html
+{% from "nexpatch/look.html" import picture_band, icon_tile, icon, poster with context %}
+{% call picture_band(say.claim, say.home_intro) %}
+  <a class="button secondary" href="/brand">{{ say.brand_kit }}</a>
+{% endcall %}
+<div class="card" data-np-state="needs">{{ icon_tile("hand", tone="needs") }} …</div>
+{% call poster(t.title, "/templates/" ~ t.name, image=t.preview, video=t.clip, meta=say.kind_video) %}
+  <a class="button secondary" href="/make?template={{ t.name }}">{{ say.make_video }}</a>
+{% endcall %}
+```
+
+| Part | What |
+|---|---|
+| `picture_band(title=None, text=None)` | the band at the top of an overview: the artwork `[look] artwork` names, as the installation has it, dimmed, with the hex motif and its credit line; a title, a text and the actions of a call block sit on glass. Without artwork (or without `NEXPATCH_LOOK`): the glow |
+| `icon_tile(name, label=None, tone=None, size=None)` | a Lucide line icon in the guide's square tile; `tone` is `accent`, `working`, `needs`, `done` or `failed`; `size="large"`. With `label` the icon says something to a screen reader, without it only goes with text |
+| `icon(name, label=None)` | the icon alone, in the text's colour. The names are `nexpatch_app.look.ICONS` (`/_kit/icons.svg`); an unknown name draws the hexagon |
+| `poster(title, href, image, video, alt, meta, ratio, state, fallback_icon)` | a media-first card: the picture fills it, the title and meta sit on glass over it, the picture is the link. A video plays its preview without sound only while the card is hovered or focused, never on its own, never with `prefers-reduced-motion` (`/_kit/look.js`). `ratio` `4x5`, `1x1`, `16x9` or `9x16`; without `image` the glow, the hex motif and `fallback_icon`. Chips and actions go in a call block, under the picture. In a `gallery` page write `<li>{{ poster(...) }}</li>`: the poster is then the gallery's card (class `np-media`; the gallery's own poster slot `np-poster` is another thing) |
+| `empty(text, href, label, icon=None)` | (ui.html) the hex motif sits beside every empty state; `icon` puts an icon tile on it |
+| `icon` on `[[pages]]` | the side bar draws it in a small tile before the page's label (the accent's on the current page; not in the tabs on phones) |
+| `data-np-state="<state>"` on a `.card`, a `poster`, a `<tr>` or a list item | the state's colour at its edge (`state_badge`'s names); "needs you" also gets a faint wash and never moves. List it first |
+| `[look] density = "compact"` | tighter tables, lists, cards and grids in every page of the app (`<html data-np-density>`) |
+
+`artwork` is the artwork's own `key` in the installation's
+`[[brand.artwork]]`, else its file name without the extension
+(`bioai-flock`). apphost reads the label `look`, looks the artwork up and
+passes it as `NEXPATCH_LOOK` (`{"artwork": {"src",
+"alt", "credit"}, "density"}`, contract/CONTRACT.md, "The look"); pages read
+it as `kit.look`. The calm rules stay (UX L6): colour and pictures where they
+carry meaning, nothing moves but a preview the person points at and the
+working state's ring.
+
+**Icons.** The sprite holds the icons in `look.ICONS`, from Lucide (ISC,
+`kit/icons-lucide-LICENSE.txt`). To add one, add its Lucide name to
+`ICONS`, unpack the npm package `lucide-static` and run
+`python scripts/gen_icons.py <lucide-static>`; a test compares the sprite with
+the list.
 
 ## Jobs: slow work, one queue for every app (plan 042)
 
@@ -631,7 +848,11 @@ things the app passes when it offers them (UX rule F2): `typical=jobs.typical(jo
 POST route calling `jobs.cancel`: the secondary button *Cancel job*). An app
 that made the table itself (the template's `0001_tables.sql`) keeps it:
 `jobs.migrate` only adds what is missing, and `0002_jobs_cancel.sql` adds the
-state `cancelled`.
+state `cancelled`; `0003_jobs_agent_messages.sql` adds the agent panel's
+thread. `jobs.Step(..., agent=True)` marks a step the app's lead agent does
+(the agent panel's "now"). The kit's own kinds (`agent_ask`) share the table
+but stay out of `recent`, `counts` and the state, and a worker runs them in a
+loop of their own; `jobs.register` refuses their names.
 
 ## CI: one entry point
 
@@ -651,7 +872,7 @@ jobs:
 | `app / checks` | pull requests, pushes to main | the PR title is a Conventional Commit; container: `nexpatch-app check`, ruff, shellcheck, pytest with a throwaway Postgres, an image build without push; static: `nexpatch-app check` (contract, `fields.json`, the page loads nothing from elsewhere, `data-app` is the app's id) and each page bundles |
 | `app / image` | push to main (after green checks), release | pushes `ghcr.io/nexpatch/<repository>:sha-<full 40-char commit>`; reuses a tag built from the same commit and **fails on one built from another**; never `latest`; then posts the check run **`image`** |
 | `image` (check run) | with `app / image` | on the commit, posted with CI's token; its summary and text are `{"image": "ghcr.io/…:sha-…", "digest": "sha256:…", "revision": "<commit>"}` (plus `"release"` for a release) |
-| `pages` (check run) | container apps, pull requests and runs by hand, inside `app / checks` | **report only, never red.** The built image runs as apphost runs it, signed in through the gate's headers; Playwright takes a desktop (1440 px) and a phone (390 px) picture, dark, of every `[[pages]]` path without a `{parameter}` (else `/`). The pictures are the workflow artifact **`pages`** (14 days); the check run's table lists each page and what to look at: not one `<h1>`, wider than the phone, a frame (`<iframe>`) inside the page, console errors, failed requests. `neutral` when there is something to look at. The reviewer looks at the pictures against [UX.md](contract/UX.md) (D292); the log says only how many pages, so a private app's pages stay in its artifact |
+| `pages` (check run) | container apps, pull requests and runs by hand, inside `app / checks` | **report only, never red.** The built image runs as apphost runs it, signed in through the gate's headers; Playwright takes a desktop (1440 px) and a phone (390 px) picture, dark, of every `[[pages]]` path without a `{parameter}` (else `/`). The pictures are the workflow artifact **`pages`** (14 days); the check run's table lists each page and what to look at: not one `<h1>`, wider than the phone, a page that uses less than half the frame's width on a 1920 px screen (plan 051, D370: from the left-most to the right-most thing it draws; not a `form` or an empty state), a frame (`<iframe>`) inside the page, console errors, failed requests. `neutral` when there is something to look at. The reviewer looks at the pictures against [UX.md](contract/UX.md) (D292); the log says only how many pages, so a private app's pages stay in its artifact |
 
 The image is one plain manifest (`provenance: false`), so apphost resolves
 and pulls it by digest. Static apps get `app / checks` only (their `image` job

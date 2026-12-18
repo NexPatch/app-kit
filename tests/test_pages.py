@@ -155,6 +155,8 @@ def test_every_page_loads_the_form_script(monkeypatch):
     for hook in ("data-np-busy", "data-np-only-with", "data-np-copy", "data-np-focus", "pageshow"):
         assert hook in script
     assert ".innerHTML" not in script
+    # A button keeps its markup (the agent's face on ask buttons, plan 051).
+    assert "b.textContent = labels[i]" not in script and "replaceChildren" in script
 
 
 def test_the_kits_page_words_are_complete():

@@ -35,7 +35,8 @@ request's path and writes the ``<title>`` from the page's words:
     layout = "detail"
     nav = false                  # reached from the list
 
-A page with no ``group`` is at the top, without a heading; an app with one
+``icon`` (optional, plan 051) names a Lucide icon for the page's link; it is
+passed to the side macro with the link (``item.icon``). A page with no ``group`` is at the top, without a heading; an app with one
 page shows no side bar; ``groups = ["admins"]`` only hides a link (the app
 still checks access). A list known only at run time comes from a function::
 
@@ -178,6 +179,9 @@ def build_nav(
             "current": page is current,
             "children": [],
             "list_id": _LIST_IDS.get(page.path, ""),
+            # A Lucide icon's name from [[pages]] icon (plan 051), "" for none:
+            # the side macro may draw it in a tile, the shell ignores it else.
+            "icon": page.icon,
         }
         fn = _CHILDREN.get(page.path)
         if fn is not None:

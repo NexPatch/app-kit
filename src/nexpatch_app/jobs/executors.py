@@ -6,7 +6,9 @@ internet): Python, or a program such as FFmpeg if the image has it.
 ``render`` is drawn by the platform's render service (infra plan 038, D263)
 through the function the app gives (``RemoteExecutor(render=...)``, which
 takes ``html, width, height, format`` and returns the bytes); without one
-the step fails, so a kind can already name it.
+the step fails, so a kind can already name it. ``kit`` runs the kit's own
+steps (the agent panel's ``agent_ask``, infra plan 051): Python without a
+folder, so an app without a volume can answer them.
 """
 
 from __future__ import annotations
@@ -78,3 +80,13 @@ class RemoteExecutor:
             return StepResult(False, f"{type(e).__name__}: {e}", failure="job_no_render")
         (job.folder / request.output).write_bytes(data)
         return StepResult(True, f"rendered {request.output}")
+
+
+class KitExecutor:
+    """Runs one of the kit's own steps: ``run(job, None)`` in the worker's
+    thread, without a folder on the volume."""
+
+    def run(self, job: Job, step: Step) -> StepResult:
+        if step.run is None:
+            return StepResult(False, f"step {step.name} has no run for the kit executor")
+        return StepResult(True, step.run(job, None) or "")

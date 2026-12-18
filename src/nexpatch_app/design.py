@@ -23,6 +23,8 @@ and every page ``{% extends "nexpatch/base.html" %}`` with the blocks
 | ``/_brand/skins/`` | ``<skin>.css`` | a skin: more ``--np-*`` values over tokens.css, only the installation's (below) |
 | ``/_kit/`` | ``shell.css`` | the top bar, menus, side bar and footer every NexPatch tool shares (D133, plan 045 D309); ``nexpatch/shell.html`` draws them |
 | ``/_kit/`` | ``app.css`` | the page: type, cards, forms, buttons, lists, only ``var(--np-*)`` |
+| ``/_kit/`` | ``layouts.css`` | the layouts ``gallery`` and ``workspace`` (plan 051, D366), same rule |
+| ``/_kit/`` | ``look.css``, ``look.js``, ``icons.svg``, ``hex.svg`` | the style guide's parts (plan 051, D365): icon tiles, the picture band, the hex motif, agent-state accents, media-first cards, the density (``nexpatch/look.html``, ``nexpatch_app.look``) |
 | ``/_kit/`` | ``send.js`` | the send button of static apps (``nexpatch_app.send``) |
 
 **Skins.** Every page takes its whole look from the ``--np-*`` tokens, so a
@@ -47,6 +49,8 @@ import tomllib
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from nexpatch_app import look
 
 if TYPE_CHECKING:
     from fastapi.templating import Jinja2Templates
@@ -205,6 +209,9 @@ def shell_context(menu: tuple[MenuEntry, ...] | None = None) -> dict[str, object
         "account": links["account"],
         "sign_out": SIGN_OUT_PATH,
         "guide": f"{BRAND_PATH}/guide.html",
+        # The side bar's page icons (plan 051): the kit's Lucide sprite.
+        "icons": f"{KIT_PATH}/icons.svg",
+        "icon_names": list(look.ICONS),
         "language": language(),
         "words": words(),
         "menu": [asdict(e) for e in (apps_menu() if menu is None else menu)],
@@ -216,11 +223,14 @@ class _Kit(dict):
     """The page's ``kit``. Its language and the shell's words are read on every
     page, as ``say`` reads its words, so ``<html lang>``, the top bar and the
     app's words always speak the same language, also in a test that changes
-    ``NEXPATCH_LANGUAGE`` after the app was imported."""
+    ``NEXPATCH_LANGUAGE`` after the app was imported. So is ``look``, the
+    artwork and density of plan 051 (``nexpatch_app.look``)."""
 
     _LIVE = {"language": language, "words": words}
 
     def __getitem__(self, key):
+        if key == "look":
+            return look.current(super().get("app_density", ""))
         live = self._LIVE.get(key)
         return live() if live else super().__getitem__(key)
 
@@ -273,6 +283,8 @@ def templates(directory: Path | str, app_words=None) -> Jinja2Templates:
         shell=shell(),
         skin=skin(),
         shell_version=SHELL_VERSION,
+        icons=look.ICONS,
+        app_density=look.app_density(),
     )
     menu = apps_menu()
     # apps_menu(user): the person's part of the menu (base.html before plan 045).
@@ -280,9 +292,12 @@ def templates(directory: Path | str, app_words=None) -> Jinja2Templates:
     pages.install(result, app_words)
     # The frame (plan 045): shell_context(), shell_page() and page_title() for
     # base.html, the side bar from app.toml's [[pages]].
-    from nexpatch_app import frame
+    from nexpatch_app import frame, panel
 
     frame.install(result, menu)
+    # The agent panel (plan 051): agent_panel_data() and agent_kit() for
+    # nexpatch/agent.html.
+    panel.install(result, app_words)
     return result
 
 

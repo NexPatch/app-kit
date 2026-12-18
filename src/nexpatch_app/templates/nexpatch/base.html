@@ -28,7 +28,7 @@
 {%- set shell = shell_context() -%}
 {%- set page = shell_page() -%}
 <!doctype html>
-<html lang="{% block lang %}{{ kit.language }}{% endblock %}"{% if kit.skin %} data-skin="{{ kit.skin }}"{% endif %}
+<html lang="{% block lang %}{{ kit.language }}{% endblock %}"{% if kit.skin %} data-skin="{{ kit.skin }}"{% endif %} data-np-density="{{ kit.look.density }}"
   {%- if say is defined %} data-np-busy="{{ say.busy }}" data-np-copied="{{ say.copied }}" data-np-copy-failed="{{ say.copy_failed }}"{% endif %}>
 <head>
   <meta charset="utf-8">
@@ -43,6 +43,11 @@
   {% if kit.skin %}<link rel="stylesheet" href="{{ kit.brand }}/skins/{{ kit.skin }}.css">{% endif %}
   <link rel="stylesheet" href="{{ kit.path }}/shell.css">
   <link rel="stylesheet" href="{{ kit.path }}/app.css">
+  {#- The layouts gallery and workspace (plan 051, D366). #}
+  <link rel="stylesheet" href="{{ kit.path }}/layouts.css">
+  {#- The agent panel's parts (nexpatch/agent.html, plan 051). #}
+  <link rel="stylesheet" href="{{ kit.path }}/agent.css">
+  <link rel="stylesheet" href="{{ kit.path }}/look.css">
   <link rel="icon" href="{{ kit.brand }}/icon.svg" type="image/svg+xml">
   {% block head %}{% endblock %}
 </head>

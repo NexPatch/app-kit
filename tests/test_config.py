@@ -73,6 +73,14 @@ AGENT_V3 = JOBS_V2 | {
     "agent": {"state": True, "guide": "agent.md"},
     "views": [{"name": "job", "layout": "job"}, {"name": "posts", "layout": "table"}],
 }
+# Plan 051: the agent in the app's pages.
+PANEL_V3 = AGENT_V3 | {
+    "needs": ["volume", "database", "agents"],
+    "agent": {"state": True, "guide": "agent.md", "panel": True},
+}
+
+# Plan 051: the look.
+LOOK_V3 = CONTAINER_V3 | {"look": {"artwork": "flock", "density": "compact"}}
 
 
 def test_labels():
@@ -250,10 +258,20 @@ RULES += [
     (AGENT_V3 | {"agent": {}}, "say what agents get"),
     (AGENT_V3 | {"agent": {"state": False}}, "say what agents get"),
     (AGENT_V3 | {"agent": {"state": True, "tools": True}}, "unknown keys"),
+    (AGENT_V3 | {"agent": {"panel": "yes"}}, "agent.panel"),
+    (AGENT_V3 | {"agent": {"panel": False}}, "say what agents get"),
     (AGENT_V3 | {"agent": {"guide": "/etc/agent.md"}}, "agent.guide"),
     (STATIC_V3 | {"agent": {"state": True}}, "only for kind"),
     (STATIC_V3 | {"views": [{"name": "job", "layout": "job"}]}, "only for kind"),
     (CONTAINER_V2 | {"agent": {"state": True}}, "contract 3's keys"),
+    (LOOK_V3 | {"look": {}}, "say what the app looks like"),
+    (LOOK_V3 | {"look": "flock"}, "a table"),
+    (LOOK_V3 | {"look": {"artwork": "Flock"}}, "look.artwork"),
+    (LOOK_V3 | {"look": {"artwork": "bioai/flock"}}, "look.artwork"),
+    (LOOK_V3 | {"look": {"density": "tight"}}, "look.density"),
+    (LOOK_V3 | {"look": {"artwork": "flock", "colour": "accent"}}, "unknown keys"),
+    (STATIC_V3 | {"look": {"artwork": "flock"}}, "only for kind"),
+    (CONTAINER_V2 | {"look": {"artwork": "flock"}}, "contract 3's keys"),
 ]
 
 V3_KIT_ONLY = [

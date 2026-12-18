@@ -64,7 +64,35 @@ now, errors for a contract-3 app from 2027-02-01, with the rules above.
 | **S4** A page's template extends the layout it declares (`nexpatch/layouts/<layout>.html`, directly or through another page) | Check |
 | **S5** No frame of its own: no `<header>` or `<footer>` in a page or front end, no side bar of its own, no `app_nav` in code | Check, kit (`front_end`) |
 | **S6** No page inside a page: no `<iframe>`, `<frame>`, `<object>` or `<embed>` of one of our pages (a relative path, `/_brand/…`); link to it, it opens as its own page. A picture, PDF or video file is fine | Check (a literal `src`/`data`; remote sources are N3's) |
-| **S7** The frame keeps its width: an app's CSS never sizes the shell's containers (`main`, `.np-with-side`, `.np-layout`, `.np-wrap`, `.np-bar`, `.np-foot`, `.np-side`: `width`, `max-width`, `min-width`, `grid-template-columns`), nor adds a class to `<main>` (`main_more`, `main_class`) to do so; it sizes what is inside `.np-page`. Print styles are fine | Check |
+| **S7** The frame keeps its width: an app's CSS never sizes the shell's containers (`main`, `.np-with-side`, `.np-layout`, `.np-wrap`, `.np-bar`, `.np-foot`, `.np-side`: `width`, `max-width`, `min-width`, `grid-template-columns`), nor adds a class to `<main>` (`main_more`, `main_class`) to do so; it sizes what is inside `.np-page`. The frame's width is the kit's (`--np-frame`, plan 051) or the installation's, the same in every app. Print styles are fine | Check |
+
+From infra plan 051 (D366, D368, D370), with the same strictness: the
+layouts `gallery` and `workspace`, and the agent in the app.
+
+| Rule | How |
+|---|---|
+| **S8** A page on a layout fills what the layout is for: a `gallery` page its block `cards` (one `<li>` per card), a `workspace` page its block `work` (a job's page extends the kit's `nexpatch/job.html`, itself a workspace whose work is the job); a `workspace` has a panel beside the work: `[agent] panel = true` (the kit's agent panel) or its own block `panel`. Without one it is a `detail` | Check (the page and the pages it extends) |
+| **S9** `[agent] panel = true` needs `[agent] state = true`: the panel's "now" and "waits for you" come from the app's state | Check |
+| **S10** `[look] artwork` is one of the installation's `[[brand.artwork]]` (its `key`, else its file's name without folder and extension, as `/_brand/brand.json` lists it); else the picture band shows the glow | Check (`check --live`; a note when no brand is served, as in a local run) |
+
+The page pictures of a pull request (app.yml, check run `pages`, report only) name a page that uses less than half the frame's width on a 1920 px screen (D370): a wide screen should not look empty. A `form` keeps its width; an empty state is not measured.
+
+## The look
+
+From infra plan 051 (D365): the style guide's parts are the kit's, so every
+app has them at once and no app styles itself (D213). The calm rules above
+stay: colour and pictures only where they carry meaning (L6).
+
+| Part | How |
+|---|---|
+| Glass over the glow at the guide's strength; the guide's hairline on cards | Kit (`app.css`, `look.css`) |
+| The section header: the H2 on the left, its sentence on the right, stacked on phones | Kit (`section_head`) |
+| A picture band on the overview: the installation's artwork, dimmed, with its credit line (D242); the glow without one | Kit (`picture_band`, `[look] artwork`), review (one band, on the overview) |
+| Lucide line icons in the guide's square tile; no other icon set, no emoji as icons | Kit (`icon_tile`, `icon`), review |
+| The hex motif behind empty states and the band, never behind text | Kit (`look.css`) |
+| Agent states in their colours wherever an agent or a job shows (F3) | Kit (`state_badge`, `data-np-state`) |
+| Media first: a gallery's cards are posters; a video previews without sound only while hovered or focused, never with reduced motion (L6, N7) | Kit (`poster`, `/_kit/look.js`) |
+| Tables of many rows in `compact` density | Kit (`[look] density`), review |
 
 ## Agents in the app
 
@@ -79,6 +107,7 @@ From Microsoft's Guidelines for Human-AI Interaction (Amershi et al. 2019,
 | **A3** Correction is cheap: ask for changes, start again, or do it by hand; a failure is never a dead end (G9) | Kit (job page retry), review |
 | **A4** What leaves our systems waits for a person; the approval names the action, the target and the effect (D49, D162, D266; [WCAG 3.3.4](https://www.w3.org/WAI/WCAG22/Understanding/error-prevention-legal-financial-data.html)) | Kit (`decision`), review |
 | **A5** Uncertainty in words with an action ("bitte prüfen"), never a percentage (G10) | Review |
+| **A6** The agent is present where the work is (plan 051, D368): its face, what it does now, what waits for you first; asking it never interrupts the page; the thread says who sees it, and holds nothing about people but who asked (D350) | Kit (`nexpatch/agent.html`, `[agent] panel`) |
 
 ## Turned down
 
