@@ -46,7 +46,7 @@ contract-3 app with the kit release of plan 042 step 9, planned for
 | **L2** Half the words: no welcome text, no instruction that repeats a label; hints only where a label cannot say it | Review | Krug, *Don't Make Me Think* |
 | **L3** Rare things behind `<details>` with a clear summary, at most two levels, never nested | Review | [NN/g progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/) |
 | **L4** No dialog for routine work; confirm only what leaves our systems or deletes, with buttons that name the outcome; undo inside the app | Review | [NN/g confirmation dialogs](https://www.nngroup.com/articles/confirmation-dialog/) |
-| **L5** One navigation: the shell and the side bar from `[[pages]]`; no breadcrumbs or home cards that repeat it | Kit, check (firm: a top bar of its own in a front end; S1–S5), review | |
+| **L5** One navigation: the shell and the side bar from `[[pages]]`; no breadcrumbs or home cards that repeat it | Kit, check (firm: a top bar of its own in a front end; S1–S7), review | |
 | **L6** Calm: interrupt only for needs-you, done and failed; no decorative motion; every animation has a `prefers-reduced-motion` rule | Check (firm) | [Calm Technology](https://calmtech.com/) |
 | **L7** A form step has at most five fields (our own limit); optional fields are marked, not required ones | Check (advice) | |
 
@@ -63,6 +63,8 @@ now, errors for a contract-3 app from 2027-02-01, with the rules above.
 | **S3** A page's words and the side bar's groups are in `WORDS`, `de` and `en` | Check |
 | **S4** A page's template extends the layout it declares (`nexpatch/layouts/<layout>.html`, directly or through another page) | Check |
 | **S5** No frame of its own: no `<header>` or `<footer>` in a page or front end, no side bar of its own, no `app_nav` in code | Check, kit (`front_end`) |
+| **S6** No page inside a page: no `<iframe>`, `<frame>`, `<object>` or `<embed>` of one of our pages (a relative path, `/_brand/…`); link to it, it opens as its own page. A picture, PDF or video file is fine | Check (a literal `src`/`data`; remote sources are N3's) |
+| **S7** The frame keeps its width: an app's CSS never sizes the shell's containers (`main`, `.np-with-side`, `.np-layout`, `.np-wrap`, `.np-bar`, `.np-foot`, `.np-side`: `width`, `max-width`, `min-width`, `grid-template-columns`), nor adds a class to `<main>` (`main_more`, `main_class`) to do so; it sizes what is inside `.np-page`. Print styles are fine | Check |
 
 ## Agents in the app
 

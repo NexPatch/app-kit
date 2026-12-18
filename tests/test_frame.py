@@ -476,6 +476,54 @@ def test_no_frame_of_its_own(tmp_path):
     assert any("web/shell.tsx: S5 <header> of its own" in f for f in found)
 
 
+def test_no_page_inside_a_page(tmp_path):
+    pages = {
+        "overview.html": '{% extends "nexpatch/base.html" %}'
+        '<iframe src="/_brand/guide.html" title="Guide"></iframe>',
+        "posts.html": '{% extends "nexpatch/layouts/list.html" %}'
+        '<object data="report.pdf"></object><iframe src="{{ preview_url }}"></iframe>'
+        '{# <iframe src="/old"></iframe> #}',
+    }
+    folder = _app(tmp_path, APP_TOML, MAIN, pages=pages)
+    (folder / "web").mkdir()
+    (folder / "web" / "help.tsx").write_text('export const H = () => <iframe src="help" />;')
+    found = _findings(folder)
+    assert any(
+        "app/templates/overview.html: S6 <iframe> of /_brand/guide.html" in f for f in found
+    ), found
+    assert any("web/help.tsx: S6 <iframe> of help" in f for f in found), found
+    # A file (a PDF), a src the page fills in, and a comment are no pages.
+    assert not any("posts.html: S6" in f for f in found)
+
+
+def test_the_frame_keeps_its_width(tmp_path):
+    pages = {
+        "overview.html": '{% extends "nexpatch/base.html" %}'
+        "{% block main_more %} full{% endblock %}",
+        "posts.html": '{% extends "nexpatch/layouts/list.html" %}'
+        "{% block main_more %} calm{% endblock %}",
+    }
+    folder = _app(tmp_path, APP_TOML, MAIN, pages=pages)
+    (folder / "app" / "static").mkdir(parents=True, exist_ok=True)
+    (folder / "app" / "static" / "style.css").write_text(
+        "main.np-with-side.full { max-width: none; }\n"
+        "main table, .np-page { max-width: 40rem; }\n"
+        ".calm { color: var(--np-muted); }\n"
+        "@media print { main { max-width: none; } }\n"
+        "@media (max-width: 860px) { .np-layout { grid-template-columns: 1fr; } }\n"
+    )
+    found = _findings(folder)
+    s7 = [f for f in found if " S7 " in f]
+    assert any("main.np-with-side.full { max-width: … }" in f for f in s7), s7
+    assert any(".np-layout { grid-template-columns: … }" in f for f in s7), s7
+    assert any(
+        "app/templates/overview.html: S7 block main_more/main_class adds 'full'" in f for f in s7
+    )
+    # A table inside main, the page column, a class for colour, print: fine.
+    assert not any("main table" in f or "posts.html" in f for f in s7), s7
+    assert len(s7) == 3, s7
+
+
 def test_check_reports_them_as_warnings(tmp_path, capsys):
     toml = APP_TOML.split("[nav]")[0]
     folder = _app(tmp_path, toml, MAIN)
