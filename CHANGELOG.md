@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.16.0](https://github.com/NexPatch/app-kit/compare/v1.15.0...v1.16.0) (2026-12-18)
+
+
+### Neue Funktionen
+
+* **brand:** the fallback tokens carry the motion tokens (infra plan 048, D338) ([#116](https://github.com/NexPatch/app-kit/issues/116)) ([922462d](https://github.com/NexPatch/app-kit/commit/922462d66bdd43f416f0cca8503c0be2d9f2aee9))
+
 ## [1.15.0](https://github.com/NexPatch/app-kit/compare/v1.14.1...v1.15.0) (2026-12-18)
 
 
