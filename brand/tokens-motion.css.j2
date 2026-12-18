@@ -1,0 +1,56 @@
+{#- The motion tokens (plan 048, D338): appended to tokens.css by the stack
+    role (tasks/brand.yml), from the installation's [brand.motion]. NexPatch's
+    values come from NexPatch/brand (brand.toml [brand.motion]); the rules for
+    using them are the skill nexpatch-motion in NexPatch/skills.
+
+    A separate template because tokens.css.j2 holds plain site.brand values
+    only (installations fill it with their own tools) and this one needs
+    defaults: an installation without [brand.motion], or with only some of
+    its keys, gets the defaults below, NexPatch's values when plan 048 was
+    accepted. Key "ease_out" becomes --np-motion-ease-out.
+
+    The format tokens (safe area, type sizes) apply under
+    [data-np-format="<id>"], which a video template sets on its root. The
+    safe area is a percentage for `inset` on an absolutely positioned frame
+    (top and bottom of the height, left and right of the width), never for
+    padding or margin, where every percentage is of the width.
+
+    app-kit renders this file too (scripts/gen_tokens.py, its fallback
+    tokens): plain Jinja2 only, no Ansible filters. -#}
+{%- set motion_defaults = {
+      'ease_out': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      'ease_in': 'cubic-bezier(0.64, 0, 0.78, 0)',
+      'ease_in_out': 'cubic-bezier(0.65, 0, 0.35, 1)',
+      'duration_short': '240ms',
+      'duration_medium': '480ms',
+      'duration_long': '900ms',
+      'stagger': '90ms',
+      'blur': '16px'} -%}
+{%- set motion_format_defaults = {
+      '16x9': {'safe_top': '5%', 'safe_right': '5%', 'safe_bottom': '5%', 'safe_left': '5%',
+               'type_headline': '112px', 'type_body': '52px', 'type_caption': '48px'},
+      '9x16': {'safe_top': '12%', 'safe_right': '6%', 'safe_bottom': '20%', 'safe_left': '6%',
+               'type_headline': '96px', 'type_body': '48px', 'type_caption': '44px'},
+      '1x1': {'safe_top': '6%', 'safe_right': '6%', 'safe_bottom': '6%', 'safe_left': '6%',
+              'type_headline': '84px', 'type_body': '44px', 'type_caption': '40px'},
+      '4x5': {'safe_top': '6%', 'safe_right': '6%', 'safe_bottom': '6%', 'safe_left': '6%',
+              'type_headline': '88px', 'type_body': '44px', 'type_caption': '40px'}} -%}
+{%- set motion = site.brand.motion | default({}) -%}
+{%- set motion_formats = motion.formats | default({}) %}
+/* Motion (plan 048, D338): easing for entrances, exits and transitions,
+   durations, the stagger between items and the blur transition; per video
+   format the safe area and type sizes. How to use them: the skill
+   nexpatch-motion (NexPatch/skills). */
+:root {
+{%- for key, value in motion_defaults.items() %}
+  --np-motion-{{ key | replace('_', '-') }}: {{ motion[key] | default(value) }};
+{%- endfor %}
+}
+{%- for format, values in motion_format_defaults.items() %}
+[data-np-format="{{ format }}"] {
+{%-   set own = motion_formats[format] | default({}) %}
+{%-   for key, value in values.items() %}
+  --np-motion-{{ key | replace('_', '-') }}: {{ own[key] | default(value) }};
+{%-   endfor %}
+}
+{%- endfor %}

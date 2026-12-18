@@ -30,6 +30,16 @@ def test_the_fallback_tokens_are_generated_and_current():
     assert gen["main"](["--check"]) == 0
 
 
+def test_the_fallback_tokens_carry_the_motion_tokens():
+    """Plan 048 (D338): the fallback has infra's --np-motion-* tokens too, per
+    video format under [data-np-format]."""
+    css = (design.BRAND_DIR / "tokens.css").read_text()
+    for name in ("ease-out", "duration-medium", "stagger", "blur"):
+        assert f"--np-motion-{name}:" in css
+    for fmt in ("16x9", "9x16", "1x1", "4x5"):
+        assert f'[data-np-format="{fmt}"]' in css
+
+
 @pytest.mark.parametrize(
     "path",
     sorted(
