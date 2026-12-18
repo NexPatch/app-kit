@@ -187,3 +187,28 @@ def test_the_usual_time_comes_from_past_runs(queue_db):
     low, high = jobs.typical("offer")
     assert 120 <= low < 180 and 300 <= high < 1800
     assert jobs.typical("letter") is None
+
+
+def test_attention_for_the_apps_state(queue_db):
+    """Plan 049 (D346): what waits for review and what failed lately, oldest first."""
+    waiting = jobs.create("offer", {"text": "a"}, "anna")
+    jobs.Worker().run_one()
+    queued = jobs.create("offer", {"text": "b"}, "anna")
+    old_failure = jobs.create("offer", {"text": "c"}, "anna")
+    with platform.connect() as conn:
+        conn.execute(
+            "UPDATE jobs SET state = 'failed', finished_at = now() - interval '2 days'"
+            " WHERE id = %s",
+            (old_failure,),
+        )
+    fresh_failure = jobs.create("offer", {"text": "d"}, "anna")
+    with platform.connect() as conn:
+        conn.execute(
+            "UPDATE jobs SET state = 'failed', finished_at = now() WHERE id = %s",
+            (fresh_failure,),
+        )
+    counts, needing = jobs.queue.attention(24, 20)
+    assert counts == {"needs_review": 1, "queued": 1, "failed": 1}
+    assert [j.id for j in needing] == [waiting, fresh_failure]
+    assert queued not in [j.id for j in needing]
+    assert len(jobs.queue.attention(24, 1)[1]) == 1

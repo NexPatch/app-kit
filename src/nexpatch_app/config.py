@@ -79,6 +79,11 @@ TOOL_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
 TOOL_DESCRIPTION_MAX = 200
 PROVIDES_MAX = 20
 PROVIDES_KEYS = ("name", "description")
+# Plan 049 (D347, D349): what a call does, the kind of job it starts, the view
+# the chat draws with its answer. Optional keys of contract 3.
+PROVIDES_OPTIONAL = ("effect", "job", "view")
+EFFECTS = ("read", "change", "outside")
+JOB_KIND_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 DATA_KEYS = ("personal", "owns", "reads_from")
 OWNS_MAX = 10
 OWNS_TEXT_MAX = 200
@@ -90,6 +95,31 @@ READS_FROM_RE = re.compile(
 TOOLS_PATH = "/_app/tools"
 DATA_EXPORT_PATH = "/_app/data/export"
 DATA_DELETE_PATH = "/_app/data/delete"
+
+# The agent's face (plan 049, D345-D349): optional keys of contract 3.
+AGENT_KEYS = ("state", "guide")
+GUIDE_RE = re.compile(r"^(?!/)(?!.*\.\.)[A-Za-z0-9._/-]+\.md$")
+# agent.md: the short part (before the first line that is exactly ---) is the
+# MCP server's instructions; the long part is the reserved tool `guide`.
+GUIDE_SHORT_MAX = 2000
+GUIDE_LONG_MAX = 50000
+VIEW_NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{1,39}$")
+VIEW_LAYOUTS = ("card", "table", "state", "job", "media")
+VIEW_TEMPLATE_RE = re.compile(r"^(?!/)(?!.*\.\.)[A-Za-z0-9._/-]+\.html$")
+VIEW_KEYS = ("name", "layout", "template")
+VIEWS_MAX = 20
+VIEW_BYTES_MAX = 512 * 1024
+# The kit's own tools; an app's [[provides]] never takes these names.
+RESERVED_TOOLS = ("state", "guide", "job_status", "job_cancel")
+# The state an app tells (D346).
+STATE_SUMMARY_MAX = 200
+STATE_TEXT_MAX = 120
+STATE_ATTENTION_MAX = 20
+STATE_COUNTS_MAX = 10
+STATE_PATH = "/_app/state"
+AGENT_PATH = "/_app/agent"
+VIEWS_PATH = "/_app/views"
+VIEW_MIME = "text/html;profile=mcp-app"
 
 AUDIENCES = ("members", "public")
 RECIPIENT_RE = re.compile(
@@ -114,8 +144,8 @@ NAV_KEYS = ("groups",)
 
 COMMON_KEYS = ("contract", "id", "name", "kind", "owner", "title", "description", "design")
 V2_KEYS = ("template",)
-V3_KEYS = ("tier", "review_by", "provides", "data", "pages", "nav")
-CONTAINER_KEYS = ("port", "health", "needs", "provides", "pages", "nav")
+V3_KEYS = ("tier", "review_by", "provides", "data", "pages", "nav", "agent", "views")
+CONTAINER_KEYS = ("port", "health", "needs", "provides", "pages", "nav", "agent", "views")
 STATIC_KEYS = ("audience", "recipient", "fields")
 KEYS = frozenset(COMMON_KEYS + V2_KEYS + V3_KEYS + CONTAINER_KEYS + STATIC_KEYS)
 
@@ -127,6 +157,10 @@ LABEL_PREFIX = "ai.nexpatch.app."
 LABEL_KEYS = ("name", "port", "health", "needs", "contract", "id", "owner", "kind", "design")
 LABEL_KEYS_V2 = (*LABEL_KEYS, "template")
 LABEL_KEYS_V3 = (*LABEL_KEYS_V2, "tier", "review_by", "personal", "provides")
+# Plan 049: only an app with an agent's face ([agent] or [[views]]) carries
+# these two, so an app without one keeps its Dockerfile. "agent" lists
+# "state" and "guide" (those set), "views" the view names; "" for none.
+LABEL_KEYS_AGENT = ("agent", "views")
 
 
 class AppTomlError(ValueError):
@@ -140,6 +174,31 @@ class Provided:
 
     name: str
     description: str
+    # plan 049: read, change or outside ("" = not said: an agent's call waits
+    # for a person); the kind of job it starts; the view the chat draws
+    effect: str = ""
+    job: str = ""
+    view: str = ""
+
+
+@dataclass(frozen=True)
+class AgentFace:
+    """``[agent]`` (contract 3, plan 049): ``state`` serves ``/_app/state`` and
+    the tool ``state``; ``guide`` is the path of agent.md (instructions and the
+    tool ``guide``), "" for none."""
+
+    state: bool = False
+    guide: str = ""
+
+
+@dataclass(frozen=True)
+class View:
+    """One ``[[views]]`` entry (contract 3, plan 049, D349): a page the chat
+    draws with a tool's result, from a kit ``layout`` or the app's ``template``."""
+
+    name: str
+    layout: str = ""
+    template: str = ""
 
 
 @dataclass(frozen=True)
@@ -210,6 +269,9 @@ class AppConfig:
     # contract v3, optional (plan 045): the pages and the side bar's groups
     pages: tuple[Page, ...] = ()
     nav_groups: tuple[str, ...] = ()
+    # contract v3, optional (plan 049): the agent's face
+    agent: AgentFace | None = None
+    views: tuple[View, ...] = ()
 
     @property
     def personal(self) -> bool:
@@ -220,6 +282,26 @@ class AppConfig:
     def tool_names(self) -> tuple[str, ...]:
         """The names in ``[[provides]]``, in order."""
         return tuple(p.name for p in self.provides)
+
+    @property
+    def has_agent_face(self) -> bool:
+        """True with ``[agent]`` or ``[[views]]`` (plan 049)."""
+        return self.agent is not None or bool(self.views)
+
+    @property
+    def view_names(self) -> tuple[str, ...]:
+        """The names in ``[[views]]``, in order."""
+        return tuple(v.name for v in self.views)
+
+    def provided(self, name: str) -> Provided | None:
+        """The ``[[provides]]`` entry of a tool, or None."""
+        return next((p for p in self.provides if p.name == name), None)
+
+    @property
+    def jobs_offered(self) -> bool:
+        """True when a provided tool starts a job: the kit then serves
+        ``job_status`` and ``job_cancel``."""
+        return any(p.job for p in self.provides)
 
     def _values(self) -> dict[str, str]:
         return {
@@ -237,13 +319,19 @@ class AppConfig:
             "review_by": self.review_by,
             "personal": "true" if self.personal else "false",
             "provides": ",".join(self.tool_names),
+            "agent": ",".join(
+                k for k in AGENT_KEYS if self.agent is not None and getattr(self.agent, k)
+            ),
+            "views": ",".join(self.view_names),
         }
 
     @property
     def label_keys(self) -> tuple[str, ...]:
         """The label keys of this app's contract (v2 adds ``template``, v3 adds
-        ``tier``, ``review_by``, ``personal`` and ``provides``)."""
-        return {1: LABEL_KEYS, 2: LABEL_KEYS_V2}.get(self.contract, LABEL_KEYS_V3)
+        ``tier``, ``review_by``, ``personal`` and ``provides``; an app with an
+        agent's face also ``agent`` and ``views``, plan 049)."""
+        keys = {1: LABEL_KEYS, 2: LABEL_KEYS_V2}.get(self.contract, LABEL_KEYS_V3)
+        return (*keys, *LABEL_KEYS_AGENT) if self.has_agent_face else keys
 
     def labels(self) -> dict[str, str]:
         """The image's labels ``ai.nexpatch.app.*`` (container apps only)."""
@@ -413,23 +501,56 @@ def _v3(data: dict, contract: int, kind: str) -> dict:
         raise AppTomlError("provides: [[provides]] tables, each with name and description")
     if len(provides) > PROVIDES_MAX:
         raise AppTomlError(f"provides: at most {PROVIDES_MAX} tools, not {len(provides)}")
+    if kind != "container" and ("agent" in data or "views" in data):
+        raise AppTomlError(
+            '[agent] and [[views]]: only for kind = "container" (plan 049; a static app '
+            "offers agents nothing)"
+        )
+    views = _views(data.get("views"))
+    view_names = {v.name for v in views}
+    template = data.get("template", "")
     tools = []
     for entry in provides:
-        unknown = sorted(set(entry) - set(PROVIDES_KEYS))
+        unknown = sorted(set(entry) - set(PROVIDES_KEYS) - set(PROVIDES_OPTIONAL))
         if unknown:
             raise AppTomlError(
-                f"provides: unknown keys {unknown}; only {list(PROVIDES_KEYS)} (the app serves "
-                f"the schemas at {TOOLS_PATH})"
+                f"provides: unknown keys {unknown}; only {list(PROVIDES_KEYS + PROVIDES_OPTIONAL)}"
+                f" (the app serves the schemas at {TOOLS_PATH})"
             )
         name = entry.get("name")
         if not isinstance(name, str) or not TOOL_NAME_RE.match(name):
             raise AppTomlError(
                 f"provides: name {name!r}: 2 to 64 of a-z 0-9 _, starting with a letter"
             )
+        if name in RESERVED_TOOLS:
+            raise AppTomlError(
+                f"provides: {name!r} is the kit's own tool (plan 049): the reserved names are "
+                f"{list(RESERVED_TOOLS)}"
+            )
         description = _one_line(
             entry.get("description"), f"provides {name}: description", TOOL_DESCRIPTION_MAX
         )
-        tools.append(Provided(name, description))
+        effect = entry.get("effect", "")
+        if "effect" in entry and effect not in EFFECTS:
+            raise AppTomlError(
+                f"provides {name}: effect {effect!r}: one of {list(EFFECTS)} (read: nothing "
+                "changes; change: the app's own data; outside: something leaves our systems)"
+            )
+        job = entry.get("job", "")
+        if "job" in entry:
+            if not isinstance(job, str) or not JOB_KIND_RE.match(job):
+                raise AppTomlError(f"provides {name}: job {job!r}: the name of a kind of job")
+            if template != "jobs":
+                raise AppTomlError(
+                    f'provides {name}: job is for template = "jobs" (the kit\'s queue starts it)'
+                )
+        view = entry.get("view", "")
+        if "view" in entry:
+            if not isinstance(view, str) or view not in view_names:
+                raise AppTomlError(
+                    f"provides {name}: view {view!r} is not in [[views]] {sorted(view_names)}"
+                )
+        tools.append(Provided(name, description, effect, job, view))
     names = [t.name for t in tools]
     doubles = sorted({n for n in names if names.count(n) > 1})
     if doubles:
@@ -452,7 +573,74 @@ def _v3(data: dict, contract: int, kind: str) -> dict:
         "data": rules,
         "pages": pages,
         "nav_groups": nav_groups,
+        "agent": _agent(data.get("agent")),
+        "views": views,
     }
+
+
+def _agent(table: object) -> AgentFace | None:
+    """``[agent]`` (plan 049), optional: what agents get besides the tools."""
+    if table is None:
+        return None
+    if not isinstance(table, dict):
+        raise AppTomlError('agent: a table [agent] with state = true and/or guide = "agent.md"')
+    unknown = sorted(set(table) - set(AGENT_KEYS))
+    if unknown:
+        raise AppTomlError(f"agent: unknown keys {unknown}; only {list(AGENT_KEYS)}")
+    state = table.get("state", False)
+    if not isinstance(state, bool):
+        raise AppTomlError(f"agent.state {state!r}: true or false")
+    guide = table.get("guide", "")
+    if "guide" in table and (not isinstance(guide, str) or not GUIDE_RE.match(guide)):
+        raise AppTomlError(
+            f"agent.guide {guide!r}: the path of a Markdown file in the app's folder, "
+            "such as 'agent.md'"
+        )
+    if not state and not guide:
+        raise AppTomlError(
+            'agent: say what agents get: state = true (the tool `state`), guide = "agent.md"'
+            " (the instructions and the tool `guide`), or both"
+        )
+    return AgentFace(state=state, guide=guide)
+
+
+def _views(views: object) -> tuple[View, ...]:
+    """``[[views]]`` (plan 049, D349), optional."""
+    if views is None:
+        return ()
+    if not isinstance(views, list) or not all(isinstance(v, dict) for v in views):
+        raise AppTomlError("views: [[views]] tables, each with name and layout (or template)")
+    if len(views) > VIEWS_MAX:
+        raise AppTomlError(f"views: at most {VIEWS_MAX} views, not {len(views)}")
+    out = []
+    for entry in views:
+        unknown = sorted(set(entry) - set(VIEW_KEYS))
+        if unknown:
+            raise AppTomlError(f"views: unknown keys {unknown}; only {list(VIEW_KEYS)}")
+        name = entry.get("name")
+        if not isinstance(name, str) or not VIEW_NAME_RE.match(name):
+            raise AppTomlError(
+                f"views: name {name!r}: 2 to 40 of a-z 0-9 _ -, starting with a letter"
+            )
+        if ("layout" in entry) == ("template" in entry):
+            raise AppTomlError(f"views {name}: either layout or template, exactly one")
+        layout = entry.get("layout", "")
+        if "layout" in entry and layout not in VIEW_LAYOUTS:
+            raise AppTomlError(f"views {name}: layout {layout!r}: one of {list(VIEW_LAYOUTS)}")
+        template = entry.get("template", "")
+        if "template" in entry and (
+            not isinstance(template, str) or not VIEW_TEMPLATE_RE.match(template)
+        ):
+            raise AppTomlError(
+                f"views {name}: template {template!r}: the path of an HTML file in the app's "
+                "folder, such as 'app/views/post.html'"
+            )
+        out.append(View(name, layout, template))
+    names = [v.name for v in out]
+    doubles = sorted({n for n in names if names.count(n) > 1})
+    if doubles:
+        raise AppTomlError(f"views: {doubles} named more than once")
+    return tuple(out)
 
 
 def _word_keys(value: object, what: str) -> tuple[str, ...]:
@@ -612,7 +800,11 @@ def _container(data: dict, contract: int = 1, template: str = "") -> dict:
 
 
 def _static(data: dict) -> dict:
-    wrong = [k for k in CONTAINER_KEYS if k in data and k not in ("provides", "pages", "nav")]
+    wrong = [
+        k
+        for k in CONTAINER_KEYS
+        if k in data and k not in ("provides", "pages", "nav", "agent", "views")
+    ]
     if wrong:
         raise AppTomlError(f'{wrong}: only for kind = "container"')
 
@@ -633,6 +825,37 @@ def _static(data: dict) -> dict:
             "such as 'fields.json'"
         )
     return {"audience": audience, "recipient": recipient, "fields": fields}
+
+
+def split_guide(text: str) -> tuple[str, str]:
+    """agent.md's two parts (plan 049, D348): the short part, before the first
+    line that is exactly ``---``, and the long part after it ("" without one).
+    Both stripped; the limits are ``check``'s."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    for i, line in enumerate(lines):
+        if line.rstrip() == "---":
+            return "\n".join(lines[:i]).strip(), "\n".join(lines[i + 1 :]).strip()
+    return text.strip(), ""
+
+
+def guide_problems(text: str) -> list[str]:
+    """What breaks agent.md's limits: a short part of 1 to GUIDE_SHORT_MAX
+    characters and a long part of at most GUIDE_LONG_MAX."""
+    short, long = split_guide(text)
+    problems = []
+    if not short:
+        problems.append(
+            "the short part (before the first line ---) is empty: it is what every agent "
+            "bound to the app reads"
+        )
+    if len(short) > GUIDE_SHORT_MAX:
+        problems.append(
+            f"the short part has {len(short)} characters, at most {GUIDE_SHORT_MAX} "
+            "(move the rest after a line ---: the tool `guide` returns it)"
+        )
+    if len(long) > GUIDE_LONG_MAX:
+        problems.append(f"the long part has {len(long)} characters, at most {GUIDE_LONG_MAX}")
+    return problems
 
 
 def app_toml_path() -> Path:

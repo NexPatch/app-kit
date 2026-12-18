@@ -53,6 +53,26 @@ CONTAINER_V3 = CONTAINER_V2 | {
 SHOWCASE_V3 = CONTAINER_V3 | {"tier": "showcase"}
 MINIMAL_V3 = CONTAINER_V2 | {"contract": 3, "review_by": "2027-06-01", "data": {"personal": False}}
 STATIC_V3 = STATIC_V2 | {"contract": 3, "review_by": "2027-06-01", "data": DATA}
+# Plan 049: a jobs app with an agent's face.
+AGENT_V3 = JOBS_V2 | {
+    "contract": 3,
+    "tier": "internal",
+    "review_by": "2027-06-01",
+    "data": {"personal": False, "owns": ["posts"]},
+    "provides": [
+        {
+            "name": "make_post",
+            "description": "Start a post from a brief",
+            "effect": "change",
+            "job": "post",
+            "view": "job",
+        },
+        {"name": "list_posts", "description": "Posts", "effect": "read", "view": "posts"},
+        {"name": "send_post", "description": "Send a post", "effect": "outside"},
+    ],
+    "agent": {"state": True, "guide": "agent.md"},
+    "views": [{"name": "job", "layout": "job"}, {"name": "posts", "layout": "table"}],
+}
 
 
 def test_labels():
@@ -208,6 +228,30 @@ RULES = [
 ]
 
 # Rules only the kit can check (the schema has no calendar and no "unique by name").
+RULES += [
+    (AGENT_V3 | {"provides": [{"name": "state", "description": "x"}]}, "the kit's own tool"),
+    (
+        AGENT_V3 | {"provides": [{"name": "go_on", "description": "x", "effect": "write"}]},
+        "effect",
+    ),
+    (
+        CONTAINER_V3 | {"provides": [{"name": "go_on", "description": "x", "job": "post"}]},
+        "job is for template",
+    ),
+    (AGENT_V3 | {"views": [{"name": "job", "layout": "job", "template": "v.html"}]}, "exactly one"),
+    (AGENT_V3 | {"views": [{"name": "job"}]}, "exactly one"),
+    (AGENT_V3 | {"views": [{"name": "job", "layout": "poster"}]}, "layout"),
+    (AGENT_V3 | {"views": [{"name": "Job", "layout": "job"}]}, "views: name"),
+    (AGENT_V3 | {"views": [{"name": "job", "template": "../x.html"}]}, "template"),
+    (AGENT_V3 | {"agent": {}}, "say what agents get"),
+    (AGENT_V3 | {"agent": {"state": False}}, "say what agents get"),
+    (AGENT_V3 | {"agent": {"state": True, "tools": True}}, "unknown keys"),
+    (AGENT_V3 | {"agent": {"guide": "/etc/agent.md"}}, "agent.guide"),
+    (STATIC_V3 | {"agent": {"state": True}}, "only for kind"),
+    (STATIC_V3 | {"views": [{"name": "job", "layout": "job"}]}, "only for kind"),
+    (CONTAINER_V2 | {"agent": {"state": True}}, "contract 3's keys"),
+]
+
 V3_KIT_ONLY = [
     (CONTAINER_V3 | {"review_by": "2027-02-30"}, "calendar"),
     (
@@ -218,6 +262,14 @@ V3_KIT_ONLY = [
                 {"name": "list_offers", "description": "b"},
             ]
         },
+        "more than once",
+    ),
+    (
+        AGENT_V3 | {"provides": [{"name": "make_post", "description": "d", "view": "nothing"}]},
+        r"not in \[\[views\]\]",
+    ),
+    (
+        AGENT_V3 | {"views": [{"name": "job", "layout": "job"}, {"name": "job", "layout": "card"}]},
         "more than once",
     ),
 ]
