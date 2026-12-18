@@ -25,7 +25,12 @@
    beside it; fonts.css in the kit loads them, D241), the glass panels
    (--np-glass, --np-glass-border, --np-glass-blur), the ambient glows
    (--np-glow-1..3) and the agent states (--np-state-working, -needs,
-   -done). Additive: app-kit's design = "nexpatch/1" stays. */
+   -done). Additive: app-kit's design = "nexpatch/1" stays.
+
+   Plan 048 (D338): the motion tokens (--np-motion-*) follow in tokens.css,
+   from tokens-motion.css.j2, which has defaults and so is no plain-values
+   template; an installation's tools that fill this file alone leave them
+   out. */
 :root {
   --np-page: {{ site.brand.page }};
   --np-card: {{ site.brand.card }};

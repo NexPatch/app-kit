@@ -380,8 +380,10 @@ file, an outside import or a corner of its own (contracts 1 and 2: a
 warning).
 
 The fallback `src/nexpatch_app/brand/tokens.css` is **generated**, never
-edited: `scripts/gen_tokens.py` renders `brand/tokens.css.j2` (a copy of
-infra's `ansible/roles/stack/templates/brand/tokens.css.j2`) with
+edited: `scripts/gen_tokens.py` renders `brand/tokens.css.j2` and
+`brand/tokens-motion.css.j2` (copies of infra's
+`ansible/roles/stack/templates/brand/`; the motion tokens `--np-motion-*`
+since infra plan 048, D338) with
 `brand/brand.toml` (the `[brand]` values of NexPatch/brand, NexPatch's company
 style, infra plan 044), as infra's stack role does. CI and a test fail when it
 is stale. To take a new brand, with a brand clone at its release:
