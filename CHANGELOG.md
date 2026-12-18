@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.15.0](https://github.com/NexPatch/app-kit/compare/v1.14.1...v1.15.0) (2026-12-18)
+
+
+### Neue Funktionen
+
+* **agent:** state, guide, effect and job tools for agents (plan 049) ([#117](https://github.com/NexPatch/app-kit/issues/117)) ([f32c121](https://github.com/NexPatch/app-kit/commit/f32c1212a3592b6a15ef78c14a8a779fc7b6d505))
+* **views:** an app's results drawn in the chat (plan 049) ([#118](https://github.com/NexPatch/app-kit/issues/118)) ([f9eae03](https://github.com/NexPatch/app-kit/commit/f9eae037b7dd8c083dd2d31948040af64464e060))
+
 ## [1.14.1](https://github.com/NexPatch/app-kit/compare/v1.14.0...v1.14.1) (2026-12-17)
 
 
