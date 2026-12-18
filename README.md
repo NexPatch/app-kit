@@ -524,10 +524,12 @@ def projects(request):
 exported page (`/ui/about.html`, Next.js `out/`) gets the shell the same way;
 other files are served as they are. Never a shell in JavaScript.
 
-`nexpatch-app check` warns (UX rules S1–S5) until 2027-02-01, then refuses a
+`nexpatch-app check` warns (UX rules S1–S7) until 2027-02-01, then refuses a
 contract 3 app: no `[[pages]]`, a page route that is not declared, a declared
 path without a route, words missing in `de` or `en`, a template that does not
-extend its layout, or a frame of its own (`<header>`, `<footer>`, `app_nav`).
+extend its layout, a frame of its own (`<header>`, `<footer>`, `app_nav`), one
+of our pages shown in an `<iframe>` (S6), or CSS that changes the frame's
+width (S7).
 An app that still passes `app_nav` and `nav_current` gets its side bar drawn
 the same way until it moves.
 

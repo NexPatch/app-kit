@@ -358,6 +358,82 @@ _EXTENDS = re.compile(r"""\{%-?\s*extends\s+["']([^"']+)["']""")
 # recognised by the shell's class only.
 _OWN_TOP_FOOT = re.compile(r"<(header|footer)\b", re.I)
 
+# S6: a page of ours shown inside a page (an <iframe> of /_brand/guide.html):
+# two top bars, two scroll bars, two navigations. Remote sources are N3's;
+# a src the page fills in ({{ ... }}) cannot be read here; a picture, PDF or
+# video in an <object> is a file, not a page.
+_EMBED = re.compile(r"<(iframe|frame|object|embed)\b([^>]*)>", re.I)
+_EMBED_SRC = re.compile(r"""\s(src|data)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", re.I)
+_NOT_A_PAGE = re.compile(
+    r"^(https?:|//|data:|blob:|about:|\{\{)|\.(pdf|png|jpe?g|gif|webp|avif|svg|mp4|webm|mp3|ogg|wav)([?#]|$)",
+    re.I,
+)
+# S7: the shell's containers, whose width is the frame's (kit shell.css and
+# app.css: main, main.np-with-side, .np-layout, .np-wrap, .np-bar, .np-foot,
+# .np-side). An app's CSS sizes what is inside .np-page, never these.
+_SHELL_BOX = re.compile(
+    r"(?<![-\w.#])main(?![-\w])|\.np-(with-side|layout|wrap|bar|foot|side)(?![-\w])", re.I
+)
+_WIDTH_PROPS = {"width", "max-width", "min-width", "grid-template-columns"}
+_RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
+_MAIN_BLOCK = re.compile(r"\{%-?\s*block\s+main_(?:more|class)\s*-?%\}(.*?)\{%-?\s*endblock", re.S)
+_CLASS_NAME = re.compile(r"[A-Za-z_][-\w]*")
+
+
+def _without_print(css: str) -> str:
+    """CSS without its @media print blocks (a print layout may drop the frame)."""
+    out, i = [], 0
+    for m in re.finditer(r"@media\s+print\b[^{]*\{", css, re.I):
+        if m.start() < i:
+            continue
+        out.append(css[i : m.start()])
+        depth, j = 1, m.end()
+        while j < len(css) and depth:
+            depth += {"{": 1, "}": -1}.get(css[j], 0)
+            j += 1
+        i = j
+    out.append(css[i:])
+    return "".join(out)
+
+
+def embed_findings(text: str, where: str) -> list[Finding]:
+    """S6: a page or front end that shows one of our pages inside itself."""
+    for tag, attrs in _EMBED.findall(_JINJA_COMMENTS.sub("", text)):
+        found = _EMBED_SRC.search(attrs)
+        if not found:
+            continue
+        src = next(v for v in found.groups()[1:] if v is not None).strip()
+        if not src or _NOT_A_PAGE.search(src):
+            continue
+        return [
+            Finding(
+                "S6",
+                where,
+                f"<{tag.lower()}> of {src}: a page inside the page brings a second top bar,"
+                " scroll bar and navigation; link to it (it opens as its own page)",
+                True,
+            )
+        ]
+    return []
+
+
+def width_rules(css: str) -> list[tuple[str, str]]:
+    """S7: (selector, property) of every rule that sizes one of the shell's
+    containers."""
+    out = []
+    for selector, body in _RULE.findall(_without_print(_COMMENT.sub("", css))):
+        selector = " ".join(selector.split())
+        # The element a selector styles is its last compound: "main table"
+        # sizes the table, "main.np-with-side.wide" the frame.
+        subjects = [re.split(r"[\s>+~]+", part.strip())[-1] for part in selector.split(",")]
+        if selector.startswith("@") or not any(_SHELL_BOX.search(x) for x in subjects):
+            continue
+        for prop, _value in _DECL.findall(body):
+            if prop.lower() in _WIDTH_PROPS:
+                out.append((selector, prop.lower()))
+                break
+    return out
+
 
 @dataclass(frozen=True)
 class Route:
@@ -541,7 +617,7 @@ _JINJA_COMMENTS = re.compile(r"\{#.*?#\}", re.S)
 
 def frame_findings(folder: Path, cfg) -> list[Finding]:
     """Where an app's pages and navigation are not the frame's (plan 045,
-    rules S1–S5 of contract/UX.md): firm, errors for contract 3 from FIRM_FROM."""
+    rules S1–S7 of contract/UX.md): firm, errors for contract 3 from FIRM_FROM."""
     if cfg.kind != "container":
         return []
     out: list[Finding] = []
@@ -583,6 +659,41 @@ def frame_findings(folder: Path, cfg) -> list[Finding]:
                     True,
                 )
             )
+    for name, text in templates.items():
+        out += embed_findings(text, f"app/templates/{name}")
+    # S7: the shell's width is the frame's. A class a page adds to <main>
+    # (block main_more or main_class) is named where an app's CSS sizes it.
+    sized: list[tuple[str, str, str]] = []
+    for path in _files(folder, "*.css"):
+        rel = _rel(path, folder)
+        for selector, prop in width_rules(path.read_text(encoding="utf-8", errors="replace")):
+            sized.append((rel, selector, prop))
+            out.append(
+                Finding(
+                    "S7",
+                    rel,
+                    f"{selector} {{ {prop}: … }}: the shell's width is the frame's, the same on"
+                    " every page; size what is inside .np-page",
+                    True,
+                )
+            )
+    for name, text in templates.items():
+        for block in _MAIN_BLOCK.findall(_JINJA_COMMENTS.sub("", text)):
+            for cls in _CLASS_NAME.findall(_JINJA.sub(" ", block)):
+                hit = next(
+                    (s for s in sized if re.search(rf"\.{re.escape(cls)}(?![-\w])", s[1])), None
+                )
+                if hit:
+                    out.append(
+                        Finding(
+                            "S7",
+                            f"app/templates/{name}",
+                            f"block main_more/main_class adds {cls!r}, which {hit[0]} uses to"
+                            f" change <main>'s {hit[2]}: keep the frame's width",
+                            True,
+                        )
+                    )
+                    break
     # Pages outside app/templates (an app of its own structure) and front-end
     # sources: no top bar, footer or side bar of their own either.
     for pattern in ("*.html", "*.tsx", "*.jsx"):
@@ -591,6 +702,7 @@ def frame_findings(folder: Path, cfg) -> list[Finding]:
             if rel.startswith("app/templates/"):
                 continue
             text = path.read_text(encoding="utf-8", errors="replace")
+            out += embed_findings(text, rel)
             own = _OWN_TOP_FOOT.search(text)
             if own and "/_kit/shell.css" not in text:
                 out.append(
