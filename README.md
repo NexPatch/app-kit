@@ -261,7 +261,10 @@ of the same path. A part `dot-x` becomes `.x`; `@@NAME@@`, `@@ID@@`,
 `@@TEMPLATE@@` are filled in. `app.toml` is always written by `new`, never
 taken from a layer; a layer's or overlay's `pages.toml` (`[nav]` and
 `[[pages]]`, plan 045) goes into it instead, a later page with the same path
-replacing an earlier one. An agent works the same way in its sandbox and hands the
+replacing an earlier one. The agent's face of a template (plan 049: `[agent]`,
+`[[views]]` and `[[provides]]` with `effect`, `job` and `view`) is in
+`pages.toml` too; each is taken whole from the last layer that names it, and
+an empty one (`views = []`) removes it. An agent works the same way in its sandbox and hands the
 folder to the app bridge (app-template's AGENTS.md); a copy of another app
 must get a new `id` with `nexpatch-app id`, which `check` enforces.
 
