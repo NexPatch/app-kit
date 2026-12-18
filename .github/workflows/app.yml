@@ -18,7 +18,15 @@
 #     page, one id per app across all folders), and each page bundles. The
 #     input `folders` names where the apps are ("apps" for apps/<name>/);
 #     without it, app.toml at the root or */app.toml;
-#   - on pull requests also: the title is a Conventional Commit.
+#   - on pull requests also: the title is a Conventional Commit;
+#   - container apps, on pull requests and runs by hand: pictures of every
+#     page in app.toml [[pages]] without a {parameter} (desktop 1440 px and
+#     phone 390 px wide, dark, signed in), taken from the built image run as
+#     apphost runs it. Report only, never red: the workflow artifact "pages"
+#     and the check run "pages" with a table of the pages and what to look
+#     at (more than one <h1>, wider than the phone, a frame inside the page,
+#     console errors, failed requests). For the person who reviews the pull
+#     request (contract/UX.md, D292).
 # - image (container apps, push to main, or a release): pushes
 #   ghcr.io/<owner>/<repository>:sha-<full 40-char commit>, never :latest,
 #   never over a tag built from another commit; then posts the check run
@@ -61,11 +69,17 @@ jobs:
     runs-on: [self-hosted, build]
     permissions:
       contents: read
+      # The check run "pages" (pictures of the pages, report only).
+      checks: write
     env:
       # postgres:17-alpine, by digest. Only for the tests; deleted after the job.
       # From mirror.gcr.io (Docker Hub's images, same digest): GitHub's runners
       # got "unauthorized" from Docker Hub on 2026-12-16 for an anonymous pull.
       PG_IMAGE: mirror.gcr.io/library/postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+      # Playwright's image (Chromium and Node), the one infra's design check
+      # uses; PW_VERSION is its playwright package. Only for the pictures.
+      PW_IMAGE: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      PW_VERSION: 1.65.1
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -156,6 +170,7 @@ jobs:
           cid=$(docker run -d --rm --network "container:$(hostname)" \
             -e POSTGRES_HOST_AUTH_METHOD=trust "$PG_IMAGE" -c "port=$port")
           echo "cid=$cid" >> "$GITHUB_OUTPUT"
+          echo "port=$port" >> "$GITHUB_OUTPUT"
           # Over TCP: the entrypoint's first, temporary server listens on the socket only.
           for _ in $(seq 60); do
             pg_ready=0
@@ -167,17 +182,248 @@ jobs:
       - name: Tests
         if: steps.kind.outputs.kind == 'container'
         run: uv run --no-sync pytest
-      - name: Remove the Postgres
-        if: always() && steps.pg.outputs.cid != ''
-        run: docker rm -f "${{ steps.pg.outputs.cid }}"
       - name: The image builds
         if: steps.kind.outputs.kind == 'container'
+        id: build
         run: |
           set -euo pipefail
           tag="app-check:${GITHUB_SHA::12}-${GITHUB_RUN_ID}"
           # shellcheck disable=SC2046 # one word per flag
           docker build $(uv run --no-sync nexpatch-app labels --docker-args) -t "$tag" .
-          docker image rm "$tag"
+          # Kept for the pictures; the last step removes it.
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      # --- pictures of the pages (report only) -------------------------------
+      # The built image runs as apphost runs it (read-only, no capabilities,
+      # its needs as files in /run/apphost; model and agents point at
+      # nothing), in this job's network namespace like the Postgres. A person
+      # is signed in through the gate's headers. Nothing here fails the job;
+      # the log says only how many pages and pictures, so a private app's
+      # pages stay in its artifact.
+      - name: Pictures of the pages (report only)
+        id: pictures
+        if: >-
+          steps.kind.outputs.kind == 'container' && steps.build.outputs.tag != '' &&
+          (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
+        continue-on-error: true
+        env:
+          TAG: ${{ steps.build.outputs.tag }}
+          PG_CID: ${{ steps.pg.outputs.cid }}
+          PG_PORT: ${{ steps.pg.outputs.port }}
+        run: |
+          set -euo pipefail
+          run="pages-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          net="container:$(hostname)"
+          work="$RUNNER_TEMP/pages-work"; mkdir -p "$work/secrets"
+          # What to open: app.toml's [[pages]] without a {parameter}, else /.
+          python3 - > "$work/pages.json" <<'PY'
+          import json, tomllib
+          app = tomllib.load(open("app.toml", "rb"))
+          paths = [p["path"] for p in app.get("pages", []) if "{" not in p.get("path", "")]
+          print(json.dumps({
+              "port": int(app.get("port", 8000)),
+              "needs": app.get("needs", []),
+              "paths": paths or ["/"],
+              "title": app.get("title", app.get("name", "")),
+          }))
+          PY
+          needs=$(python3 -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["needs"]))' "$work/pages.json")
+          port=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["port"])' "$work/pages.json")
+          args=()
+          if [[ " $needs " == *" database "* ]]; then
+            docker exec "$PG_CID" psql -h 127.0.0.1 -p "$PG_PORT" -U postgres -qc 'CREATE DATABASE app_pages' >/dev/null
+            printf 'postgresql://postgres@127.0.0.1:%s/app_pages' "$PG_PORT" > "$work/secrets/database_url"
+            args+=(-e DATABASE_URL_FILE=/run/apphost/database_url)
+          fi
+          if [[ " $needs " == *" volume "* ]]; then
+            docker volume create "$run-data" >/dev/null
+            docker run --rm -v "$run-data:/d" --entrypoint chown "$PG_IMAGE" 10001:10001 /d
+            openssl rand -base64 32 | tr '+/' '-_' | tr -d '\n' > "$work/secrets/data_key"
+            args+=(-e DATA_DIR=/data -v "$run-data:/data" -e DATA_KEY_FILE=/run/apphost/data_key)
+          fi
+          printf 'pages' > "$work/secrets/relay_key"
+          if [[ " $needs " == *" model "* ]]; then
+            args+=(-e LLM_BASE_URL=http://127.0.0.1:9/v1 -e LLM_API_KEY_FILE=/run/apphost/relay_key -e LLM_MODEL=pages)
+          fi
+          if [[ " $needs " == *" agents "* ]]; then
+            args+=(-e AGENTS_URL=http://127.0.0.1:9/agents -e AGENTS_API_KEY_FILE=/run/apphost/relay_key)
+          fi
+          # The job runs in the runner's container on the host's Docker: its
+          # folders are not the host's, so the files go into a volume.
+          docker volume create "$run-secrets" >/dev/null
+          tar -C "$work/secrets" -c . | docker run --rm -i -v "$run-secrets:/s" --entrypoint sh "$PG_IMAGE" \
+            -c 'tar -x -C /s && chmod 755 /s && chmod 644 /s/*'
+          docker run -d --name "$run-app" --network "$net" --read-only --tmpfs /tmp \
+            --cap-drop ALL --security-opt no-new-privileges \
+            -v "$run-secrets:/run/apphost:ro" "${args[@]}" "$TAG" >/dev/null
+          ready=0
+          for _ in $(seq 90); do
+            if curl -fsS -o /dev/null "http://127.0.0.1:$port/_app/health/ready"; then ready=1; break; fi
+            sleep 1
+          done
+          if [ "$ready" != 1 ]; then
+            echo "::warning::the app did not become ready: no pictures"
+            exit 1
+          fi
+          # A large image: a slow registry gets three tries.
+          for try in 1 2 3; do
+            docker image inspect "$PW_IMAGE" >/dev/null 2>&1 && break
+            docker pull -q "$PW_IMAGE" >/dev/null || { [ "$try" -lt 3 ] || exit 1; sleep 10; }
+          done
+          cat > "$work/shots.mjs" <<'JS'
+          // Pictures of an app's pages, as a signed-in person sees them.
+          import fs from "node:fs";
+          import { chromium } from "playwright";
+          const cfg = JSON.parse(fs.readFileSync("pages.json", "utf8"));
+          const base = `http://127.0.0.1:${cfg.port}`;
+          const VIEWS = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
+          const HEADERS = {
+            "X-Auth-Request-User": "pages",
+            "X-Auth-Request-Email": "pages@example.invalid",
+            "X-Auth-Request-Groups": "staff",
+          };
+          const slug = (p) => (p === "/" ? "start" : p.replace(/^\/+|\/+$/g, "").replace(/[^a-zA-Z0-9]+/g, "-"));
+          fs.mkdirSync("out", { recursive: true });
+          const browser = await chromium.launch();
+          const pages = cfg.paths.map((path) => ({ path, file: slug(path), views: {} }));
+          for (const [view, viewport] of Object.entries(VIEWS)) {
+            const ctx = await browser.newContext({
+              viewport, colorScheme: "dark", deviceScaleFactor: view === "phone" ? 2 : 1,
+              extraHTTPHeaders: HEADERS, reducedMotion: "reduce",
+            });
+            for (const p of pages) {
+              const page = await ctx.newPage();
+              const r = { console: 0, failed: 0 };
+              page.on("console", (m) => { if (m.type() === "error") r.console += 1; });
+              page.on("response", (res) => { if (res.status() >= 400) r.failed += 1; });
+              page.on("requestfailed", () => { r.failed += 1; });
+              try {
+                const res = await page.goto(base + p.path, { waitUntil: "networkidle", timeout: 30000 });
+                r.status = res ? res.status() : 0;
+                Object.assign(r, await page.evaluate(() => ({
+                  title: document.title,
+                  h1: document.querySelectorAll("h1").length,
+                  wider: document.documentElement.scrollWidth > window.innerWidth + 1,
+                  frames: document.querySelectorAll("iframe").length,
+                })));
+                await page.screenshot({ path: `out/${p.file}-${view}.png`, fullPage: true, animations: "disabled" });
+                r.picture = `${p.file}-${view}.png`;
+              } catch (e) {
+                r.error = String(e.message || e).split("\n")[0].slice(0, 200);
+              }
+              p.views[view] = r;
+              await page.close();
+            }
+            await ctx.close();
+          }
+          await browser.close();
+          fs.writeFileSync("out/pages.json", JSON.stringify({ title: cfg.title, pages }, null, 2));
+          JS
+          tar -C "$work" -c pages.json shots.mjs | docker run --name "$run-pw" -i --network "$net" \
+            --shm-size 1g --init -e PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 -w /work "$PW_IMAGE" sh -c \
+            "tar -x && npm install --no-save --no-audit --no-fund --loglevel=error playwright@$PW_VERSION >/dev/null && node shots.mjs"
+          mkdir -p "$RUNNER_TEMP/pages"
+          docker cp "$run-pw:/work/out/." "$RUNNER_TEMP/pages/"
+          echo "dir=$RUNNER_TEMP/pages" >> "$GITHUB_OUTPUT"
+          python3 -c 'import json,sys; ps=json.load(open(sys.argv[1]))["pages"]; n=sum(1 for p in ps for v in p["views"].values() if v.get("picture")); print(len(ps), "pages,", n, "pictures")' "$RUNNER_TEMP/pages/pages.json"
+
+      - name: The pictures as the artifact "pages"
+        id: upload
+        if: steps.pictures.outputs.dir != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pages
+          path: ${{ steps.pictures.outputs.dir }}
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: The check run "pages"
+        if: steps.pictures.outcome == 'success' || steps.pictures.outcome == 'failure'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DIR: ${{ steps.pictures.outputs.dir }}
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          python3 - > "$RUNNER_TEMP/pages-check.json" <<'PY'
+          import json, os
+          d = os.environ.get("DIR", "")
+          report = None
+          if d and os.path.isfile(os.path.join(d, "pages.json")):
+              report = json.load(open(os.path.join(d, "pages.json")))
+          link = os.environ.get("ARTIFACT_URL") or os.environ["RUN_URL"]
+          lines, notes_total = [], 0
+          if report is None:
+              title = "No pictures: the app did not start or the browser failed (see the job)"
+              lines.append(f"No pictures this time. [The run]({os.environ['RUN_URL']}).")
+          else:
+              lines += [
+                  f"Pictures of every page, desktop (1440 px) and phone (390 px), dark, signed in: **[download the artifact \"pages\"]({link})** (kept 14 days).",
+                  "",
+                  "Look at each against [UX.md](https://github.com/NexPatch/app-kit/blob/main/contract/UX.md): one purpose per page, the frame's width, no frame inside a page, half the words.",
+                  "",
+                  "| Page | Title | Desktop | Phone | Look at |",
+                  "|---|---|---|---|---|",
+              ]
+              for p in report["pages"]:
+                  notes, cells, title_seen = [], [], ""
+                  for view in ("desktop", "phone"):
+                      v = p["views"].get(view, {})
+                      title_seen = title_seen or v.get("title", "")
+                      if v.get("error"):
+                          cells.append("–"); notes.append(f"{view}: did not load")
+                          continue
+                      cells.append(f"`{v['picture']}`" if v.get("picture") else "–")
+                      if v.get("status", 200) >= 400: notes.append(f"{view}: HTTP {v['status']}")
+                      if view == "desktop" and v.get("h1", 1) != 1: notes.append(f"{v.get('h1')} × h1")
+                      if view == "phone" and v.get("wider"): notes.append("wider than the phone")
+                      if view == "desktop" and v.get("frames"): notes.append(f"{v['frames']} × iframe")
+                      if v.get("console"): notes.append(f"{view}: {v['console']} console errors")
+                      if v.get("failed"): notes.append(f"{view}: {v['failed']} failed requests")
+                  notes_total += len(notes)
+                  safe = title_seen.replace("|", "\\|")
+                  lines.append(f"| `{p['path']}` | {safe} | {cells[0]} | {cells[1]} | {'; '.join(notes) or 'ok'} |")
+              n = len(report["pages"])
+              title = f"{n} pages" + (f", {notes_total} things to look at" if notes_total else "")
+          summary = "\n".join(lines)
+          print(json.dumps({
+              "name": "pages",
+              "head_sha": os.environ["HEAD_SHA"],
+              "status": "completed",
+              # Report only: never red, neutral when there is something to look at.
+              "conclusion": "neutral" if (report is None or notes_total) else "success",
+              "details_url": link,
+              "output": {"title": title, "summary": summary[:65000]},
+          }))
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a").write(summary + "\n")
+          PY
+          curl -fsS -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/check-runs" \
+            --data @"$RUNNER_TEMP/pages-check.json" -o /dev/null
+          rm -f "$RUNNER_TEMP/pages-check.json"
+
+      - name: Remove the pictures' containers and volumes, and the image
+        if: always() && steps.build.outputs.tag != ''
+        env:
+          TAG: ${{ steps.build.outputs.tag }}
+          RUN: ${{ steps.pictures.outputs.run }}
+        run: |
+          if [ -n "$RUN" ]; then
+            docker rm -f "$RUN-app" "$RUN-pw" >/dev/null 2>&1 || true
+            docker volume rm "$RUN-secrets" "$RUN-data" >/dev/null 2>&1 || true
+          fi
+          docker image rm "$TAG" >/dev/null 2>&1 || true
+      - name: Remove the Postgres
+        if: always() && steps.pg.outputs.cid != ''
+        run: docker rm -f "${{ steps.pg.outputs.cid }}"
 
       # --- static apps -----------------------------------------------------
       - name: The app contract, fields and pages
