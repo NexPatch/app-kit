@@ -11,6 +11,8 @@
 | ``model_env`` | a fake relay address and key for ``platform.llm_chat`` |
 | ``agents_env`` | a fake relay address and key for ``platform.run_agent`` |
 | ``FakeAgents`` | a stand-in for the relay's agents: pass ``.transport`` to ``run_agent`` |
+| ``panel_agents`` | ``NEXPATCH_AGENTS`` as apphost sets it: Iris (lead, a portrait) and Lina (initials) (plan 051) |
+| ``agent_relay`` | the agent panel's questions answered by a ``FakeAgents`` (``agent_relay.agents["Iris"] = fn``) without waiting: ``agents_env`` and ``panel_agents`` included |
 | ``render_view(view, result)`` | a view of the app (plan 049) with a tool's result: its document, its problems, a preview to open in a browser, and what it draws (with Node) |
 
 No test reaches a real host, model or database, except the database tests
@@ -35,7 +37,25 @@ import pytest
 from nexpatch_app.platform import NEED_VARIABLES
 
 PLATFORM_VARIABLES = [var for names in NEED_VARIABLES.values() for var in names]
-APP_VARIABLES = ["APP_NAME", "APP_BASE_URL", "APP_VERSION", "APP_REVISION", "PORT"]
+APP_VARIABLES = [
+    "APP_NAME",
+    "APP_BASE_URL",
+    "APP_VERSION",
+    "APP_REVISION",
+    "PORT",
+    "NEXPATCH_AGENTS",
+]
+# The agents an app's tests run with (plan 051): what apphost passes.
+PANEL_AGENTS = [
+    {
+        "slug": "iris",
+        "name": "Iris",
+        "role": "Marketing director",
+        "portrait": "/_brand/agents/iris.png",
+        "lead": True,
+    },
+    {"slug": "lina", "name": "Lina", "role": "Copywriter", "portrait": None},
+]
 
 
 @pytest.fixture
@@ -141,6 +161,27 @@ class FakeAgents:
                 },
             )
         return httpx.Response(404, json={"error": {"message": "not found"}})
+
+
+@pytest.fixture
+def panel_agents(monkeypatch):
+    """``NEXPATCH_AGENTS`` with Iris (the lead) and Lina; returns the list."""
+    monkeypatch.setenv("NEXPATCH_AGENTS", json.dumps(PANEL_AGENTS))
+    return PANEL_AGENTS
+
+
+@pytest.fixture
+def agent_relay(agents_env, panel_agents, monkeypatch):
+    """The agent panel's questions (the kit job ``agent_ask``) go to a
+    ``FakeAgents`` that answers at once; set an agent's answer with
+    ``agent_relay.agents["Iris"] = lambda prompt: "..."``; ``prompts``
+    records what was asked."""
+    from nexpatch_app import panel
+
+    fake = FakeAgents({"Iris": lambda prompt: "I will look into it."})
+    monkeypatch.setattr(panel, "TRANSPORT", fake.transport)
+    monkeypatch.setattr(panel, "POLL_SECONDS", 0)
+    return fake
 
 
 def contrast_ratio(foreground: str, background: str) -> float:

@@ -1,0 +1,239 @@
+{#- The agent in the app (infra plan 051, D368; nexpatch_app.panel): the
+    app's lead agent on its pages, beside the work. Import the parts with the
+    page's context, so they speak its language:
+
+      {% from "nexpatch/agent.html" import with_agent, agent_panel, agent_bar, ask_form, ask_button with context %}
+
+    with_agent(about=None)   a call block: the page's work, and the panel
+                             beside it where the page is wide enough, else a
+                             bar at the bottom that opens it over the page:
+                               {% call with_agent("post:" ~ post.id) %}…the work…{% endcall %}
+    agent_panel(about=None, inside=False)
+                             the panel alone (a bar that opens it, outside
+                             with_agent): the lead agent's face, name, role
+                             and state, what waits for you (first, F3), what
+                             it does now, the ask box and the thread;
+                             inside=True: only its content, for a panel the
+                             page has (the workspace layout's block panel)
+    agent_bar(about=None)    the bar's face, name and states (the workspace
+                             layout's block panel_bar)
+    ask_form(about=None, placeholder=None)
+                             the ask box alone ("Ask Iris …")
+    ask_button(about, label, text=None, action=None, busy=None)
+                             one button that hands an item to the agent:
+                             label "Ask {agent} for a video from this
+                             template" (verb + noun, the app's words);
+                             text (default the label) is what the agent is
+                             asked; action posts to the app's own route
+                             instead of /_kit/agent/ask (it gets about, back
+                             and text)
+
+    about is "<kind>:<id>" of the item on the page; the app resolves it with
+    @platform.agent_about("<kind>"). Without about the question goes to the
+    app's own thread. {agent} in any text is the lead agent's name: an app
+    never names the installation's agent (D367).
+
+    The parts draw nothing without [agent] panel = true in app.toml (the
+    button with action only needs an agent) or an agent in NEXPATCH_AGENTS. -#}
+{%- from "nexpatch/ui.html" import state_badge with context -%}
+
+{#- An agent's face: its portrait, or its initials on the accent's tint.
+    size: "" (the panel's), "bar" (the phone's bar), "small" (the team),
+    "tiny" (in a button). -#}
+{%- macro agent_face(agent, size="") -%}
+<span class="np-agent-face{% if size %} np-agent-face-{{ size }}{% endif %}"
+  {%- if size == "small" %} role="img" aria-label="{{ agent.name }}" title="{{ agent.name }}"{% else %} aria-hidden="true"{% endif %}>
+  {%- if agent.portrait %}<img src="{{ agent.portrait }}" alt="">{% else %}{{ agent.initials }}{% endif -%}
+</span>
+{%- endmacro -%}
+
+{#- The agent's states as badges: needs you first (it never moves), then
+    working (its ring turns). -#}
+{%- macro _states(now) -%}
+<span class="np-agent-states">
+  {%- if now.waiting %}{{ state_badge("needs") }}{% endif -%}
+  {%- if now.working %}{{ state_badge("working") }}{% endif -%}
+</span>
+{%- endmacro -%}
+
+{#- The questions and answers, newest first. who: the signed-in person
+    (their open questions get "Cancel question"); about: the item the page
+    shows (then the items' names are left out). Also what GET
+    /_kit/agent/thread answers while an answer is awaited. -#}
+{%- macro thread_items(messages, who=None, about=None) -%}
+{%- for m in messages %}
+<li class="np-agent-msg np-agent-msg-{{ m.state }}"{% if m.state == "pending" %} data-np-pending{% endif %}>
+  <p class="np-agent-q"><span class="label">{{ m.who }} · {{ m.created_at | when }}</span>
+    {%- if m.about and not about %}
+    {%- set on = say.agent_about | replace("{title}", m.about_title or m.about) %}
+    <span class="small">{% if m.about_href %}<a href="{{ m.about_href }}">{{ on }}</a>{% else %}{{ on }}{% endif %}</span>
+    {%- endif %}</p>
+  <p class="np-agent-q-text">{{ m.text }}</p>
+  <div class="np-agent-a">
+    {%- if m.state == "answered" %}
+    <p class="label">{{ m.agent }}</p>
+    <div class="np-agent-a-text">{{ m.answer }}</div>
+    {%- elif m.state == "pending" %}
+    <p class="np-agent-a-wait np-state-working"><span class="np-ring" aria-hidden="true"></span>{{ say.agent_answering | replace("{agent}", m.agent) }}</p>
+    {%- if who and who == m.who %}
+    <form method="post" action="/_kit/agent/cancel" class="np-agent-cancel" data-np-busy>
+      <input type="hidden" name="message" value="{{ m.id }}">
+      <button type="submit" class="secondary" data-np-busy-label="{{ say.cancelling }}">{{ say.agent_cancel_question }}</button>
+    </form>
+    {%- endif %}
+    {%- elif m.state == "cancelled" %}
+    <p class="muted small">{{ say.agent_answer_cancelled }}</p>
+    {%- else %}
+    <p class="error small">{{ (say[m.failure] if m.failure and m.failure in say else say.agent_answer_failed) | replace("{agent}", m.agent) }}</p>
+    {%- endif %}
+  </div>
+</li>
+{%- else %}
+<li class="np-agent-msg muted small">{{ say.agent_thread_empty }}</li>
+{%- endfor %}
+{%- endmacro -%}
+
+{#- The ask box: a question to the lead agent about the item, or the app's
+    own thread. A problem of the last ask (?np-ask=) shows at the box. -#}
+{%- macro ask_form(about=None, placeholder=None) -%}
+{%- set k = agent_kit() -%}
+{%- if k.on and k.lead -%}
+{%- set name = k.lead.name -%}
+{%- set fid = "np-ask-" ~ ((about or "app") | replace(":", "-") | replace(".", "-") | replace("~", "-")) -%}
+<form method="post" action="{{ k.ask_path }}" class="np-agent-ask" data-np-busy>
+  <input type="hidden" name="back" value="{{ k.back }}">
+  {%- if about %}<input type="hidden" name="about" value="{{ about }}">{% endif %}
+  <label class="label" for="{{ fid }}">{{ say.agent_ask_label | replace("{agent}", name) }}</label>
+  {%- if k.problem %}
+  <p class="error" id="{{ fid }}-error" role="alert">{{ say["agent_ask_error_" ~ k.problem] | replace("{agent}", name) }}</p>
+  {%- endif %}
+  <textarea id="{{ fid }}" name="text" rows="3" maxlength="2000" required placeholder="{{ (placeholder or say.agent_ask_placeholder) | replace('{agent}', name) }}" aria-describedby="{{ fid }}-hint{% if k.problem %} {{ fid }}-error{% endif %}"{% if k.problem %} aria-invalid="true"{% endif %}></textarea>
+  <div class="np-agent-ask-row">
+    <p class="muted small" id="{{ fid }}-hint">{{ say.agent_ask_shared }}</p>
+    <button type="submit" class="secondary" data-np-busy-label="{{ say.agent_asking }}">{{ say.agent_ask_button }}</button>
+  </div>
+</form>
+{%- endif -%}
+{%- endmacro -%}
+
+{#- "Ask on the work": one button that hands the item to the agent, with the
+    app's words (verb + noun, UX N4). -#}
+{%- macro ask_button(about, label, text=None, action=None, busy=None) -%}
+{%- set k = agent_kit() -%}
+{%- if k.lead and (action or k.on) -%}
+{%- set name = k.lead.name -%}
+<form method="post" action="{{ action or k.ask_path }}" class="np-agent-ask-button" data-np-busy>
+  <input type="hidden" name="about" value="{{ about }}">
+  <input type="hidden" name="back" value="{{ k.back }}">
+  {%- if text or not action %}
+  <input type="hidden" name="text" value="{{ (text or label) | replace('{agent}', name) }}">
+  {%- endif %}
+  <button type="submit" class="secondary" data-np-busy-label="{{ (busy or say.agent_asking) | replace('{agent}', name) }}">{{ agent_face(k.lead, "tiny") }}{{ label | replace("{agent}", name) }}</button>
+</form>
+{%- endif -%}
+{%- endmacro -%}
+
+{#- What the panel's bar shows on a narrow page: the face, the name, the
+    states. The workspace layout's panel_bar block takes it too. -#}
+{%- macro _bar(p) -%}
+<span class="np-agent-barline" data-np-state="{{ 'needs' if p.now.waiting else ('working' if p.now.working else 'idle') }}">
+  {{- agent_face(p.agent, "bar") -}}
+  <span class="np-agent-bar-name">{{ p.agent.name }}</span>
+  {{- _states(p.now) -}}
+  <span class="np-agent-bar-open">{{ say.agent_open }}</span>
+</span>
+{%- endmacro -%}
+
+{#- The panel's content. data-np-state is the agent's: needs (something
+    waits for a person), working, or idle. -#}
+{%- macro _content(p, about) -%}
+{%- set a = p.agent -%}
+<div class="np-agent-in" data-np-agent data-np-state="{{ 'needs' if p.now.waiting else ('working' if p.now.working else 'idle') }}" data-np-agent-thread-url="{{ p.thread_url }}">
+  <div class="np-agent-who">
+    {{- agent_face(a) }}
+    <div class="np-agent-id">
+      <p class="np-agent-name">{{ a.name }}</p>
+      {%- if a.role %}<p class="label">{{ a.role }}</p>{% endif %}
+      {{ _states(p.now) }}
+    </div>
+  </div>
+  {%- if p.others %}
+  <p class="np-agent-team"><span class="label">{{ say.agent_with }}</span>{% for o in p.others %}{{ agent_face(o, "small") }}{% endfor %}</p>
+  {%- endif %}
+  {%- if p.now.waiting %}
+  <section class="np-agent-part np-agent-waits">
+    <h3 class="label">{{ say.agent_waits }} <span class="num">{{ p.now.waiting | length }}</span></h3>
+    <ul class="np-agent-list">
+      {%- for w in p.now.waiting %}
+      <li class="np-agent-item np-agent-item-{{ w.state }}"><a href="{{ w.href or '/' }}">{{ w.title }}</a>
+        <span class="muted small">{{ w.why }}{% if w.since %} · {{ w.since | when }}{% endif %}</span></li>
+      {%- endfor %}
+    </ul>
+  </section>
+  {%- endif %}
+  <section class="np-agent-part">
+    <h3 class="label">{{ say.agent_now }}</h3>
+    {%- if p.now.working %}
+    <ul class="np-agent-list">
+      {%- for w in p.now.working %}
+      <li class="np-agent-item np-agent-item-working"><span class="np-ring" aria-hidden="true"></span>
+        <a href="{{ w.href }}">{{ w.before }}{% if w.title %}<em>{{ w.title }}</em>{% endif %}{{ w.after }}</a></li>
+      {%- endfor %}
+    </ul>
+    {%- else %}
+    <p class="muted small">{{ say.agent_idle }}</p>
+    {%- endif %}
+  </section>
+  {{ ask_form(about) }}
+  <section class="np-agent-part">
+    <h3 class="label">{{ say.agent_thread }}</h3>
+    <ol class="np-agent-thread" id="np-agent-thread" aria-live="polite" data-np-agent-thread>
+      {{- thread_items(p.thread, p.who, p.about) -}}
+    </ol>
+  </section>
+</div>
+<script src="{{ kit.path }}/agent.js" defer></script>
+{%- endmacro -%}
+
+{#- The panel. Where its page is wide enough (with_agent) a column beside
+    the work; otherwise a bar that opens it over the page (the browser's
+    popover: Escape and a tap outside close it; no script needed), as the
+    workspace layout's panel does. inside=True: only the content, for a
+    panel the page already has (the workspace layout's block panel). -#}
+{%- macro agent_panel(about=None, inside=False) -%}
+{%- set p = agent_panel_data(about) -%}
+{%- if p -%}
+{%- if inside -%}
+{{ _content(p, about) }}
+{%- else -%}
+<aside class="np-agent" id="np-agent" popover aria-label="{{ say.agent_panel_label | replace('{agent}', p.agent.name) }}">
+  <button type="button" class="np-agent-close secondary" popovertarget="np-agent" popovertargetaction="hide">{{ say.agent_close }}</button>
+  {{ _content(p, about) }}
+</aside>
+<button type="button" class="np-agent-bar" popovertarget="np-agent">{{ _bar(p) }}</button>
+{%- endif -%}
+{%- endif -%}
+{%- endmacro -%}
+
+{#- The bar's content alone, for the workspace layout's panel_bar block. -#}
+{%- macro agent_bar(about=None) -%}
+{%- set p = agent_panel_data(about) -%}
+{%- if p %}{{ _bar(p) }}{% endif -%}
+{%- endmacro -%}
+
+{#- The page's work with the panel beside it, for any layout (the workspace
+    layout of plan 051 draws the panel by itself). Without the panel only
+    the work, as if the call were not there. -#}
+{%- macro with_agent(about=None) -%}
+{%- set panel = agent_panel(about) -%}
+{%- if panel | trim -%}
+<div class="np-agent-beside">
+  <div class="np-agent-split np-agent-on">
+    <div class="np-agent-work">{{ caller() }}</div>
+    {{- panel -}}
+  </div>
+</div>
+{%- else -%}
+{{ caller() }}
+{%- endif -%}
+{%- endmacro -%}

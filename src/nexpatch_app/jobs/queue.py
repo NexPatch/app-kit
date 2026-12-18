@@ -4,6 +4,11 @@ A worker claims the oldest queued job with ``FOR UPDATE SKIP LOCKED``: two
 workers (or the two copies of the app apphost runs during a deploy) never
 take the same job, and neither waits for the other. No Redis: at an app's
 size Postgres is enough, and it is already there.
+
+The kit's own kinds (``KIT_KINDS``: the agent panel's questions, infra plan
+051) share the table but stay out of what an app lists and counts
+(``recent``, ``counts``, ``attention``, ``running``); a worker claims them in
+a loop of their own, so a question never waits behind a long job.
 """
 
 from __future__ import annotations
@@ -26,6 +31,8 @@ STALE_SECONDS = 120
 LOG_LINE_MAX = 1000
 # The word a person reads for a job the app's restart cut off.
 CUT_OFF = "job_cut_off"
+# The kit's own kinds of job: never an app's, never in its lists or counts.
+KIT_KINDS = ("agent_ask",)
 
 
 @dataclass
@@ -67,24 +74,28 @@ def _one(sql: str, params: tuple = ()) -> Job | None:
     return Job.from_row(row) if row else None
 
 
-def insert(kind: str, input: dict, step_names: list[str], created_by: str) -> UUID:
+def insert(kind: str, input: dict, step_names: list[str], created_by: str, conn=None) -> UUID:
+    """Queue a job; ``conn``: within that connection's transaction (the job
+    is claimed only once it commits), else in its own."""
     steps = [{"name": n, "state": "queued", "started": None, "finished": None} for n in step_names]
-    with platform.connect() as conn:
-        row = conn.execute(
-            "INSERT INTO jobs (kind, input, steps, created_by)"
-            " VALUES (%s, %s, %s, %s) RETURNING id",
-            (kind, Jsonb(input), Jsonb(steps), created_by),
-        ).fetchone()
-    return row[0]
+    sql = "INSERT INTO jobs (kind, input, steps, created_by) VALUES (%s, %s, %s, %s) RETURNING id"
+    params = (kind, Jsonb(input), Jsonb(steps), created_by)
+    if conn is not None:
+        return conn.execute(sql, params).fetchone()[0]
+    with platform.connect() as own:
+        return own.execute(sql, params).fetchone()[0]
 
 
-def claim() -> Job | None:
-    """Take the oldest queued job and mark it running (None if there is none)."""
+def claim(kit: bool = False) -> Job | None:
+    """Take the oldest queued job and mark it running (None if there is none):
+    one of the app's kinds, or with ``kit=True`` one of the kit's own."""
     return _one(
         "UPDATE jobs SET state = 'running', started_at = now(), beat_at = now()"
-        " WHERE id = (SELECT id FROM jobs WHERE state = 'queued' ORDER BY created_at"
+        " WHERE id = (SELECT id FROM jobs WHERE state = 'queued'"
+        "             AND (kind = ANY(%s)) = %s ORDER BY created_at"
         "             FOR UPDATE SKIP LOCKED LIMIT 1)"
-        " RETURNING *"
+        " RETURNING *",
+        (list(KIT_KINDS), kit),
     )
 
 
@@ -168,8 +179,12 @@ def typical(kind: str) -> tuple[float, float] | None:
 
 
 def counts() -> dict[str, int]:
+    """The app's jobs by state (the kit's own kinds left out)."""
     with platform.connect() as conn:
-        rows = conn.execute("SELECT state, count(*) FROM jobs GROUP BY state").fetchall()
+        rows = conn.execute(
+            "SELECT state, count(*) FROM jobs WHERE kind <> ALL(%s) GROUP BY state",
+            (list(KIT_KINDS),),
+        ).fetchall()
     return {state: n for state, n in rows}
 
 
@@ -178,21 +193,22 @@ def attention(failed_within_hours: int, limit: int) -> tuple[dict[str, int], lis
     running and waiting jobs and of those that failed within the hours given,
     and the jobs that need a person (waiting for review, failed within those
     hours), oldest first, at most ``limit``."""
+    kit = list(KIT_KINDS)
     with platform.connect() as conn:
         rows = conn.execute(
-            "SELECT state, count(*) FROM jobs"
-            " WHERE state IN ('queued', 'running', 'needs_review')"
-            "    OR (state = 'failed' AND finished_at > now() - make_interval(hours => %s))"
+            "SELECT state, count(*) FROM jobs WHERE kind <> ALL(%s)"
+            " AND (state IN ('queued', 'running', 'needs_review')"
+            "    OR (state = 'failed' AND finished_at > now() - make_interval(hours => %s)))"
             " GROUP BY state",
-            (failed_within_hours,),
+            (kit, failed_within_hours),
         ).fetchall()
         needing = (
             conn.cursor(row_factory=dict_row)
             .execute(
-                "SELECT * FROM jobs WHERE state = 'needs_review'"
-                "    OR (state = 'failed' AND finished_at > now() - make_interval(hours => %s))"
+                "SELECT * FROM jobs WHERE kind <> ALL(%s) AND (state = 'needs_review'"
+                "    OR (state = 'failed' AND finished_at > now() - make_interval(hours => %s)))"
                 " ORDER BY created_at LIMIT %s",
-                (failed_within_hours, limit),
+                (kit, failed_within_hours, limit),
             )
             .fetchall()
         )
@@ -204,14 +220,31 @@ def get(job_id: UUID) -> Job | None:
 
 
 def recent(limit: int = 50) -> list[Job]:
-    """The newest jobs, the ones that need a person first (UX F3)."""
+    """The newest jobs, the ones that need a person first (UX F3); the kit's
+    own kinds left out."""
     with platform.connect() as conn:
         rows = (
             conn.cursor(row_factory=dict_row)
             .execute(
-                "SELECT * FROM jobs ORDER BY (state = 'needs_review') DESC, created_at DESC"
-                " LIMIT %s",
-                (limit,),
+                "SELECT * FROM jobs WHERE kind <> ALL(%s)"
+                " ORDER BY (state = 'needs_review') DESC, created_at DESC LIMIT %s",
+                (list(KIT_KINDS), limit),
+            )
+            .fetchall()
+        )
+    return [Job.from_row(row) for row in rows]
+
+
+def running(limit: int = 20) -> list[Job]:
+    """The app's jobs that run now, the latest started first (the kit's own
+    kinds left out): what the agent panel shows under "now"."""
+    with platform.connect() as conn:
+        rows = (
+            conn.cursor(row_factory=dict_row)
+            .execute(
+                "SELECT * FROM jobs WHERE state = 'running' AND kind <> ALL(%s)"
+                " ORDER BY started_at DESC NULLS LAST LIMIT %s",
+                (list(KIT_KINDS), limit),
             )
             .fetchall()
         )

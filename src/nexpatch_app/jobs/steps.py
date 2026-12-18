@@ -33,23 +33,30 @@ class Step:
     returns a line for the log), ``command`` (``command(job, folder)`` returns
     a program's arguments, run in the job's folder) or, with
     ``executor="remote"``, ``render`` (``render(job, folder)`` returns a
-    ``RenderRequest``)."""
+    ``RenderRequest``). ``agent=True``: the app's lead agent does this step
+    (infra plan 051, D368), so the agent panel shows it under "now" while it
+    runs, in the words ``step_<name>`` (``{agent}`` in them is the agent's
+    name)."""
 
     name: str
     run: Callable[[Job, Path], str | None] | None = None
     command: Callable[[Job, Path], list[str]] | None = None
     render: Callable[[Job, Path], RenderRequest] | None = None
     executor: str = "local"
+    agent: bool = False
 
 
 @dataclass(frozen=True)
 class Kind:
     """A kind of job: its title and steps, run in order. ``review=True`` stops
-    a finished job at ``needs_review`` until a person approves it."""
+    a finished job at ``needs_review`` until a person approves it.
+    ``files=False``: the job writes no files, so it needs no folder on the
+    volume (the kit's own kinds)."""
 
     title: str
     steps: tuple[Step, ...]
     review: bool = False
+    files: bool = True
 
 
 @dataclass(frozen=True)

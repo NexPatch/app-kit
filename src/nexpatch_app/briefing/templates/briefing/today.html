@@ -2,9 +2,12 @@
     infra plan 031). No script of its own: every button is a small form, and
     the kit's forms.js gives each its busy state. Words: say (briefing.words,
     in the installation's language, under the app's own). An app may override
-    the page with its own templates/briefing/today.html. -#}
+    the page with its own templates/briefing/today.html. With [agent] panel =
+    true the app's lead agent sits beside the cards (nexpatch/agent.html,
+    infra plan 051, D368). -#}
 {% extends "nexpatch/base.html" %}
 {% from "nexpatch/ui.html" import error_summary, field with context %}
+{% from "nexpatch/agent.html" import with_agent with context %}
 {% block title %}{% if errors %}{{ say.error_prefix }}{% endif %}{{ say.today }} · {{ app_title or app_name }}{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ kit.path }}/briefing.css">{% endblock %}
 
@@ -45,6 +48,7 @@
   <h1>{{ say.today }}</h1>
   <p class="muted">{{ say.signed_out }}</p>
 {% else %}
+  {% call with_agent() %}
   {{ error_summary(errors) }}
   <h1>{{ say.today }}</h1>
   <p class="muted">{{ say["weekday_" ~ view.weekday] }}, {{ view.now | day }} · {{ week.department }}</p>
@@ -174,6 +178,7 @@
   </details>
 
   <p class="small muted">{{ say.plan_note }}</p>
+  {% endcall %}
 {% endif %}
 {% endblock %}
 {% block footer %}{{ say.week_plan }} · NexPatch{% endblock %}

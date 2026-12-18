@@ -57,7 +57,7 @@ def test_the_kit_has_no_colour_values(path):
 
 def test_the_kit_uses_only_brand_tokens():
     used = set()
-    for name in ("app.css", "shell.css", "view.css"):
+    for name in ("app.css", "shell.css", "view.css", "agent.css"):
         used |= set(re.findall(r"var\((--[a-z0-9-]+)", (design.KIT_DIR / name).read_text()))
     defined = set(re.findall(r"(--np-[a-z0-9-]+):", (design.BRAND_DIR / "tokens.css").read_text()))
     assert used <= defined, used - defined
@@ -167,6 +167,7 @@ def test_the_kit_follows_the_style_guide():
     css = (design.KIT_DIR / "app.css").read_text()
     assert design.css_problems(css, "app.css") == []
     assert design.css_problems((design.KIT_DIR / "briefing.css").read_text(), "b") == []
+    assert design.css_problems((design.KIT_DIR / "agent.css").read_text(), "a") == []
     assert "var(--np-font-heading" in css and "var(--np-font-mono" in css
     assert "text-transform: uppercase" in css
     assert "999px" not in css

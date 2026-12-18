@@ -22,6 +22,7 @@ Use these helpers instead of reading either directly.
 | ``data_export(fn)``, ``data_delete(fn)`` | contract 3, ``[data] personal = true`` | the handlers of ``/_app/data/export`` and ``/_app/data/delete`` |
 | ``@state``, ``State``, ``Attention`` | ``[agent] state = true`` (plan 049) | what ``/_app/state`` and the tool ``state`` answer (``nexpatch_app.agent``) |
 | ``job_tool(name, description, Input)``, ``job_page(path)``, ``@job_result`` | ``[[provides]] job`` (plan 049) | a tool that queues a job and answers at once; ``job_status`` and ``job_cancel`` |
+| ``agents()``, ``lead_agent()``, ``agent_now()``, ``agent_thread()``, ``@agent_about(kind)``, ``About`` | ``[agent] panel = true`` (plan 051) | ``NEXPATCH_AGENTS``; the agent panel's routes ``/_kit/agent/`` and macros (``nexpatch_app.panel``) |
 | ``@nav_children(path)`` | ``[[pages]]`` | the side bar's run-time children of a page (``nexpatch_app.frame``) |
 | ``front_end(app, "/ui", directory)`` | – | a built front end served inside the platform's frame (D313) |
 
@@ -62,6 +63,8 @@ from nexpatch_app.crypto import (
 )
 from nexpatch_app.design import BRAND_DIR, BRAND_PATH, KIT_DIR, KIT_PATH
 from nexpatch_app.frame import front_end, nav_children
+from nexpatch_app.panel import About, Agent, AgentNow, agent_about, agent_now, agents, lead_agent
+from nexpatch_app.panel import thread as agent_thread
 from nexpatch_app.telemetry import (
     JobMetrics,
     Metrics,
@@ -82,6 +85,9 @@ from nexpatch_app.tools import (
 )
 
 __all__ = [
+    "About",
+    "Agent",
+    "AgentNow",
     "Attention",
     "CryptoError",
     "DecryptError",
@@ -90,6 +96,10 @@ __all__ = [
     "ToolCall",
     "ToolError",
     "add_check",
+    "agent_about",
+    "agent_now",
+    "agent_thread",
+    "agents",
     "call_tool",
     "check_data_key",
     "data_delete",
@@ -103,6 +113,7 @@ __all__ = [
     "job_page",
     "job_result",
     "job_tool",
+    "lead_agent",
     "read_encrypted",
     "write_encrypted",
     "heartbeat_check",
@@ -183,6 +194,10 @@ def setup(
       and with ``[data] personal = true`` ``GET /_app/data/export?user=`` and
       ``POST /_app/data/delete?user=`` for the handlers registered with
       ``platform.data_export`` and ``platform.data_delete``;
+    - with ``[agent] panel = true`` (plan 051) the agent panel's routes
+      ``POST /_kit/agent/ask``, ``POST /_kit/agent/cancel`` and
+      ``GET /_kit/agent/thread`` and the kit's job ``agent_ask``
+      (``nexpatch_app.panel``);
     - the design kit's files under ``/_kit/`` (``design.templates()`` links them);
     - the fallback brand under ``/_brand/`` (tokens.css, logos), generated from
       NexPatch's brand: in production apphost answers ``/_brand/`` with the
@@ -236,6 +251,10 @@ def setup(
             from nexpatch_app import views as _views
 
             _views.mount(app, config, words)
+        if config.agent is not None and config.agent.panel:
+            from nexpatch_app import panel as _panel
+
+            _panel.mount(app, config, words)
     app.add_exception_handler(StarletteHTTPException, _error_handler(words, config))
     app.mount(KIT_PATH, StaticFiles(directory=KIT_DIR), name="nexpatch-kit")
     app.mount(BRAND_PATH, StaticFiles(directory=BRAND_DIR), name="nexpatch-brand")
@@ -257,8 +276,10 @@ def setup(
 
 # --- error pages for people (plan 042, F4) ----------------------------------
 
-# Routes that machines call: their errors stay JSON.
+# Routes that machines call: their errors stay JSON. The agent panel's forms
+# (/_kit/agent/, plan 051) are a person's: their errors are pages.
 MACHINE_PATHS = ("/_app/", "/api/", "/_kit/", "/_brand/", "/static/", "/.well-known/")
+PERSON_PATHS = ("/_kit/agent/",)
 
 
 class PageError(HTTPException):
@@ -272,7 +293,8 @@ class PageError(HTTPException):
 
 def _wants_page(request: Request) -> bool:
     path = request.url.path
-    if any(path.startswith(prefix) for prefix in MACHINE_PATHS):
+    person = any(path.startswith(prefix) for prefix in PERSON_PATHS)
+    if not person and any(path.startswith(prefix) for prefix in MACHINE_PATHS):
         return False
     return "text/html" in request.headers.get("accept", "")
 

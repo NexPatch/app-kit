@@ -3,7 +3,9 @@
 Started in the app's lifespan, next to the web server: one container, no
 second process to deploy. ``JOBS_CONCURRENCY`` loops (default 1: the app has
 1 CPU and 1 GiB) each take one job at a time; a step runs in a thread so the
-web pages stay quick. The heartbeat proves the loops are alive (the ready
+web pages stay quick. With the kit's own kinds registered (the agent panel's
+questions, infra plan 051) one more loop takes only those: they mostly wait
+for an agent, and never queue behind a long job. The heartbeat proves the loops are alive (the ready
 check ``jobs``), keeps the running jobs' ``beat_at`` fresh and updates
 ``app_jobs``.
 
@@ -23,7 +25,7 @@ from uuid import UUID
 
 from nexpatch_app import platform
 from nexpatch_app.jobs import queue
-from nexpatch_app.jobs.executors import Executor, LocalExecutor, RemoteExecutor
+from nexpatch_app.jobs.executors import Executor, KitExecutor, LocalExecutor, RemoteExecutor
 from nexpatch_app.jobs.steps import Failure, Kind
 
 log = logging.getLogger("app.jobs")
@@ -42,14 +44,21 @@ def concurrency() -> int:
 
 
 class Worker:
-    """Runs the jobs of ``kinds`` (default: the registered ones, ``jobs.register``)."""
+    """Runs the jobs of ``kinds`` (default: the registered ones, ``jobs.register``)
+    and the kit's own kinds registered in the app. ``executors`` replace the
+    defaults of the same name (``local``, ``remote``, ``kit``)."""
 
     def __init__(
         self,
         executors: dict[str, Executor] | None = None,
         kinds: Mapping[str, Kind] | None = None,
     ) -> None:
-        self.executors = executors or {"local": LocalExecutor(), "remote": RemoteExecutor()}
+        self.executors = {
+            "local": LocalExecutor(),
+            "remote": RemoteExecutor(),
+            "kit": KitExecutor(),
+            **(executors or {}),
+        }
         self._kinds = kinds
         self.running: set[UUID] = set()
         self._beat: float | None = None
@@ -65,9 +74,12 @@ class Worker:
     def last_beat(self) -> float | None:
         return self._beat
 
-    def run_one(self) -> queue.Job | None:
-        """Claim one job and run all its steps (blocking); None if none was queued."""
-        job = queue.claim()
+    def run_one(self, kit: bool = False) -> queue.Job | None:
+        """Claim one job and run all its steps (blocking); None if none was
+        queued. ``kit=True``: one of the kit's own kinds."""
+        from nexpatch_app import jobs
+
+        job = queue.claim(kit=True) if kit else queue.claim()
         if job is None:
             return None
         self.running.add(job.id)
@@ -75,10 +87,11 @@ class Worker:
         state, error, failure = "done", None, None
         current = None
         try:
-            kind = self.kinds.get(job.kind)
+            kind = (jobs.kit_kinds() if kit else self.kinds).get(job.kind)
             if kind is None:
                 raise ValueError(f"unknown kind of job {job.kind!r}")
-            job.folder.mkdir(parents=True, exist_ok=True)
+            if kind.files:
+                job.folder.mkdir(parents=True, exist_ok=True)
             for step in kind.steps:
                 if queue.cancel_requested(job.id):
                     state = "cancelled"
@@ -122,10 +135,10 @@ class Worker:
             current.update(state="failed", finished=queue.now())
             queue.progress(job.id, job.steps, error)
 
-    async def _loop(self) -> None:
+    async def _loop(self, kit: bool = False) -> None:
         while True:
             try:
-                job = await asyncio.to_thread(self.run_one)
+                job = await asyncio.to_thread(self.run_one, kit)
             except Exception as e:  # the database is away: try again later
                 log.warning("worker: cannot claim a job (%s)", type(e).__name__)
                 job = None
@@ -148,7 +161,11 @@ class Worker:
 
     def start(self) -> None:
         """Start the loops and the heartbeat (in the app's lifespan)."""
+        from nexpatch_app import jobs
+
         self._loops = [asyncio.create_task(self._loop()) for _ in range(concurrency())]
+        if jobs.kit_kinds():
+            self._loops.append(asyncio.create_task(self._loop(kit=True)))
         self._tasks = [*self._loops, asyncio.create_task(self._heartbeat())]
 
     async def stop(self) -> None:
