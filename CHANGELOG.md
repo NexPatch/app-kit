@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.21.0](https://github.com/NexPatch/app-kit/compare/v1.20.0...v1.21.0) (2026-12-18)
+
+
+### Neue Funktionen
+
+* **agent:** add to the state without replacing it, and failed items as failed ([#145](https://github.com/NexPatch/app-kit/issues/145)) ([#150](https://github.com/NexPatch/app-kit/issues/150)) ([29c66e3](https://github.com/NexPatch/app-kit/commit/29c66e3a14ab03185e6fead3203158702b6874f5))
+
 ## [1.20.0](https://github.com/NexPatch/app-kit/compare/v1.19.0...v1.20.0) (2026-12-18)
 
 
