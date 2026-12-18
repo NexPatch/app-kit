@@ -232,6 +232,7 @@ def test_state_from_the_apps_function():
         {"summary": "ok", "counts": {"Bad-Key": 1}},
         {"summary": "ok", "counts": {"n": -1}},
         {"summary": "ok", "secret": "no"},
+        {"summary": "ok", "attention": [{"title": "t", "kind": "later"}]},
     ],
 )
 def test_a_state_beyond_the_limits_is_refused(bad):
@@ -270,6 +271,7 @@ def test_a_jobs_apps_default_state(monkeypatch):
     assert first["why"] == "waits for review"
     assert first["href"] == "/posts/00000000-0000-0000-0000-000000000042"
     assert second["why"] == "failed"
+    assert (first["kind"], second["kind"]) == ("needs", "failed")
 
 
 def test_nothing_waits(monkeypatch):
@@ -671,3 +673,83 @@ def test_state_problems():
         "counts holds something that is not a whole number",
         "updated is missing",
     ]
+
+
+# --- app-kit#145: adding to the state ------------------------------------------------
+
+
+def test_extra_items_join_a_jobs_apps_default_state(monkeypatch):
+    monkeypatch.setattr(
+        jobs.queue,
+        "attention",
+        lambda hours, limit: (
+            {"needs_review": 1, "failed": 1},
+            [_job("needs_review"), _job("failed", failure="job_cut_off")],
+        ),
+    )
+    monkeypatch.setenv("NEXPATCH_LANGUAGE", "en")
+
+    @platform.state_extra
+    def out_of_date():
+        return {
+            "attention": [
+                {"title": "Otto reel", "why": "Otto changed", "href": "/library/7"},
+                {"title": "Old cut", "why": "render failed", "href": "/jobs/9", "kind": "failed"},
+            ],
+            "counts": {"out_of_date": 1},
+            "summary": "Out of date: 1",
+        }
+
+    body = TestClient(_app()).get("/_app/state").json()
+    assert [(a["why"], a["kind"]) for a in body["attention"]] == [
+        ("waits for review", "needs"),
+        ("Otto changed", "needs"),
+        ("failed", "failed"),
+        ("render failed", "failed"),
+    ]
+    assert body["counts"]["out_of_date"] == 1 and body["counts"]["waiting"] == 1
+    assert body["summary"].endswith(" · Out of date: 1")
+
+
+def test_extra_joins_the_apps_own_state_and_replaces_nothing_waits(monkeypatch):
+    monkeypatch.setenv("NEXPATCH_LANGUAGE", "en")
+    platform.state(lambda: {"summary": "Nothing waits and nothing runs.", "counts": {"n": 1}})
+
+    @platform.state_extra
+    async def more():
+        return [{"title": "Otto reel", "why": "Otto changed", "href": "/library/7"}]
+
+    body = TestClient(_app()).post("/_app/tools/state", json={}).json()
+    assert body["summary"] == "Nothing waits and nothing runs."  # a list adds no phrase
+    assert body["attention"][0]["title"] == "Otto reel"
+    assert body["counts"] == {"n": 1}
+
+    platform.state_extra(lambda: {"summary": "Out of date: 1", "counts": {"n": 2}})
+    body = TestClient(_app()).get("/_app/state").json()
+    assert body["summary"] == "Out of date: 1"
+    assert body["counts"] == {"n": 3}
+
+
+def test_extra_is_cut_at_the_limit_failed_last():
+    platform.state(
+        lambda: {"summary": "Many", "attention": [{"title": f"r{i}"} for i in range(15)]}
+    )
+    platform.state_extra(
+        lambda: (
+            [{"title": f"f{i}", "kind": "failed"} for i in range(3)]
+            + [{"title": f"n{i}"} for i in range(10)]
+        )
+    )
+    body = TestClient(_app()).get("/_app/state").json()
+    titles = [a["title"] for a in body["attention"]]
+    assert len(titles) == 20
+    assert titles[:15] == [f"r{i}" for i in range(15)] and titles[15:] == [
+        f"n{i}" for i in range(5)
+    ]
+
+
+def test_a_broken_extra_is_refused_like_a_broken_state():
+    platform.state(lambda: {"summary": "ok"})
+    platform.state_extra(lambda: {"summary": "two\nlines"})
+    client = TestClient(_app(), raise_server_exceptions=False)
+    assert client.get("/_app/state").status_code == 500

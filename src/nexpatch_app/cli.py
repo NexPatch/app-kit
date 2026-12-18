@@ -1357,6 +1357,8 @@ def state_problems(state: object) -> list[str]:
                 href = str(item.get("href") or "")
                 if href and (not href.startswith("/") or href.startswith("//")):
                     problems.append(f"attention {item['title']!r}: href is not a path of the app")
+                if item.get("kind", "needs") not in ("needs", "failed"):
+                    problems.append(f"attention {item['title']!r}: kind is not needs or failed")
     counts = state.get("counts")
     if not isinstance(counts, dict) or len(counts) > appconfig.STATE_COUNTS_MAX:
         problems.append(f"counts is not an object of at most {appconfig.STATE_COUNTS_MAX}")

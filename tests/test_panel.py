@@ -424,3 +424,43 @@ def test_a_briefings_today_has_the_panel(monkeypatch, panel_agents):
     work = html.index('<div class="np-agent-work">')
     assert work < html.index("<h1>Heute</h1>") < html.index('<aside class="np-agent"')
     assert 'placeholder="Iris etwas fragen …"' in html
+
+
+def test_the_panel_keeps_the_kind_and_adds_the_extra(monkeypatch):
+    """app-kit#145: an app's own state no longer turns failed items into
+    "needs you", and @platform.state_extra joins it, failed last."""
+    from nexpatch_app import agent
+
+    monkeypatch.setattr(agent, "_registry", {})
+    platform.state(
+        lambda: {
+            "summary": "s",
+            "attention": [
+                {"title": "Broken cut", "href": "/jobs/1", "kind": "failed"},
+                {"title": "Draft 18", "href": "/p/18"},
+            ],
+        }
+    )
+    platform.state_extra(
+        lambda: [{"title": "Otto reel", "why": "Otto changed", "href": "/library/7"}]
+    )
+    waiting = panel._waiting(pages.Words())
+    assert [(w.title, w.state) for w in waiting] == [
+        ("Draft 18", "needs"),
+        ("Otto reel", "needs"),
+        ("Broken cut", "failed"),
+    ]
+
+
+def test_a_broken_extra_never_breaks_the_panel(monkeypatch, caplog):
+    from nexpatch_app import agent
+
+    monkeypatch.setattr(agent, "_registry", {})
+    platform.state(lambda: {"summary": "s", "attention": [{"title": "Draft 18"}]})
+
+    def broken():
+        raise RuntimeError("no library")
+
+    platform.state_extra(broken)
+    assert [w.title for w in panel._waiting(pages.Words())] == ["Draft 18"]
+    assert "state_extra failed" in caplog.text

@@ -378,7 +378,9 @@ def _waiting(say) -> list[Waiting]:
     if own is not None:
         result = _sync(own())
         state = result if isinstance(result, face.State) else face.State.model_validate(result)
-        return [Waiting(a.title, a.why, a.href, a.since) for a in state.attention]
+        return _with_extra(
+            [Waiting(a.title, a.why, a.href, a.since, a.kind) for a in state.attention]
+        )
     _, needing = queue.attention(face.FAILED_WITHIN_HOURS, appconfig.STATE_ATTENTION_MAX)
     ordered = [j for j in needing if j.state == "needs_review"]
     ordered += [j for j in needing if j.state != "needs_review"]
@@ -396,7 +398,27 @@ def _waiting(say) -> list[Waiting]:
                 state="failed" if failed else "needs",
             )
         )
-    return items
+    return _with_extra(items)
+
+
+def _with_extra(items: list[Waiting]) -> list[Waiting]:
+    """``items`` with the app's ``@platform.state_extra`` (app-kit#145):
+    needing a person first, failed after, at most the state's limit. A broken
+    extra is logged and left out: the panel is part of every page."""
+    from nexpatch_app import agent as face
+
+    fn = face._registry.get("state_extra")
+    if fn is not None:
+        try:
+            extra = face._as_extra(_sync(fn()))
+        except Exception:  # noqa: BLE001 - never break the page for the panel
+            log.exception("state_extra failed; the panel shows the state without it")
+        else:
+            items = items + [
+                Waiting(a.title, a.why, a.href, a.since, a.kind) for a in extra.attention
+            ]
+    ordered = [w for w in items if w.state != "failed"] + [w for w in items if w.state == "failed"]
+    return ordered[: appconfig.STATE_ATTENTION_MAX]
 
 
 def agent_now(*, words: Any = None, limit: int = NOW_LIMIT) -> AgentNow:

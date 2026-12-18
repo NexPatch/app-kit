@@ -73,6 +73,7 @@ VIEW_WORDS = (
     "view_more",
     "view_open",
     "view_open_item",
+    "view_item_failed",
     "view_job_follows",
     "view_follow_in_app",
     "view_failed",
