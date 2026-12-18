@@ -169,6 +169,7 @@ the request metrics.
 | `GET /_app/views/<name>` | 3, per view | `200 text/html;profile=mcp-app`: one self-contained document ([Views](#views)) |
 | `GET /_app/data/export?user=<email>` | 3, `personal = true` | `200 {"user": "<email>", "app": "<id>", "records": [...]}` |
 | `POST /_app/data/delete?user=<email>` | 3, `personal = true` | `200 {"user": "<email>", "deleted": <int>}` |
+| `GET /_app/handoff/<token>/slot`, `PUT` and `GET /_app/handoff/<token>` | 3, `receive_file` / `send_file` ([Files from and to a sandbox](#files-from-and-to-a-sandbox)) | the slot's direction, size and expiry; a file in (`200 {"name", "bytes", "sha256", "type"}`) or out (the file, with `X-Handoff-Name`, `-Sha256`, `-Bytes`); 404 unknown, 409 wrong direction, 410 used or expired, 413 too large, 415 a type the slot does not take |
 | `GET /.well-known/nexpatch-app` | all | `{"contract", "id", "name", "owner", "kind", "template", "design", "version", "revision"}`; contract 3 adds `"tier", "review_by", "personal", "provides"` (the tool names of app.toml) |
 
 Errors of the tool and data endpoints are `{"error": "<one line>"}`.
@@ -584,6 +585,45 @@ it likes):
 Every layout also shows `used` (a list: what the result was made from) and
 `check` (a text: what the person should check), UX rule A2.
 
+## Files from and to a sandbox
+
+An agent's sandbox hands files to an app, or takes them from it, by a
+one-use slot, never through the model (infra plan 054, D382). The kit's
+`nexpatch_app.handoff` provides the two tools; the app lists them in
+`[[provides]]` and needs `volume`:
+
+```toml
+[[provides]]
+name = "receive_file"
+description = "A one-use slot to upload one file from your sandbox"
+effect = "change"
+
+[[provides]]
+name = "send_file"
+description = "A one-use slot to download one of this app's files"
+effect = "read"
+```
+
+```python
+from nexpatch_app import handoff
+
+handoff.receive(take, types=("image/*", "video/mp4"), max_bytes=300 * 1024 * 1024)
+handoff.send(give)
+```
+
+`receive_file` (`{purpose, types?, max_bytes?}`) answers `{slot, url,
+expires, max_bytes, types, how}`; `send_file` (`{ref}`) answers `{slot, url,
+expires, name, bytes, sha256, how}`. `how` is the command for the sandbox:
+`curl -fsS -T <file> "<url>?name=<file name>"` or `curl -fsS -o <file> <url>`.
+`url` is `HANDOFF_URL` (default `http://handoff:8092`) and the slot
+`<app>.<token>`. apphost's bridge and relay stream the file to
+`/_app/handoff/<token>` (they ask `.../slot` first). A slot lasts 15
+minutes, carries one file and is used once; at most 512 MiB. The kit
+checks the size while the file streams in and the type from its first
+bytes, never from its name; `take(file)` gets a `handoff.Received` (path,
+name, bytes, sha256, type, purpose, who asked) and moves the file out of
+`file.path`; a dict it returns goes back to the agent as `ref`.
+
 ## The agent panel
 
 Contract 3, container apps with `[agent] panel = true` (plan 051, D368). The
@@ -715,6 +755,13 @@ elsewhere and its form's `data-app` is the app's id. Contract 3's `tier`,
 then the steps above.
 
 ## Changelog
+
+### Files from and to a sandbox (plan 054, D382, additive)
+
+- [Files from and to a sandbox](#files-from-and-to-a-sandbox): the tools
+  `receive_file` and `send_file` from `nexpatch_app.handoff`, and
+  `/_app/handoff/<token>`, which apphost keeps private like every `/_app/`
+  path. Needs apphost with the handoff (bridge `:8092`, relay `/handoff/`).
 
 ### Layouts and the agent in the app (plan 051, D366–D370, additive)
 

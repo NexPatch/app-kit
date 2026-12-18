@@ -357,6 +357,10 @@ def mount(app: FastAPI, config: appconfig.AppConfig) -> None:
 
     app.add_api_route(TOOLS_PATH, list_tools, methods=["GET"], include_in_schema=False)
     app.add_api_route(TOOLS_PATH + "/{name}", run_tool, methods=["POST"], include_in_schema=False)
+    # Plan 054 (D382): the file handoff; 404 unless the app offers it.
+    from nexpatch_app import handoff
+
+    handoff.mount(app)
     if config.personal:
         _mount_data(app, config)
 
