@@ -393,6 +393,8 @@ def reserved_tools(config: appconfig.AppConfig, root: Path | None = None) -> lis
                 State,
                 "call",
                 effect="read",
+                # Drawn in the chat when the app declares a view named "state".
+                view=STATE_VIEW if STATE_VIEW in config.view_names else "",
                 reserved=True,
             )
         )
@@ -419,6 +421,8 @@ def reserved_tools(config: appconfig.AppConfig, root: Path | None = None) -> lis
     return found
 
 
+# The view the tool `state` names, when the app declares it.
+STATE_VIEW = "state"
 # The view that follows a job. A page may call job_status only when that
 # tool's view is the page's own (the relay and AgenticOS hold it so), so
 # job_status names this view, and only when the app declares it.

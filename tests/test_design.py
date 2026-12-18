@@ -47,7 +47,7 @@ def test_the_kit_has_no_colour_values(path):
 
 def test_the_kit_uses_only_brand_tokens():
     used = set()
-    for name in ("app.css", "shell.css"):
+    for name in ("app.css", "shell.css", "view.css"):
         used |= set(re.findall(r"var\((--[a-z0-9-]+)", (design.KIT_DIR / name).read_text()))
     defined = set(re.findall(r"(--np-[a-z0-9-]+):", (design.BRAND_DIR / "tokens.css").read_text()))
     assert used <= defined, used - defined

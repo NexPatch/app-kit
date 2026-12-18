@@ -475,7 +475,7 @@ and they are not in the label `provides`:
 
 | Tool | When | Input → output | `effect` |
 |---|---|---|---|
-| `state` | `[agent] state = true` | `{}` → the state | `read` |
+| `state` | `[agent] state = true` | `{}` → the state; `view: "state"` when the app declares a view named `state` | `read` |
 | `guide` | agent.md has a long part | `{}` → `{"guide"}` | `read` |
 | `job_status` | a tool has `job` | `{"job": "<uuid>"}` → `{"job", "kind", "title", "state", "step", "steps": [{"name", "state"}], "typical": [low, high] \| null, "result", "href", "updated"}`. With a view named `job`: `view: "job"` and `visibility: ["app"]` (the job's page follows it, the model does not); without one, neither (the model may ask) | `read` |
 | `job_cancel` | a tool has `job` | `{"job"}` → `{"job", "state": "cancelled" \| "stopping"}`; 404 unknown, 409 neither queued nor running | `change` |
@@ -505,7 +505,24 @@ one `<style data-np-tokens>` with the kit's fallback tokens, which the relay
 replaces with the installation's. It draws the tool's `structuredContent`,
 sets data only as text (never as HTML), follows the chat's light or dark
 theme (`data-theme`) and ends with a link into the app. The relay names it
-`ui://<app>/<name>` on each tool whose `view` it is.
+`ui://<app>/<name>` on each tool whose `view` it is, reads it once at deploy,
+and passes it on with exactly the type `text/html;profile=mcp-app` (the only
+one the chat shows). Without the installation's brand at the relay, the
+fallback tokens in the view are what people see.
+
+The kit's layouts draw these keys of the result (an app's own view draws what
+it likes):
+
+| Layout | Keys |
+|---|---|
+| `card` | `title` or `name`, `state` (a badge), the other fields (a label is the app's word `field_<key>`, else the key) |
+| `table` | `rows`, else the first list of objects; at most 8 columns and 200 rows; a row's `href` opens it in the app |
+| `state` | the state's `summary`, `counts` and `attention` |
+| `job` | a job tool's answer or `job_status`'s; it calls `job_status` through the chat until the job ends |
+| `media` | `media` or `image`: a `data:image/png\|jpeg\|webp\|gif;base64,` address, or `{src, alt, caption}`; `title`, `text` |
+
+Every layout also shows `used` (a list: what the result was made from) and
+`check` (a text: what the person should check), UX rule A2.
 
 ## Data rules
 
