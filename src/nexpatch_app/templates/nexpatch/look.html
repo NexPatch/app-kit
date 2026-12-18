@@ -1,0 +1,103 @@
+{#- The style guide's parts in an app (infra plan 051, D365): Lucide icons in
+    the guide's square tile, the picture band from the installation's
+    artwork, and media-first cards. Import them with the page's context:
+
+      {% from "nexpatch/look.html" import icon_tile, picture_band, poster with context %}
+
+    Only the kit's classes (/_kit/look.css) and tokens: no colour, no inline
+    style (the page's Content-Security-Policy allows none). The artwork and
+    the density come from kit.look (NEXPATCH_LOOK and app.toml [look],
+    nexpatch_app.look). The section header is nexpatch/ui.html's
+    section_head; agent states are data-np-state on a card, a poster, a row
+    or a list item (look.css). -#}
+
+{#- A Lucide line icon from the kit's sprite (/_kit/icons.svg; the names are
+    nexpatch_app.look.ICONS). An unknown name draws the hexagon. With label
+    the icon says something (role="img"); without, it only goes with text. -#}
+{%- macro icon(name, label=None) -%}
+<svg class="np-icon"{% if label %} role="img" aria-label="{{ label }}"{% else %} aria-hidden="true"{% endif %} focusable="false"><use href="{{ kit.path }}/icons.svg#{{ name if name in kit.icons else 'hexagon' }}"></use></svg>
+{%- endmacro -%}
+
+{#- An icon in the guide's square tile: for navigation, empty states and
+    cards. tone colours tile and line: accent, or an agent state (working,
+    needs, done, failed); none is the quiet text colour. size "large" for an
+    empty state or a card's picture.
+
+      {{ icon_tile("layout-template") }}
+      {{ icon_tile("hand", say.needs_you, tone="needs") }} -#}
+{%- macro icon_tile(name, label=None, tone=None, size=None) -%}
+<span class="np-icon-tile{% if size == 'large' %} np-icon-tile-large{% endif %}"{% if tone in ('accent', 'working', 'needs', 'done', 'failed') %} data-np-tone="{{ tone }}"{% endif %}>{{ icon(name, label) }}</span>
+{%- endmacro -%}
+
+{#- The picture band at the top of an app's overview: the artwork app.toml
+    names ([look] artwork) as the installation has it, dimmed, with the hex
+    motif and its credit line (D242). Without artwork it is the glow. A
+    title and a text sit on glass; actions go in a call block:
+
+      {{ picture_band() }}
+      {% call picture_band(say.studio_claim, say.home_intro) %}
+        <a class="button secondary" href="/brand">{{ say.brand_kit }}</a>
+      {% endcall %} -#}
+{%- macro picture_band(title=None, text=None) -%}
+{%- set art = kit.look.artwork -%}
+{%- set more = caller() if caller is defined else "" -%}
+<div class="np-band{% if title or text or more | trim %} np-band-tall{% endif %}" data-np-band="{{ 'picture' if art else 'glow' }}">
+  {%- if art %}
+  <img src="{{ art.src }}" alt="{{ art.alt }}" decoding="async" fetchpriority="high">
+  {%- endif %}
+  <span class="np-hex" aria-hidden="true"></span>
+  {%- if title or text or more | trim %}
+  <div class="np-band-panel">
+    {%- if title %}<p class="np-band-title">{{ title }}</p>{% endif %}
+    {%- if text %}<p class="np-band-text">{{ text }}</p>{% endif %}
+    {%- if more | trim %}<div class="np-actions">{{ more }}</div>{% endif %}
+  </div>
+  {%- endif %}
+  {%- if art %}
+  <p class="np-credit">{{ art.credit }}</p>
+  {%- endif %}
+</div>
+{%- endmacro -%}
+
+{#- A media-first card for a gallery: the picture fills it, title and meta
+    sit on glass over it, and the picture is the link to href. video: a
+    preview that plays without sound while the card is hovered or focused,
+    never on its own and never with prefers-reduced-motion (/_kit/look.js).
+    ratio: 4x5 (default), 1x1, 16x9 or 9x16. state: an agent's or a job's
+    state (state_badge's names) colours its edge. Without image: the glow,
+    the hex motif and fallback_icon (default "image"). alt describes the picture; it
+    is part of the link's name, so leave it "" when the title says it.
+    Chips and actions for the item go in a call block, under the picture.
+    In a gallery page each card is <li>{{ poster(...) }}</li>: the poster is
+    then the gallery's card (look.css), in the gallery's grid:
+
+      {% call poster(t.title, "/templates/" ~ t.name, image=t.preview, video=t.clip,
+                     meta=say.kind_video) %}
+        <a class="button secondary" href="/make?template={{ t.name }}">{{ say.make_video }}</a>
+      {% endcall %} -#}
+{%- macro poster(title, href=None, image=None, video=None, alt="", meta=None, ratio="4x5", state=None, fallback_icon="image") -%}
+{%- set more = caller() if caller is defined else "" -%}
+{%- set tag = "a" if href else "div" -%}
+<article class="np-media"{% if state %} data-np-state="{{ state }}"{% endif %}{% if video %} data-np-preview{% endif %}>
+  <{{ tag }} class="np-media-picture"{% if href %} href="{{ href }}"{% endif %} data-np-ratio="{{ ratio if ratio in ('4x5', '1x1', '16x9', '9x16') else '4x5' }}">
+    {%- if image %}
+    <img src="{{ image }}" alt="{{ alt }}" loading="lazy" decoding="async">
+    {%- else %}
+    <span class="np-hex" aria-hidden="true"></span>
+    {{ icon_tile(fallback_icon, size="large") }}
+    {%- endif %}
+    {%- if video %}
+    <video src="{{ video }}"{% if image %} poster="{{ image }}"{% endif %} muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+    <span class="np-media-kind">{{ icon("play") }}{{ say.look_video }}</span>
+    {%- endif %}
+    <div class="np-media-glass">
+      <h3 class="np-media-title">{{ title }}</h3>
+      {%- if meta %}<p class="np-media-meta">{{ meta }}</p>{% endif %}
+    </div>
+  </{{ tag }}>
+  {%- if more | trim %}
+  <div class="np-media-more">{{ more }}</div>
+  {%- endif %}
+</article>
+{%- if video %}<script type="module" src="{{ kit.path }}/look.js"></script>{% endif %}
+{%- endmacro -%}

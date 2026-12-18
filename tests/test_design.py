@@ -62,11 +62,14 @@ LAYOUT_TOKENS = {"--np-frame", "--np-gutter"}
 
 def test_the_kit_uses_only_brand_tokens():
     css = ""
-    for name in ("app.css", "shell.css", "view.css", "agent.css"):
+    for name in ("app.css", "shell.css", "view.css", "agent.css", "look.css"):
         css += (design.KIT_DIR / name).read_text()
     used = set(re.findall(r"var\((--[a-z0-9-]+)", css))
     defined = set(re.findall(r"(--np-[a-z0-9-]+):", (design.BRAND_DIR / "tokens.css").read_text()))
-    assert used - LAYOUT_TOKENS <= defined, used - LAYOUT_TOKENS - defined
+    # The kit's own helpers (look.css: --kit-tone, ...) are set in the kit's
+    # CSS itself and never look like a brand token.
+    own = {v for v in re.findall(r"(--[a-z0-9-]+)\s*:", css) if v.startswith("--kit-")}
+    assert used - own - LAYOUT_TOKENS <= defined, used - own - LAYOUT_TOKENS - defined
     for token in LAYOUT_TOKENS:
         uses = re.findall(rf"var\({token}(,?)", css)
         assert uses and all(uses), f"{token} without the kit's default"
@@ -93,7 +96,10 @@ def client():
 def test_base_layout(client, signed_in):
     html = client.get("/", headers=signed_in).text
     # The brand first, then the kit's CSS.
-    order = [html.index(p) for p in ("/_brand/tokens.css", "/_kit/shell.css", "/_kit/app.css")]
+    order = [
+        html.index(p)
+        for p in ("/_brand/tokens.css", "/_kit/shell.css", "/_kit/app.css", "/_kit/look.css")
+    ]
     assert order == sorted(order)
     assert "Angebote" in html and "<h1>A page</h1>" in html
     assert 'title="anna@nexpatch.ai" aria-label="Your account">AN<' in html

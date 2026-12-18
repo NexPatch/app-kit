@@ -79,6 +79,9 @@ PANEL_V3 = AGENT_V3 | {
     "agent": {"state": True, "guide": "agent.md", "panel": True},
 }
 
+# Plan 051: the look.
+LOOK_V3 = CONTAINER_V3 | {"look": {"artwork": "flock", "density": "compact"}}
+
 
 def test_labels():
     cfg = appconfig.parse(CONTAINER)
@@ -261,6 +264,14 @@ RULES += [
     (STATIC_V3 | {"agent": {"state": True}}, "only for kind"),
     (STATIC_V3 | {"views": [{"name": "job", "layout": "job"}]}, "only for kind"),
     (CONTAINER_V2 | {"agent": {"state": True}}, "contract 3's keys"),
+    (LOOK_V3 | {"look": {}}, "say what the app looks like"),
+    (LOOK_V3 | {"look": "flock"}, "a table"),
+    (LOOK_V3 | {"look": {"artwork": "Flock"}}, "look.artwork"),
+    (LOOK_V3 | {"look": {"artwork": "bioai/flock"}}, "look.artwork"),
+    (LOOK_V3 | {"look": {"density": "tight"}}, "look.density"),
+    (LOOK_V3 | {"look": {"artwork": "flock", "colour": "accent"}}, "unknown keys"),
+    (STATIC_V3 | {"look": {"artwork": "flock"}}, "only for kind"),
+    (CONTAINER_V2 | {"look": {"artwork": "flock"}}, "contract 3's keys"),
 ]
 
 V3_KIT_ONLY = [

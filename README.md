@@ -82,6 +82,7 @@ A container app's image carries app.toml as labels; apphost reads them.
 | `ai.nexpatch.app.contract`, `.id`, `.owner`, `.kind`, `.design` | contract v1 and v2 (`.contract` is `"1"` or `"2"`) |
 | `ai.nexpatch.app.template` | contracts 2 and 3: `page`, `web` or `jobs` (build argument `APP_TEMPLATE`) |
 | `ai.nexpatch.app.tier`, `.review_by`, `.personal`, `.provides` | contract 3 only (`APP_TIER`, `APP_REVIEW_BY`, `APP_PERSONAL`, `APP_PROVIDES`) |
+| `ai.nexpatch.app.look` | contract 3, only with `[look]` (`APP_LOOK`): `artwork=<key>,density=<density>` (plan 051, "The look") |
 | `org.opencontainers.image.revision` | the full commit the image was built from |
 
 `nexpatch-app labels` prints them; `--build-args` and `--docker-args` give the
@@ -651,7 +652,7 @@ other files are served as they are. Never a shell in JavaScript.
 a grid that fills the page, each at least 280 px wide, one column on a
 phone. A card is an `<li>`; the kit draws it as glass and lays out what is
 in it: a poster first (the first `<img>`, `<picture>`, `<video>` or
-`.np-poster`, edge to edge, 16:9), a title (`<h2>` or `<h3>`; a link in it
+`.np-media`, edge to edge, 16:9), a title (`<h2>` or `<h3>`; a link in it
 makes the whole card its target), text, and `.np-actions` at the card's foot.
 
 ```html
@@ -747,6 +748,57 @@ in its language, never JSON; `raise platform.PageError(404)` or
 `/_kit/`, `/_brand/` and `/static/` keep JSON errors. In tests,
 `testing.assert_words_complete(WORDS)` refuses differing keys, empty words and
 "du"; `testing.contrast_ratio(fg, bg)` measures a token pair.
+
+## The look: the style guide's parts (plan 051)
+
+Every app looks like the style guide (`/_brand/guide.html`) because the
+guide's parts are the kit's (infra plan 051, D365). `base.html` loads
+`/_kit/look.css` after `app.css`; the macros are in `nexpatch/look.html`.
+Only `--np-*` tokens, so the installation's brand decides every colour.
+
+```toml
+# app.toml (contract 3, container apps, optional)
+[look]
+artwork = "bioai-flock"  # a key of the installation's [[brand.artwork]]
+density = "compact"      # or "comfortable" (the default)
+```
+
+```html
+{% from "nexpatch/look.html" import picture_band, icon_tile, icon, poster with context %}
+{% call picture_band(say.claim, say.home_intro) %}
+  <a class="button secondary" href="/brand">{{ say.brand_kit }}</a>
+{% endcall %}
+<div class="card" data-np-state="needs">{{ icon_tile("hand", tone="needs") }} …</div>
+{% call poster(t.title, "/templates/" ~ t.name, image=t.preview, video=t.clip, meta=say.kind_video) %}
+  <a class="button secondary" href="/make?template={{ t.name }}">{{ say.make_video }}</a>
+{% endcall %}
+```
+
+| Part | What |
+|---|---|
+| `picture_band(title=None, text=None)` | the band at the top of an overview: the artwork `[look] artwork` names, as the installation has it, dimmed, with the hex motif and its credit line; a title, a text and the actions of a call block sit on glass. Without artwork (or without `NEXPATCH_LOOK`): the glow |
+| `icon_tile(name, label=None, tone=None, size=None)` | a Lucide line icon in the guide's square tile; `tone` is `accent`, `working`, `needs`, `done` or `failed`; `size="large"`. With `label` the icon says something to a screen reader, without it only goes with text |
+| `icon(name, label=None)` | the icon alone, in the text's colour. The names are `nexpatch_app.look.ICONS` (`/_kit/icons.svg`); an unknown name draws the hexagon |
+| `poster(title, href, image, video, alt, meta, ratio, state, fallback_icon)` | a media-first card: the picture fills it, the title and meta sit on glass over it, the picture is the link. A video plays its preview without sound only while the card is hovered or focused, never on its own, never with `prefers-reduced-motion` (`/_kit/look.js`). `ratio` `4x5`, `1x1`, `16x9` or `9x16`; without `image` the glow, the hex motif and `fallback_icon`. Chips and actions go in a call block, under the picture. In a `gallery` page write `<li>{{ poster(...) }}</li>`: the poster is then the gallery's card (class `np-media`; the gallery's own poster slot `np-poster` is another thing) |
+| `empty(text, href, label, icon=None)` | (ui.html) the hex motif sits beside every empty state; `icon` puts an icon tile on it |
+| `icon` on `[[pages]]` | the side bar draws it in a small tile before the page's label (the accent's on the current page; not in the tabs on phones) |
+| `data-np-state="<state>"` on a `.card`, a `poster`, a `<tr>` or a list item | the state's colour at its edge (`state_badge`'s names); "needs you" also gets a faint wash and never moves. List it first |
+| `[look] density = "compact"` | tighter tables, lists, cards and grids in every page of the app (`<html data-np-density>`) |
+
+`artwork` is the artwork's own `key` in the installation's
+`[[brand.artwork]]`, else its file name without the extension
+(`bioai-flock`). apphost reads the label `look`, looks the artwork up and
+passes it as `NEXPATCH_LOOK` (`{"artwork": {"src",
+"alt", "credit"}, "density"}`, contract/CONTRACT.md, "The look"); pages read
+it as `kit.look`. The calm rules stay (UX L6): colour and pictures where they
+carry meaning, nothing moves but a preview the person points at and the
+working state's ring.
+
+**Icons.** The sprite holds the icons in `look.ICONS`, from Lucide (ISC,
+`kit/icons-lucide-LICENSE.txt`). To add one, add its Lucide name to
+`ICONS`, unpack the npm package `lucide-static` and run
+`python scripts/gen_icons.py <lucide-static>`; a test compares the sprite with
+the list.
 
 ## Jobs: slow work, one queue for every app (plan 042)
 

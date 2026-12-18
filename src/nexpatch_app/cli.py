@@ -73,7 +73,9 @@ MANIFEST_DEFAULT_CONTRACT = 2
 PAGES_FILE = "pages.toml"
 # The agent's face in pages.toml: a later layer that names one replaces the
 # earlier layer's whole table or list; an empty one (`views = []`) removes it.
+# [look] (plan 051) is taken the same way.
 FACE_KEYS = ("agent", "views", "provides")
+LAYER_KEYS = (*FACE_KEYS, "look")
 
 
 def today() -> dt.date:
@@ -204,7 +206,29 @@ def _v3_tables(cfg: appconfig.AppConfig) -> list[str]:
     ]
     if cfg.kind == "container":
         lines += _agent_tables(cfg)
+        lines += _look_table(cfg)
         lines += _pages_tables(cfg)
+    return lines
+
+
+def _look_table(cfg: appconfig.AppConfig) -> list[str]:
+    """[look] (plan 051, D367), when the template sets it."""
+    if cfg.look is None:
+        return []
+    lines = [
+        "",
+        "# How the pages look (plan 051): artwork is a key of the installation's",
+        "# [[brand.artwork]] (its key, else its file name without the extension) for the",
+        "# picture band (picture_band in nexpatch/look.html);",
+        '# density = "compact" for tables of many rows.',
+        "[look]",
+    ]
+    if not cfg.look.artwork:
+        # A template cannot know an installation's pictures: show where to choose.
+        lines.append('# artwork = "bioai-flock"   # a key of the installation\'s [[brand.artwork]]')
+    for key in appconfig.LOOK_KEYS:
+        if getattr(cfg.look, key):
+            lines.append(f"{key} = {_toml_string(getattr(cfg.look, key))}")
     return lines
 
 
@@ -376,7 +400,8 @@ def template_pages(
     (``pages.toml`` in each, in order): a later page with the same path
     replaces an earlier one, groups are kept in order of first mention. Also
     the agent's face (plan 049): ``[agent]``, ``[[views]]`` and
-    ``[[provides]]``, each taken whole from the last layer that names it."""
+    ``[[provides]]``, and ``[look]`` (plan 051), each taken whole from the
+    last layer that names it."""
     folders = list(manifest.templates[template].layers)
     folders += [o.path for n, o in manifest.overlays.items() if n in overlays]
     pages: dict[str, dict] = {}
@@ -397,7 +422,7 @@ def template_pages(
             if isinstance(page, dict) and isinstance(page.get("path"), str):
                 pages.pop(page["path"], None)
                 pages[page["path"]] = page
-        for key in FACE_KEYS:
+        for key in LAYER_KEYS:
             if key in data:
                 face[key] = data[key]
     out: dict = {}
@@ -1011,6 +1036,8 @@ def check_folder(folder: Path, site_apps: list[dict] | None = None) -> tuple[lis
         if cfg.has_agent_face:
             face = [k for k in appconfig.AGENT_KEYS if cfg.agent and getattr(cfg.agent, k)]
             about += f", agent {face}, views {list(cfg.view_names)}"
+        if cfg.look:
+            about += f", look {cfg.look.label}"
     notes = [about, *warnings]
     if site_apps is not None:
         more, extra = _check_site(cfg, site_apps)
