@@ -27,7 +27,7 @@ import logging
 import re
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID
 
 from fastapi import FastAPI
@@ -61,7 +61,11 @@ class StateMissing(RuntimeError):
 
 
 class Attention(BaseModel):
-    """One thing that needs a person: what, why, where in the app, since when."""
+    """One thing that needs a person: what, why, where in the app, since when,
+    and its kind: ``needs`` (a review, a decision; the default) or ``failed``
+    (something went wrong and a person starts it again). The panel and the
+    chat's state view draw a failed item in the failed colour, never as
+    "Needs you" (app-kit#145)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -69,6 +73,7 @@ class Attention(BaseModel):
     why: str = Field(default="", max_length=appconfig.STATE_TEXT_MAX)
     href: str = Field(default="", max_length=200)
     since: dt.datetime | None = None
+    kind: Literal["needs", "failed"] = "needs"
 
     @field_validator("title", "why")
     @classmethod
@@ -130,6 +135,77 @@ def state(fn: Callable[[], Any]) -> Callable[[], Any]:
     return fn
 
 
+class Extra(BaseModel):
+    """What an ``@platform.state_extra`` function adds to the app's state:
+    more attention items, more counts and one more phrase for the summary."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    attention: list[Attention] = Field(
+        default_factory=list, max_length=appconfig.STATE_ATTENTION_MAX
+    )
+    counts: dict[str, int] = Field(default_factory=dict)
+    summary: str = Field(default="", max_length=appconfig.STATE_SUMMARY_MAX)
+
+    @field_validator("summary")
+    @classmethod
+    def _one_line(cls, value: str) -> str:
+        if "\n" in value or "\r" in value:
+            raise ValueError("one line")
+        return value
+
+
+def state_extra(fn: Callable[[], Any]) -> Callable[[], Any]:
+    """Register what the app adds to its state without replacing it
+    (app-kit#145): ``fn()`` returns a list of ``Attention`` (or dicts of its
+    keys), or a dict with ``attention``, ``counts`` and ``summary`` (one
+    phrase), sync or async. The items join the state ``GET /_app/state``, the
+    tool ``state`` and the agent panel answer: a ``jobs`` app's default (its
+    jobs waiting for review and failed), or the app's own ``@platform.state``.
+    Items that need a person come first, failed ones after; at most 20 in
+    all. Usable as a decorator."""
+    _registry["state_extra"] = fn
+    return fn
+
+
+def _as_extra(result: Any) -> Extra:
+    if isinstance(result, Extra):
+        return result
+    if isinstance(result, list | tuple):
+        return Extra(attention=list(result))
+    return Extra.model_validate(result)
+
+
+def with_extra(found: State, extra: Extra, nothing: str = "") -> State:
+    """``found`` with ``extra`` added: attention needs-first then failed, cut at
+    the limit; counts merged (the same key adds up); the summary with the
+    extra phrase (instead of ``nothing``, the "nothing waits" words)."""
+    if not (extra.attention or extra.counts or extra.summary):
+        return found
+    items = list(found.attention) + list(extra.attention)
+    ordered = [a for a in items if a.kind != "failed"] + [a for a in items if a.kind == "failed"]
+    counts = dict(found.counts)
+    for key, number in extra.counts.items():
+        counts[key] = counts.get(key, 0) + number
+    summary = found.summary
+    if extra.summary:
+        summary = extra.summary if summary == nothing else f"{summary} · {extra.summary}"
+    return State(
+        summary=summary[: appconfig.STATE_SUMMARY_MAX],
+        attention=ordered[: appconfig.STATE_ATTENTION_MAX],
+        counts=counts,
+        updated=found.updated,
+    )
+
+
+async def read_extra() -> Extra | None:
+    """The app's ``@platform.state_extra``, or None without one."""
+    fn = _registry.get("state_extra")
+    if fn is None:
+        return None
+    return _as_extra(await _tools._call(fn))
+
+
 def job_page(path: str) -> None:
     """Where a person opens a job in the app, with ``{id}``: ``"/posts/{id}"``
     (default ``/jobs/{id}``). The answer of a job tool and ``job_status`` link
@@ -169,6 +245,11 @@ async def read_state(config: appconfig.AppConfig) -> State:
             "[agent] state = true, but no @platform.state function (only a jobs app has one "
             "without code)"
         )
+    extra = await read_extra()
+    if extra is not None:
+        from nexpatch_app import pages
+
+        found = with_extra(found, extra, nothing=pages.Words()["agent_state_nothing"])
     if found.updated is None:
         found = found.model_copy(update={"updated": _now()})
     return found
@@ -208,6 +289,7 @@ def summarise_jobs(counts: dict[str, int], attention: list[Job]) -> State:
                 why=say["agent_why_failed" if failed else "agent_why_review"],
                 href=job_href(job.id),
                 since=job.finished_at or job.created_at,
+                kind="failed" if failed else "needs",
             )
         )
     return State(summary=summary[: appconfig.STATE_SUMMARY_MAX], attention=items, counts=numbers)
