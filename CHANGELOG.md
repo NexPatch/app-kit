@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.18.0](https://github.com/NexPatch/app-kit/compare/v1.17.0...v1.18.0) (2026-12-18)
+
+
+### Neue Funktionen
+
+* **new:** a template's agent face goes into app.toml (plan 049) ([#126](https://github.com/NexPatch/app-kit/issues/126)) ([fe2097b](https://github.com/NexPatch/app-kit/commit/fe2097bf2ba387364a3bf0bfa0f06ef54c571d28))
+
 ## [1.17.0](https://github.com/NexPatch/app-kit/compare/v1.16.0...v1.17.0) (2026-12-18)
 
 
