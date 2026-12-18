@@ -226,6 +226,8 @@ def _agent_tables(cfg: appconfig.AppConfig) -> list[str]:
             lines.append("state = true")
         if cfg.agent.guide:
             lines.append(f"guide = {_toml_string(cfg.agent.guide)}")
+        if cfg.agent.panel:
+            lines.append("panel = true")
     for view in cfg.views:
         lines += ["", "[[views]]", f"name = {_toml_string(view.name)}"]
         if view.layout:
@@ -241,10 +243,11 @@ def _pages_tables(cfg: appconfig.AppConfig) -> list[str]:
         "",
         "# The app's pages (plan 045): the kit builds the side bar, marks the current",
         "# page and writes each page's <title> from them. words: a key of app/words.py",
-        "# (de and en); layout: page, list, form, detail or job (the page's template",
-        "# extends nexpatch/layouts/<layout>.html); group: one of [nav] groups; nav = false:",
-        "# no side bar entry. Add one with `nexpatch-app page add /path --layout list",
-        "# --words key`. Routing and access stay in the app.",
+        "# (de and en); layout: page, list, form, detail, job, gallery or workspace (the",
+        "# page's template extends nexpatch/layouts/<layout>.html); group: one of [nav]",
+        "# groups; nav = false: no side bar entry; icon: a Lucide icon's name. Add one with",
+        "# `nexpatch-app page add /path --layout list --words key`. Routing and access",
+        "# stay in the app.",
     ]
     if not cfg.pages:
         return [*lines, "# [[pages]]", '# path = "/"', '# words = "overview"', '# layout = "page"']
@@ -261,6 +264,8 @@ def _pages_tables(cfg: appconfig.AppConfig) -> list[str]:
         if page.groups:
             lines.append(f"groups = {_toml_list(page.groups)}")
         lines.append(f"layout = {_toml_string(page.layout)}")
+        if page.icon:
+            lines.append(f"icon = {_toml_string(page.icon)}")
         if not page.nav:
             lines.append("nav = false")
         lines.append("")
@@ -975,6 +980,12 @@ def check_folder(folder: Path, site_apps: list[dict] | None = None) -> tuple[lis
         f"warning: UX {f} (an error for contract 3 from {uxcheck.FIRM_FROM})"
         for f in uxcheck.frame_findings(folder, cfg)
     ]
+    # The layouts gallery and workspace and the agent panel (plan 051, D370):
+    # the same strictness.
+    warnings += [
+        f"warning: UX {f} (an error for contract 3 from {uxcheck.FIRM_FROM})"
+        for f in uxcheck.layout_findings(folder, cfg)
+    ]
     problems += dated
     about = f"{cfg.kind} app {cfg.name} ({cfg.id}), owner {cfg.owner}, contract {cfg.contract}"
     if cfg.contract >= 3:
@@ -1142,6 +1153,39 @@ def check_live(base_url: str, cfg: appconfig.AppConfig | None = None) -> list[st
     if contract == 3:
         problems += _v3_live_problems(base, cfg, about)
     return problems
+
+
+def look_artwork(cfg: object) -> str:
+    """app.toml's ``[look] artwork`` ("" for none). ``[look]`` is plan 051's
+    (D365, D367): until the kit reads it there is nothing to check."""
+    look = getattr(cfg, "look", None)
+    artwork = getattr(look, "artwork", "") if look is not None else ""
+    return artwork if isinstance(artwork, str) else ""
+
+
+def check_live_look(base_url: str, cfg: object) -> list[str]:
+    """Rule S10 (plan 051, D370): ``[look] artwork`` is one of the
+    installation's, as ``/_brand/brand.json`` lists them (apphost serves it on
+    the apps' host). Lines to print: a warning until uxcheck.FIRM_FROM, or a
+    note when no brand is served (a local run); never a problem."""
+    artwork = look_artwork(cfg)
+    if not artwork:
+        return []
+    path = "/_brand/brand.json"
+    status, _, body = _live_get(base_url.rstrip("/") + path)
+    if status != 200:
+        return [
+            f"note: [look] artwork {artwork!r} not checked: {path} answered"
+            f" {status or body.decode()} (the installation serves it; a local run has none)"
+        ]
+    try:
+        brand = json.loads(body)
+    except ValueError:
+        return [f"note: [look] artwork {artwork!r} not checked: {path} is not JSON"]
+    return [
+        f"warning: UX {f} (an error for contract 3 from {uxcheck.FIRM_FROM})"
+        for f in uxcheck.artwork_findings(artwork, brand)
+    ]
 
 
 def _app_toml_problems(cfg: appconfig.AppConfig, about: dict) -> list[str]:
@@ -1516,6 +1560,8 @@ def cmd_check(args: argparse.Namespace) -> int:
         elif args.dirs:
             raise appconfig.AppTomlError(f"{folder}: no app.toml")
         problems = check_live(args.live, cfg)
+        for line in check_live_look(args.live, cfg):
+            print(line)
         for problem in problems:
             print(problem, file=sys.stderr)
         if not problems:
@@ -1584,7 +1630,13 @@ def cmd_page_add(args: argparse.Namespace) -> int:
 
     folder = Path(args.dir)
     result = pageadd.plan(
-        folder, args.path, args.words, args.layout, args.group, False if args.no_nav else None
+        folder,
+        args.path,
+        args.words,
+        args.layout,
+        args.group,
+        False if args.no_nav else None,
+        args.icon,
     )
     for path in pageadd.write(result):
         print(f"{'new' if path in result.new else 'changed'}: {path.relative_to(folder)}")
@@ -1593,6 +1645,8 @@ def cmd_page_add(args: argparse.Namespace) -> int:
             f"{result.route} answers {args.path} already: its page should extend "
             f"nexpatch/layouts/{args.layout}.html"
         )
+    if result.hint:
+        print(result.hint)
     print(
         f"ok: {args.path} ({args.layout}); improve the words in app/words.py, then "
         "`nexpatch-app check` and the tests"
@@ -1695,12 +1749,15 @@ def parser() -> argparse.ArgumentParser:
         "add", help="the [[pages]] entry, a route, the page on a kit layout, its words, a test"
     )
     add.add_argument("path", help="the page's path, such as /posts or /posts/{id}")
-    add.add_argument("--layout", required=True, choices=appconfig.LAYOUTS[:-1])
+    add.add_argument(
+        "--layout", required=True, choices=[x for x in appconfig.LAYOUTS if x != "job"]
+    )
     add.add_argument("--words", required=True, help="the word key: label and title (de and en)")
     add.add_argument("--group", default="", help="one of [nav] groups (added when new)")
     add.add_argument(
         "--no-nav", action="store_true", help="no side bar entry (a page reached from another)"
     )
+    add.add_argument("--icon", default="", help="a Lucide icon's name for the side bar")
     add.add_argument("--dir", default=".", help="the app's folder (default: here)")
     add.set_defaults(func=cmd_page_add)
 

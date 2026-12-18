@@ -97,7 +97,10 @@ DATA_EXPORT_PATH = "/_app/data/export"
 DATA_DELETE_PATH = "/_app/data/delete"
 
 # The agent's face (plan 049, D345-D349): optional keys of contract 3.
-AGENT_KEYS = ("state", "guide")
+# panel (plan 051, D368): the kit's agent panel on the app's own pages; it is
+# for people, so the image's label "agent" names only state and guide.
+AGENT_KEYS = ("state", "guide", "panel")
+AGENT_LABEL_KEYS = ("state", "guide")
 GUIDE_RE = re.compile(r"^(?!/)(?!.*\.\.)[A-Za-z0-9._/-]+\.md$")
 # agent.md: the short part (before the first line that is exactly ---) is the
 # MCP server's instructions; the long part is the reserved tool `guide`.
@@ -131,7 +134,8 @@ FIELDS_RE = re.compile(r"^(?!/)(?!.*\.\.)[A-Za-z0-9._/-]+\.json$")
 
 # Contract v3's pages and side bar (plan 045, D311, D312): optional until
 # 2027-02-01 (D316). Only what the frame needs: no routing, no access rules.
-LAYOUTS = ("page", "list", "form", "detail", "job")
+# gallery and workspace: plan 051 (D366).
+LAYOUTS = ("page", "list", "form", "detail", "job", "gallery", "workspace")
 WORD_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 # "/", or segments of letters, digits and . _ ~ - and {parameters}.
 PAGE_PATH_RE = re.compile(r"^/$|^(/([A-Za-z0-9._~-]+|\{[a-z_][a-z0-9_]{0,31}\}))+$")
@@ -139,7 +143,10 @@ PAGE_PATH_MAX = 200
 GROUP_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ -]{0,63}$")
 PAGES_MAX = 40
 NAV_GROUPS_MAX = 10
-PAGE_KEYS = ("path", "words", "layout", "group", "groups", "nav")
+PAGE_KEYS = ("path", "words", "layout", "group", "groups", "nav", "icon")
+# A Lucide icon's name (plan 051, D365): "layout-template", "file-text".
+ICON_RE = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
+ICON_MAX = 48
 NAV_KEYS = ("groups",)
 
 COMMON_KEYS = ("contract", "id", "name", "kind", "owner", "title", "description", "design")
@@ -185,10 +192,12 @@ class Provided:
 class AgentFace:
     """``[agent]`` (contract 3, plan 049): ``state`` serves ``/_app/state`` and
     the tool ``state``; ``guide`` is the path of agent.md (instructions and the
-    tool ``guide``), "" for none."""
+    tool ``guide``), "" for none; ``panel`` (plan 051, D368) puts the kit's
+    agent panel on the app's overview and workspace pages."""
 
     state: bool = False
     guide: str = ""
+    panel: bool = False
 
 
 @dataclass(frozen=True)
@@ -207,7 +216,8 @@ class Page:
     knows. ``words`` is a key of the app's WORDS (its label and title),
     ``group`` one of ``[nav] groups`` ("" = the top, without a heading),
     ``groups`` the Keycloak groups that see its link (empty = everyone; the app
-    still checks access itself), ``nav`` False = no side bar entry."""
+    still checks access itself), ``nav`` False = no side bar entry, ``icon``
+    a Lucide icon's name for the side bar ("" = none; plan 051, D365)."""
 
     path: str
     words: str
@@ -215,6 +225,7 @@ class Page:
     group: str = ""
     groups: tuple[str, ...] = ()
     nav: bool = True
+    icon: str = ""
 
     @property
     def pattern(self) -> str:
@@ -320,7 +331,7 @@ class AppConfig:
             "personal": "true" if self.personal else "false",
             "provides": ",".join(self.tool_names),
             "agent": ",".join(
-                k for k in AGENT_KEYS if self.agent is not None and getattr(self.agent, k)
+                k for k in AGENT_LABEL_KEYS if self.agent is not None and getattr(self.agent, k)
             ),
             "views": ",".join(self.view_names),
         }
@@ -583,7 +594,9 @@ def _agent(table: object) -> AgentFace | None:
     if table is None:
         return None
     if not isinstance(table, dict):
-        raise AppTomlError('agent: a table [agent] with state = true and/or guide = "agent.md"')
+        raise AppTomlError(
+            'agent: a table [agent] with state = true, guide = "agent.md" and/or panel = true'
+        )
     unknown = sorted(set(table) - set(AGENT_KEYS))
     if unknown:
         raise AppTomlError(f"agent: unknown keys {unknown}; only {list(AGENT_KEYS)}")
@@ -596,12 +609,16 @@ def _agent(table: object) -> AgentFace | None:
             f"agent.guide {guide!r}: the path of a Markdown file in the app's folder, "
             "such as 'agent.md'"
         )
-    if not state and not guide:
+    panel = table.get("panel", False)
+    if not isinstance(panel, bool):
+        raise AppTomlError(f"agent.panel {panel!r}: true or false")
+    if not state and not guide and not panel:
         raise AppTomlError(
             'agent: say what agents get: state = true (the tool `state`), guide = "agent.md"'
-            " (the instructions and the tool `guide`), or both"
+            " (the instructions and the tool `guide`), panel = true (the agent in the app's"
+            " pages), or more of them"
         )
-    return AgentFace(state=state, guide=guide)
+    return AgentFace(state=state, guide=guide, panel=panel)
 
 
 def _views(views: object) -> tuple[View, ...]:
@@ -724,7 +741,14 @@ def _pages(pages: object, nav: object) -> tuple[tuple[Page, ...], tuple[str, ...
                 f"pages {path}: a page with a parameter is reached from another page: "
                 "set nav = false"
             )
-        out.append(Page(path, word, layout, group, tuple(groups), in_nav))
+        icon = entry.get("icon", "")
+        if "icon" in entry and (
+            not isinstance(icon, str) or len(icon) > ICON_MAX or not ICON_RE.match(icon)
+        ):
+            raise AppTomlError(
+                f"pages {path}: icon {icon!r}: a Lucide icon's name, such as 'layout-template'"
+            )
+        out.append(Page(path, word, layout, group, tuple(groups), in_nav, icon))
     patterns = [p.pattern for p in out]
     doubles = sorted({p for p in patterns if patterns.count(p) > 1})
     if doubles:

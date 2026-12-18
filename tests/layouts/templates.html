@@ -1,0 +1,3 @@
+{% extends "nexpatch/layouts/gallery.html" %}
+{% block action %}<a class="button" href="/templates/new">{{ say.new_template }}</a>{% endblock %}
+{% block cards %}{% for t in items %}<li><img src="/static/{{ t }}.webp" alt=""><h2><a href="/templates/{{ t }}">{{ t }}</a></h2></li>{% endfor %}{% endblock %}

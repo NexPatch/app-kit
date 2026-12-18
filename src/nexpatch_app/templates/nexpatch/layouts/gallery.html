@@ -1,0 +1,40 @@
+{#- Layout "gallery" (infra plan 051, D366): templates, a library, pictures,
+    videos. A list whose items are cards in a grid that fills the page's
+    width, each at least about 280 px wide (one column on a phone).
+
+      {% extends "nexpatch/layouts/gallery.html" %}
+      {% block action %}<a class="button" href="/templates/new">{{ say.new_template }}</a>{% endblock %}
+      {% block cards %}{% for t in items %}
+        <li>
+          <img src="{{ t.poster }}" alt="">
+          <h2><a href="/templates/{{ t.id }}">{{ t.title }}</a></h2>
+          <p class="muted">{{ t.note }}</p>
+        </li>
+      {% endfor %}{% endblock %}
+
+    Context: items (the cards; an empty one shows the empty state, UX F6),
+    optional empty_text, empty_href and empty_label, as in "list".
+    Blocks: heading, action (the one primary action), filters, cards (one
+    <li> per item: the kit draws each as a glass card), empty.
+
+    A card's parts, in this order, all optional: a poster (its first <img>,
+    <picture> or <video>, or an element with class np-poster: edge to edge,
+    16:9), a title (<h2> or <h3>; a link in it makes the whole card its
+    target), text, and a row of actions (.np-actions, at the card's foot;
+    secondary buttons, the page's accent action stays in the heading). -#}
+{% extends "nexpatch/base.html" %}
+{% from "nexpatch/ui.html" import empty with context %}
+{% block content %}
+  <div class="np-head" data-np-layout="gallery">
+    <h1>{% block heading %}{{ page_label() }}{% endblock %}</h1>
+    {% block action %}{% endblock %}
+  </div>
+  {% block filters %}{% endblock %}
+  {% if items is defined and not items %}
+    {% block empty %}{{ empty(empty_text | default(none), empty_href | default(none), empty_label | default(none)) }}{% endblock %}
+  {% else %}
+    <ul class="np-gallery">
+      {% block cards %}{% endblock %}
+    </ul>
+  {% endif %}
+{% endblock %}

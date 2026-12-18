@@ -1,0 +1,58 @@
+{#- Layout "workspace" (infra plan 051, D366, D368): the place where a person
+    and an agent work on one thing (a post, a draft, a job's stages). The
+    work fills the page; the panel sits beside it, as long as the page and
+    sticky while the work scrolls.
+
+      {% extends "nexpatch/layouts/workspace.html" %}
+      {% block state %}{{ state_badge(post.state) }}{% endblock %}
+      {% block actions %}<a class="button" href="/posts/{{ post.id }}/approve">{{ say.approve_post }}</a>{% endblock %}
+      {% block work %}<article class="card">…</article>{% endblock %}
+
+    Context: optional state (a state of nexpatch/ui.html's state_badge),
+    panel_label (the panel's name for screen readers; default the kit's
+    "Agent"). Blocks:
+
+      heading     the <h1> (default the page's words from [[pages]])
+      state       beside the heading (default: state_badge(state))
+      actions     the work's actions, right of the heading (one accent)
+      work        the thing itself
+      panel       beside the work: empty by default. The kit's agent panel
+                  (plan 051, D368, [agent] panel = true) goes here; an app
+                  may fill it with its own. Empty: the work takes the width
+      panel_bar   what the panel's bar shows on a narrow page (default the
+                  panel's name)
+
+    The panel is an <aside class="np-panel" id="np-panel" popover>. Where the
+    workspace is wide enough (52rem: a laptop with the side bar) it is a
+    column beside the work; narrower, the panel turns into a bar at the
+    bottom of the page (.np-panel-bar) that opens it over the page, with a
+    close button (.np-panel-close). No script: the browser's popover does it,
+    Escape and a tap outside close it. -#}
+{% extends "nexpatch/base.html" %}
+{% from "nexpatch/ui.html" import state_badge with context %}
+{% block content %}
+  {% if false %}{% block actions %}{% endblock %}{% block panel %}{% endblock %}{% block panel_bar %}{{ panel_label | default(say.workspace_panel) }}{% endblock %}{% endif %}
+  {% set panel = self.panel() %}
+  <div class="np-workspace"{% if panel | trim %} data-np-panel{% endif %}>
+    <div class="np-ws">
+      <div class="np-work">
+        <div class="np-head" data-np-layout="workspace">
+          <div class="np-title">
+            <h1>{% block heading %}{{ page_label() }}{% endblock %}</h1>
+            {% block state %}{% if state | default('') %}{{ state_badge(state) }}{% endif %}{% endblock %}
+          </div>
+          {% set actions = self.actions() %}
+          {% if actions | trim %}<div class="np-actions">{{ actions }}</div>{% endif %}
+        </div>
+        {% block work %}{% endblock %}
+      </div>
+      {% if panel | trim %}
+      <aside class="np-panel" id="np-panel" popover aria-label="{{ panel_label | default(say.workspace_panel) }}">
+        <button type="button" class="np-panel-close secondary" popovertarget="np-panel" popovertargetaction="hide">{{ say.workspace_panel_close }}</button>
+        {{ panel }}
+      </aside>
+      <button type="button" class="np-panel-bar" popovertarget="np-panel">{{ self.panel_bar() }}</button>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

@@ -1,0 +1,4 @@
+{% extends "nexpatch/layouts/workspace.html" %}
+{% block actions %}{% if post_id == "1" %}<a class="button" href="/posts/1/approve">{{ say.approve }}</a>{% endif %}{% endblock %}
+{% block work %}<article class="card"><p>{{ say.post }} {{ post_id }}</p></article>{% endblock %}
+{% block panel %}{% if with_panel %}<p id="agent">Iris</p>{% endif %}{% endblock %}

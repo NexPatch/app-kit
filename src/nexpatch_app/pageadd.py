@@ -1,6 +1,7 @@
 """``nexpatch-app page add``: a new page the declared way (infra plan 045, D311).
 
     nexpatch-app page add /posts --layout list --words posts --group make
+    nexpatch-app page add /templates --layout gallery --words templates --icon layout-template
 
 writes, in a container app made from app-template (``app/main.py``,
 ``app/words.py``, ``app/templates/``):
@@ -48,6 +49,18 @@ SKELETONS = {
 {% endblock %}
 """,
     "job": "",
+    "gallery": """{% block cards %}
+  {% for item in items %}
+  <li>
+    <h2>{{ item }}</h2>
+  </li>
+  {% endfor %}
+{% endblock %}
+""",
+    "workspace": """{% block work %}
+  <p>{{ say.@@WORDS@@ }} @@PARAMS@@</p>
+{% endblock %}
+""",
 }
 
 CONTEXT = {
@@ -56,7 +69,16 @@ CONTEXT = {
     "form": "",
     "detail": "",
     "job": "",
+    "gallery": ", items=[]",
+    "workspace": "",
 }
+
+# A workspace's panel is the agent's (plan 051, D368): said after page add
+# when the app has none yet (UX S8).
+WORKSPACE_HINT = (
+    "next: a workspace has the agent beside the work: set [agent] panel = true (with"
+    " state = true) in app.toml, or fill {% block panel %} (UX S8)"
+)
 
 
 class PageAddError(appconfig.AppTomlError):
@@ -71,6 +93,7 @@ class Plan:
     files: dict[Path, str]
     new: tuple[Path, ...]
     route: str = ""
+    hint: str = ""
 
 
 def _function_name(words: str, source: str) -> str:
@@ -88,11 +111,15 @@ def _toml_list(values: list[str]) -> str:
     return "[" + ", ".join(f'"{v}"' for v in values) + "]"
 
 
-def _app_toml(text: str, path: str, words: str, layout: str, group: str, nav: bool) -> str:
+def _app_toml(
+    text: str, path: str, words: str, layout: str, group: str, nav: bool, icon: str = ""
+) -> str:
     entry = ["", "[[pages]]", f'path = "{path}"', f'words = "{words}"']
     if group:
         entry.append(f'group = "{group}"')
     entry.append(f'layout = "{layout}"')
+    if icon:
+        entry.append(f'icon = "{icon}"')
     if not nav:
         entry.append("nav = false")
     out = text.rstrip("\n") + "\n" + "\n".join(entry) + "\n"
@@ -170,7 +197,8 @@ def _route(source: str, path: str, words: str, layout: str) -> str:
 def _template(path: str, words: str, layout: str) -> str:
     head = f'{{% extends "nexpatch/layouts/{layout}.html" %}}\n'
     shown = " ".join("{{ " + p + " }}" for p in _params(path))
-    return head + SKELETONS[layout].replace("@@WORDS@@", words).replace("@@PARAMS@@", shown)
+    skeleton = SKELETONS[layout].replace(" @@PARAMS@@", f" {shown}" if shown else "")
+    return head + skeleton.replace("@@WORDS@@", words).replace("@@PARAMS@@", shown)
 
 
 def _test(path: str, words: str, layout: str) -> str:
@@ -198,6 +226,7 @@ def plan(
     layout: str,
     group: str = "",
     nav: bool | None = None,
+    icon: str = "",
 ) -> Plan:
     """What ``page add`` writes, checked: the new app.toml must parse."""
     app_toml = folder / "app.toml"
@@ -210,7 +239,9 @@ def plan(
             ' in [[pages]] with layout = "job" by hand'
         )
     in_nav = ("{" not in path) if nav is None else nav
-    text = _app_toml(app_toml.read_text(encoding="utf-8"), path, words, layout, group, in_nav)
+    if icon and not appconfig.ICON_RE.match(icon):
+        raise PageAddError(f"page add: icon {icon!r}: a Lucide icon's name, such as 'file-text'")
+    text = _app_toml(app_toml.read_text(encoding="utf-8"), path, words, layout, group, in_nav, icon)
     try:
         import tomllib
 
@@ -238,14 +269,15 @@ def plan(
     # and the words are added (its template then extends the layout).
     from nexpatch_app import uxcheck
 
+    hint = WORKSPACE_HINT if layout == "workspace" and not (cfg.agent and cfg.agent.panel) else ""
     pattern = re.sub(r"\{[^}]*\}", "{}", path)
     existing = [r for r in uxcheck.app_routes(folder) if r.pattern == pattern]
     if existing:
-        return Plan(files, (), existing[0].where)
+        return Plan(files, (), existing[0].where, hint)
     files[main] = _route(main.read_text(encoding="utf-8"), path, words, layout)
     files[template] = _template(path, words, layout)
     files[test] = _test(path, words, layout)
-    return Plan(files, (template, test))
+    return Plan(files, (template, test), hint=hint)
 
 
 def write(result: Plan) -> list[Path]:

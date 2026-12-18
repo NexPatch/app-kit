@@ -57,6 +57,7 @@ view = "offers"                       # optional (plan 049): the view the chat d
 [agent]                               # container only, optional (plan 049)
 state = true                          # GET /_app/state and the tool `state`
 guide = "agent.md"                    # instructions and the tool `guide`
+panel = true                          # optional (plan 051): the agent panel in the app's pages
 
 [[views]]                             # container only, optional, at most 20 (plan 049)
 name = "offers"
@@ -74,7 +75,8 @@ groups = ["work"]                     # the side bar's groups: keys of the app's
 path = "/offers"
 words = "offers"                      # the link's label and the page's title
 group = "work"
-layout = "list"                       # page, list, form, detail or job
+layout = "list"                       # page, list, form, detail, job, gallery or workspace
+icon = "file-text"                    # optional (plan 051): a Lucide icon for the side bar
 ```
 
 | Key | Versions | Kind | Rule |
@@ -272,10 +274,11 @@ bar, marks the current page from the request's path and writes the page's
 | `[nav] groups` | the side bar's groups in order, at most 10, each a key of the app's `WORDS` (its heading) |
 | `[[pages]] path` | `/` or segments of `A-Z a-z 0-9 . _ ~ -` and `{parameters}`; not under `/_app`, `/_kit`, `/_brand`, `/static`, `/api`, `/.well-known`; each once |
 | `words` | a key of the app's `WORDS` in `de` and `en`: the link's label and the page's title |
-| `layout` | `page`, `list`, `form`, `detail` or `job`: the kit layout (`nexpatch/layouts/<layout>.html`) the page's template extends |
+| `layout` | `page`, `list`, `form`, `detail`, `job`, `gallery` or `workspace`: the kit layout (`nexpatch/layouts/<layout>.html`) the page's template extends. `gallery` (cards in a grid) and `workspace` (the work beside the agent panel) are plan 051's (D366) |
 | `group` | one of `[nav] groups`; none: at the top of the side bar, without a heading |
 | `groups` | the Keycloak groups that see the link; none: everyone. **It only hides the link**: the gate and the app still decide access |
 | `nav` | `false`: no side bar entry (a record reached from its list). A path with a parameter needs `false` |
+| `icon` | optional (plan 051, D365): a [Lucide](https://lucide.dev/icons/) icon's name (`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`, at most 48 characters), such as `layout-template`; the side bar draws it in a tile where the kit has one, else leaves it out |
 
 - One level of groups; an app with fewer than two links shows no side bar.
 - The current page is the declared one whose path the request's path is or
@@ -296,6 +299,12 @@ extend its layout, a page draws its own top bar, footer or side bar (or
 passes `app_nav`), shows one of our pages in an `<iframe>`, or its CSS
 changes the frame's width. They become errors for contract 3 on 2027-02-01, with
 plan 042's (D316). No new contract: `[[pages]]` is an optional key of 3.
+
+Plan 051 (D370) adds, with the same strictness: a `gallery` page fills its
+block `cards` and a `workspace` page its block `work` and has a panel
+(`[agent] panel = true` or its own block `panel`) (S8); `[agent] panel =
+true` needs `state = true` (S9); `check --live` finds `[look] artwork` among
+the installation's artwork in `/_brand/brand.json` (S10).
 
 ## The UX standard
 
@@ -413,6 +422,13 @@ four things, all through the relay (the relay offers them at `/mcp/<app>`):
 | Its guide: how to use it well | `[agent] guide = "agent.md"` | the short part as the MCP server's instructions (`GET /_app/agent`), the long part as the reserved tool `guide` |
 | What each tool does, and long work as jobs | `[[provides]]` `effect`, `job` | `effect` in `/_app/tools`; a job tool answers at once; the reserved tools `job_status` and `job_cancel` |
 | Views of its results in the chat | `[[views]]`, `[[provides]]` `view` | `GET /_app/views/<name>` |
+
+The other way round, `[agent] panel = true` (plan 051, D368) puts the agent
+into the app: the kit draws an agent panel on the app's overview and
+`workspace` pages, with what the agent does now and what waits for a person,
+both from the app's state, so it needs `state = true` (UX S9). The panel is
+for people: the image's label `agent` and `GET /_app/agent` name only
+`state` and `guide`.
 
 `GET /_app/agent` answers for every contract 3 container app of this kit,
 with or without an agent's face: apphost reads it at deploy.
@@ -608,6 +624,14 @@ elsewhere and its form's `data-app` is the app's id. Contract 3's `tier`,
 then the steps above.
 
 ## Changelog
+
+### Layouts and the agent in the app (plan 051, D366–D370, additive)
+
+- [Pages and navigation](#pages-and-navigation): the layouts `gallery` and
+  `workspace`, and `icon` on `[[pages]]`.
+- [The agent's face](#the-agents-face): `[agent] panel`.
+- The checks S8–S10 warn; errors for contract 3 from 2027-02-01. No new
+  contract: all of it is optional in 3.
 
 ### Apps for agents (plan 049, D345–D351, additive)
 
