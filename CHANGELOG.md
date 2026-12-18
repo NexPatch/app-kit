@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.20.0](https://github.com/NexPatch/app-kit/compare/v1.19.0...v1.20.0) (2026-12-18)
+
+
+### Neue Funktionen
+
+* the file handoff, receive_file and send_file (plan 054, D382) ([#144](https://github.com/NexPatch/app-kit/issues/144)) ([a853420](https://github.com/NexPatch/app-kit/commit/a853420137a38c5fc8ba5fd29402a963305a27a7))
+
 ## [1.19.0](https://github.com/NexPatch/app-kit/compare/v1.18.0...v1.19.0) (2026-12-18)
 
 
