@@ -40,14 +40,24 @@ main {
   margin: 0 auto;
   padding: 40px 24px 0;
 }
-main.wide { max-width: var(--np-frame, 1600px); }
+main.wide { max-width: var(--np-frame, 1920px); }
 
 /* An app's pages ([[pages]], the side bar) use the frame's whole width
-   (shell.css, D364): lists, cards, tables and records spread out. Text keeps
-   a reading measure, and a form stays a form's width: nobody reads a line or
-   fills a field across 1,300 px. */
+   (shell.css, D364: the window up to 1920 px). What is inside keeps a
+   measure, so nothing stretches across it: text at a reading width, a form
+   at a form's width, a table as wide as its columns need, an empty state as
+   a note. Parts go side by side in .np-grid. */
 .np-page p { max-width: 72ch; }
 .np-head[data-np-layout="form"] ~ * { max-width: 46rem; }
+.np-page table { width: auto; min-width: min(100%, 48rem); max-width: 100%; }
+.np-page .np-empty, .np-page .np-error-summary { max-width: 46rem; }
+.np-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.np-grid > .card { margin: 0; }
 .np-page > h1:first-child { margin-top: 0; }
 
 /* Type: tight, bold headings against light text; H2 in capitals. */

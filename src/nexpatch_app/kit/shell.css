@@ -6,12 +6,12 @@
    Only --np-* from tokens.css, so a page includes tokens.css, then this,
    then app.css (an app) and its own CSS.
 
-   The frame (infra plan 051, D364, proposed): one width for the top bar, an
-   app's pages and the footer, so they line up on every page. An installation
-   may set --np-frame and --np-gutter in its tokens.css or skin; the kit's
-   defaults are 1600 px (Material 3's "extra-large" window starts there,
-   Carbon's grid stops at 1584 px) and a gutter that grows with the screen.
-   What is inside a page keeps its own measure (app.css). */
+   The frame (infra plan 051, D364, Fabian): the whole window up to 1920 px,
+   one width for the top bar, an app's pages and the footer, so they line up
+   on every page. An installation may set --np-frame and --np-gutter in its
+   tokens.css or skin; the gutter grows with the screen. What is inside a
+   page keeps its own measure (app.css): text, forms, tables and empty
+   states never stretch across it. */
 .np-bar {
   position: sticky;
   top: 0;
@@ -25,7 +25,7 @@
 .np-bar .np-wrap,
 .np-foot .np-wrap {
   box-sizing: border-box;
-  max-width: var(--np-frame, 1600px);
+  max-width: var(--np-frame, 1920px);
   margin: 0 auto;
   padding: 0 var(--np-gutter, clamp(16px, 3vw, 40px));
   display: flex;
@@ -247,7 +247,7 @@
 /* An app's own pages ([[pages]] in app.toml, the side macro): the same side
    bar in every app, a row of tabs on phones. */
 main.np-with-side {
-  max-width: var(--np-frame, 1600px);
+  max-width: var(--np-frame, 1920px);
   padding-left: var(--np-gutter, clamp(16px, 3vw, 40px));
   padding-right: var(--np-gutter, clamp(16px, 3vw, 40px));
 }

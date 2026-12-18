@@ -725,21 +725,27 @@ def test_the_shell_keeps_its_place_against_an_apps_css():
 
 def test_the_frame_has_one_width_for_bar_pages_and_footer():
     """One token for the top bar, an app's pages and the footer, so they line
-    up; an installation may set it, the kit's default is 1600 px."""
+    up; the whole window up to 1920 px (D364), an installation may set it."""
     shell = (design.KIT_DIR / "shell.css").read_text()
     app = (design.KIT_DIR / "app.css").read_text()
     assert "1040px" not in shell and "1040px" not in app
     wrap = shell[shell.index(".np-bar .np-wrap,\n.np-foot .np-wrap {") :]
-    assert "max-width: var(--np-frame, 1600px);" in wrap[: wrap.index("}")]
+    assert "max-width: var(--np-frame, 1920px);" in wrap[: wrap.index("}")]
     side = shell[shell.index("main.np-with-side {") :]
-    assert "max-width: var(--np-frame, 1600px);" in side[: side.index("}")]
-    assert "main.wide { max-width: var(--np-frame, 1600px); }" in app
+    assert "max-width: var(--np-frame, 1920px);" in side[: side.index("}")]
+    assert "main.wide { max-width: var(--np-frame, 1920px); }" in app
 
 
 def test_text_keeps_a_measure_and_a_form_its_width():
     app = (design.KIT_DIR / "app.css").read_text()
     assert ".np-page p { max-width: 72ch; }" in app
     assert '.np-head[data-np-layout="form"] ~ * { max-width: 46rem; }' in app
+    # Nothing stretches across a 1920 px frame: tables size to their columns,
+    # an empty state stays a note, parts go side by side in .np-grid.
+    assert ".np-page table { width: auto; min-width: min(100%, 48rem); max-width: 100%; }" in app
+    assert ".np-page .np-empty, .np-page .np-error-summary { max-width: 46rem; }" in app
+    grid = app[app.index(".np-grid {") :]
+    assert "repeat(auto-fit, minmax(min(100%, 20rem), 1fr))" in grid[: grid.index("}")]
     # Pages without a side bar (contract 2) keep their reading width.
     main = app[app.index("main {") :]
     assert "max-width: 46rem;" in main[: main.index("}")]
