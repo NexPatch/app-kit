@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.17.0](https://github.com/NexPatch/app-kit/compare/v1.16.0...v1.17.0) (2026-12-18)
+
+
+### Neue Funktionen
+
+* **check:** S6 no page inside a page, S7 the frame keeps its width ([#127](https://github.com/NexPatch/app-kit/issues/127)) ([f49b35f](https://github.com/NexPatch/app-kit/commit/f49b35f470cfed9b1e6ed9ae7d02ae60faba1c2b))
+
 ## [1.16.0](https://github.com/NexPatch/app-kit/compare/v1.15.0...v1.16.0) (2026-12-18)
 
 
