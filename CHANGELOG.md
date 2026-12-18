@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.19.0](https://github.com/NexPatch/app-kit/compare/v1.18.0...v1.19.0) (2026-12-18)
+
+
+### Neue Funktionen
+
+* **agent:** the agent panel inside apps (plan 051, D368) ([#138](https://github.com/NexPatch/app-kit/issues/138)) ([01cfd60](https://github.com/NexPatch/app-kit/commit/01cfd60800796ae9cc14f71f04bcd03e09d5e54d))
+* **frame:** the whole window up to 1920 px, the guide's section header and glow ([#135](https://github.com/NexPatch/app-kit/issues/135)) ([41bf9a1](https://github.com/NexPatch/app-kit/commit/41bf9a1ca091ccb03aace0ec591e8b10f3be3403))
+* **jobs:** the job page is a workspace, with the agent beside the job (plan 051) ([#139](https://github.com/NexPatch/app-kit/issues/139)) ([58168f4](https://github.com/NexPatch/app-kit/commit/58168f4a5314f719a8ae533750c58a23edf1f170))
+* **layouts:** gallery and workspace, icon on pages, checks S8–S10 (plan 051) ([#136](https://github.com/NexPatch/app-kit/issues/136)) ([bc2c318](https://github.com/NexPatch/app-kit/commit/bc2c3184e218a92a4356ec4799c95886d6910e1a))
+* **look:** the style guide's parts in the kit and [look] in app.toml ([#137](https://github.com/NexPatch/app-kit/issues/137)) ([f3b9cfc](https://github.com/NexPatch/app-kit/commit/f3b9cfce731e61eb7f0d064cebab47bba49758a5))
+
+
+### Fehlerbehebungen
+
+* **forms:** a busy button gets its own markup back, not only its text ([#140](https://github.com/NexPatch/app-kit/issues/140)) ([83c22cb](https://github.com/NexPatch/app-kit/commit/83c22cb1e33eee6ab52c45008e3118b7df632951))
+
 ## [1.18.0](https://github.com/NexPatch/app-kit/compare/v1.17.0...v1.18.0) (2026-12-18)
 
 
