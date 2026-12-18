@@ -101,6 +101,13 @@ UI_WORDS: dict[str, dict[str, str]] = {
         "span_about_minutes": "about {a} minutes",
         "date_time_format": "%d %b %Y, %H:%M",
         "date_format": "%d %b %Y",
+        "agent_state_waiting": "Waiting for you: {n}",
+        "agent_state_running": "Running: {n}",
+        "agent_state_queued": "Queued: {n}",
+        "agent_state_failed": "Failed in the last 24 hours: {n}",
+        "agent_state_nothing": "Nothing waits and nothing runs.",
+        "agent_why_review": "waits for review",
+        "agent_why_failed": "failed",
     },
     "de": {
         "busy": "Wird gesendet …",
@@ -165,6 +172,13 @@ UI_WORDS: dict[str, dict[str, str]] = {
         "span_about_minutes": "etwa {a} Minuten",
         "date_time_format": "%d.%m.%Y, %H:%M",
         "date_format": "%d.%m.%Y",
+        "agent_state_waiting": "Wartet auf Sie: {n}",
+        "agent_state_running": "Läuft: {n}",
+        "agent_state_queued": "In der Warteschlange: {n}",
+        "agent_state_failed": "Fehlgeschlagen in den letzten 24 Stunden: {n}",
+        "agent_state_nothing": "Nichts wartet und nichts läuft.",
+        "agent_why_review": "wartet auf Prüfung",
+        "agent_why_failed": "fehlgeschlagen",
     },
 }
 

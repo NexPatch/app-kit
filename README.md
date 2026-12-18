@@ -289,6 +289,45 @@ installed (NexPatch/infra `stacks/agenticos`, done there):
 uv pip install --system "nexpatch-app[web] @ https://github.com/NexPatch/app-kit/releases/download/v1.0.0/nexpatch_app-1.0.0-py3-none-any.whl"
 ```
 
+## The agent's face (plan 049)
+
+An app is work an agent can hand off (infra plan 049, D345–D351): it gives
+the agents that use it its state, its guide, what each tool does and views of
+its results in the chat. All optional in contract 3; details:
+[CONTRACT.md, "The agent's face"](contract/CONTRACT.md#the-agents-face).
+
+```toml
+[[provides]]
+name = "make_post"
+description = "Start a post from a brief; answers at once with the job"
+effect = "change"                 # read, change or outside (only outside waits for a person)
+job = "post"                      # template jobs: the kind of job it starts
+view = "job"                      # the view the chat draws with the answer
+
+[agent]
+state = true                      # GET /_app/state and the tool `state`
+guide = "agent.md"                # short part (before a line ---): instructions; long part: tool `guide`
+
+[[views]]
+name = "job"
+layout = "job"                    # card, table, state, job or media; or template = "app/views/x.html"
+```
+
+| In the package | What |
+|---|---|
+| `@platform.state` | `fn()` returns the state (`summary`, `attention`, `counts`; a dict or `platform.State`); the kit adds `updated` and refuses one beyond the limits. A `jobs` app without one answers from its jobs |
+| `platform.job_tool(name, description, InModel, prepare=None)` | a provided tool that queues a job of the kind app.toml's `job` names and answers at once with `{"job", "state", "href"}` (`platform.JobStarted`); `prepare(data, call)` makes the job's input |
+| `platform.job_page("/posts/{id}")` | the job's page in the app (default `/jobs/{id}`), linked from a job tool's answer and `job_status` |
+| `@platform.job_result` | `fn(job)` returns what `job_status` adds to a finished job's `result` (a dict) |
+
+The kit serves `GET /_app/agent` for every contract 3 app, and the reserved
+tools `state`, `guide`, `job_status` (for views) and `job_cancel` where they
+apply. An app with an agent's face carries two more labels, `agent` and
+`views` (build arguments `APP_AGENT`, `APP_VIEWS`). `nexpatch-app check`
+checks agent.md (its limits, and that the image gets it) and warns on a
+provided tool without `effect`; `check --live` checks `/_app/agent`, the
+state and the reserved tools.
+
 ## The package
 
 | Module | What | Needs |
@@ -296,6 +335,7 @@ uv pip install --system "nexpatch-app[web] @ https://github.com/NexPatch/app-kit
 | `config` | read and check app.toml, the labels | standard library |
 | `platform` | `setup(app)` (`/_app/health/live`, `/_app/health/ready`, `/_app/metrics`, a contract 1 app's health path, `/.well-known/nexpatch-app`, contract 3's `/_app/tools` and `/_app/data/`, `/_kit/`, `/_brand/`, security headers, request metrics, request id, JSON logs); `add_check`, `metrics`; the signed-in person from the gate; database, volume, model relay, AgenticOS agents through the relay; `tool`, `call_tool`, `data_export`, `data_delete`; forms | `[web]` |
 | `tools` | what `platform` re-exports for contract 3's tools and data endpoints | `[web]` |
+| `agent` | what `platform` re-exports for the agent's face (plan 049): state, guide, reserved and job tools | `[web]` |
 | `crypto` | what `platform` re-exports to encrypt the app's own files with the data key (`DATA_KEY_FILE`): `encrypt`, `decrypt`, `write_encrypted`, `read_encrypted`; see [Encrypt the app's files](#encrypt-the-apps-files) | `[crypto]` |
 | `telemetry` | what `platform` re-exports for health, metrics and logs | `[web]` |
 | `db` | the app's SQL migrations, in order, once each | psycopg (the app's) |

@@ -173,6 +173,32 @@ def counts() -> dict[str, int]:
     return {state: n for state, n in rows}
 
 
+def attention(failed_within_hours: int, limit: int) -> tuple[dict[str, int], list[Job]]:
+    """For the app's state (infra plan 049, D346): the numbers of queued,
+    running and waiting jobs and of those that failed within the hours given,
+    and the jobs that need a person (waiting for review, failed within those
+    hours), oldest first, at most ``limit``."""
+    with platform.connect() as conn:
+        rows = conn.execute(
+            "SELECT state, count(*) FROM jobs"
+            " WHERE state IN ('queued', 'running', 'needs_review')"
+            "    OR (state = 'failed' AND finished_at > now() - make_interval(hours => %s))"
+            " GROUP BY state",
+            (failed_within_hours,),
+        ).fetchall()
+        needing = (
+            conn.cursor(row_factory=dict_row)
+            .execute(
+                "SELECT * FROM jobs WHERE state = 'needs_review'"
+                "    OR (state = 'failed' AND finished_at > now() - make_interval(hours => %s))"
+                " ORDER BY created_at LIMIT %s",
+                (failed_within_hours, limit),
+            )
+            .fetchall()
+        )
+    return {state: n for state, n in rows}, [Job.from_row(row) for row in needing]
+
+
 def get(job_id: UUID) -> Job | None:
     return _one("SELECT * FROM jobs WHERE id = %s", (job_id,))
 

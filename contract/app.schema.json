@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/NexPatch/app-kit/blob/main/contract/app.schema.json",
   "title": "NexPatch app contract v3 (and v2, v1): app.toml",
-  "description": "What every NexPatch app declares (infra plan 030, D203; contract 2: plan 036, D248, D249; contract 3: plan 037, D253-D258). The whole contract, endpoints included: contract/CONTRACT.md. A person grants access, needs, limits and tool uses in the installation's site.toml [[apps.app]]. nexpatch-app check implements these rules; app-kit's tests keep both in step.",
+  "description": "What every NexPatch app declares (infra plan 030, D203; contract 2: plan 036, D248, D249; contract 3: plan 037, D253-D258; the agent's face: plan 049, D345-D351). The whole contract, endpoints included: contract/CONTRACT.md. A person grants access, needs, limits and tool uses in the installation's site.toml [[apps.app]]. nexpatch-app check implements these rules; app-kit's tests keep both in step.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -158,7 +158,7 @@
       ]
     },
     "provides": {
-      "description": "Contract 3, container only (D256): the tools the app offers other apps and agents through the relay. The app serves their input and output schemas at GET /_app/tools and runs them at POST /_app/tools/<name>; both lists must name the same tools.",
+      "description": "Contract 3, container only (D256): the tools the app offers other apps and agents through the relay. The app serves their input and output schemas at GET /_app/tools and runs them at POST /_app/tools/<name>; both lists must name the same tools. Plan 049 adds effect, job and view; the names in RESERVED_TOOLS (state, guide, job_status, job_cancel) are the kit's own.",
       "type": "array",
       "maxItems": 20,
       "items": {
@@ -171,13 +171,39 @@
         "properties": {
           "name": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9_]{1,63}$"
+            "pattern": "^[a-z][a-z0-9_]{1,63}$",
+            "not": {
+              "enum": [
+                "state",
+                "guide",
+                "job_status",
+                "job_cancel"
+              ]
+            }
           },
           "description": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
             "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"
+          },
+          "effect": {
+            "description": "Plan 049 (D347): what a call does. read: nothing changes; change: the app's own data, which the app can undo; outside: something leaves our systems (a mail, a post, a payment, a file in Drive). Agents' bindings wait for a person on outside, and on a tool that does not say.",
+            "enum": [
+              "read",
+              "change",
+              "outside"
+            ]
+          },
+          "job": {
+            "description": "Plan 049 (D347), template jobs only: the kind of job the tool starts; the call answers at once with the job, and the kit adds the tools job_status and job_cancel.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "view": {
+            "description": "Plan 049 (D349): the name of a [[views]] entry, drawn in the chat with the tool's answer.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{1,39}$"
           }
         }
       }
@@ -294,6 +320,97 @@
           }
         }
       }
+    },
+    "agent": {
+      "description": "Contract 3, container only, optional (plan 049, D346, D348): what agents get besides the tools. state = true: the app answers GET /_app/state and the reserved tool state. guide: the path of agent.md; its short part (before the first line ---, at most 2,000 characters) is the MCP server's instructions, its long part (at most 50,000) the reserved tool guide.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "type": "boolean"
+        },
+        "guide": {
+          "type": "string",
+          "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9._/-]+\\.md$"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "guide"
+          ]
+        },
+        {
+          "required": [
+            "state"
+          ],
+          "properties": {
+            "state": {
+              "const": true
+            }
+          }
+        }
+      ]
+    },
+    "views": {
+      "description": "Contract 3, container only, optional (plan 049, D349): pages the chat draws with a tool's result (MCP Apps), from a kit layout or the app's own template. Served at GET /_app/views/<name> as one self-contained text/html;profile=mcp-app document of at most 512 KiB. The view with layout job is named job: job_status names it, and only its page may call job_status.",
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{1,39}$"
+          },
+          "layout": {
+            "enum": [
+              "card",
+              "table",
+              "state",
+              "job",
+              "media"
+            ]
+          },
+          "template": {
+            "type": "string",
+            "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9._/-]+\\.html$"
+          }
+        },
+        "oneOf": [
+          {
+            "required": [
+              "layout"
+            ]
+          },
+          {
+            "required": [
+              "template"
+            ]
+          }
+        ],
+        "if": {
+          "properties": {
+            "layout": {
+              "const": "job"
+            }
+          },
+          "required": [
+            "layout"
+          ]
+        },
+        "then": {
+          "properties": {
+            "name": {
+              "const": "job"
+            }
+          }
+        }
+      }
     }
   },
   "allOf": [
@@ -377,6 +494,16 @@
             {
               "required": [
                 "nav"
+              ]
+            },
+            {
+              "required": [
+                "agent"
+              ]
+            },
+            {
+              "required": [
+                "views"
               ]
             }
           ]
@@ -467,6 +594,16 @@
             {
               "required": [
                 "nav"
+              ]
+            },
+            {
+              "required": [
+                "agent"
+              ]
+            },
+            {
+              "required": [
+                "views"
               ]
             }
           ]
@@ -635,6 +772,33 @@
         "required": [
           "pages"
         ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "template": {
+            "not": {
+              "const": "jobs"
+            }
+          }
+        },
+        "required": [
+          "template"
+        ]
+      },
+      "then": {
+        "properties": {
+          "provides": {
+            "items": {
+              "not": {
+                "required": [
+                  "job"
+                ]
+              }
+            }
+          }
+        }
       }
     }
   ]

@@ -22,7 +22,8 @@ N is released (D253). A breaking change raises N and is a decision in a plan.
 Contents: [app.toml](#apptoml) · [The image's labels](#the-images-labels) ·
 [The /_app/ endpoints](#the-_app-endpoints) · [Sign-in headers](#sign-in-headers) ·
 [Logs](#logs) · [Brand tokens](#brand-tokens) · [Needs and grants](#needs-and-grants) ·
-[Provided tools](#provided-tools) · [Data rules](#data-rules) ·
+[Provided tools](#provided-tools) · [The agent's face](#the-agents-face) ·
+[Data rules](#data-rules) ·
 [Owner, tier and review](#owner-tier-and-review) · [Static apps](#static-apps) ·
 [Checks](#checks) · [Migrate](#migrate) · [Changelog](#changelog)
 
@@ -50,6 +51,16 @@ needs = ["database"]                  # container only
 [[provides]]                          # container only, optional, at most 20
 name = "list_offers"
 description = "Open offers"
+effect = "read"                       # optional (plan 049): read, change or outside
+view = "offers"                       # optional (plan 049): the view the chat draws
+
+[agent]                               # container only, optional (plan 049)
+state = true                          # GET /_app/state and the tool `state`
+guide = "agent.md"                    # instructions and the tool `guide`
+
+[[views]]                             # container only, optional, at most 20 (plan 049)
+name = "offers"
+layout = "table"                      # card, table, state, job or media; or template = "app/views/x.html"
 
 [data]
 personal = false
@@ -81,7 +92,8 @@ layout = "list"                       # page, list, form, detail or job
 | `port` | all | container | 1024–65535, default 8000 |
 | `health` | 1 only | container | a path (`/healthz`); contracts 2 and 3 refuse it (fixed endpoints) |
 | `needs` | all | container | any of `database`, `volume`, `model`, `agents` |
-| `[[provides]]` | 3 | container | see [Provided tools](#provided-tools) |
+| `[[provides]]` | 3 | container | see [Provided tools](#provided-tools); `effect`, `job` and `view` (optional): [The agent's face](#the-agents-face) |
+| `[agent]`, `[[views]]` | 3 (optional) | container | see [The agent's face](#the-agents-face) |
 | `[data]` | 3 (required) | all | see [Data rules](#data-rules) |
 | `[[pages]]`, `[nav]` | 3 (optional) | container | see [Pages and navigation](#pages-and-navigation) |
 | `audience`, `recipient`, `fields` | all | static | see [Static apps](#static-apps) |
@@ -107,8 +119,15 @@ arguments.
 | `tier`, `review_by` | 3 | as app.toml (apphost reads a missing `tier` as `internal`; `review_by` is required) |
 | `personal` | 3 | `true` or `false` (`[data] personal`); apphost reads a missing one as `false` |
 | `provides` | 3 | the names of `[[provides]]`, comma-separated in app.toml's order; empty for none |
+| `agent` | 3, with an agent's face | `state` and `guide`, those `[agent]` sets, comma-separated in that order; empty for none |
+| `views` | 3, with an agent's face | the names of `[[views]]`, comma-separated in app.toml's order; empty for none |
 | `kit` | all, from app-kit 1.14 | the nexpatch-app version the image runs (`nexpatch-app labels --kit`; app.yml adds it, not the Dockerfile) |
 | `warnings` | all, from app-kit 1.14 | the number of `nexpatch-app check` warnings at the build (app.yml) |
+
+`agent` and `views` (plan 049) are carried only by an app with an agent's face
+(`[agent]` or `[[views]]`), so an app without one keeps its Dockerfile; an app
+that gets one adds `APP_AGENT APP_VIEWS` to both `ARG` lines and the two
+labels. apphost reads a missing one as none.
 
 `kit` and `warnings` (plan 045, D315) are not app.toml's: they let apphost's
 `/_status/` show how far each app's kit is behind and how many warnings it
@@ -132,8 +151,12 @@ the request metrics.
 | `GET /_app/health/live` | 2, 3 (and 1 with the kit) | `200 {"status": "ok"}`; calls nothing (the image's `HEALTHCHECK`) |
 | `GET /_app/health/ready` | 2, 3 | `{"status": "ok"\|"degraded"\|"down", "checks": {"<name>": {"status", "ms", "detail"?}}, "version", "revision", "contract", "template"}`; 200 for ok and degraded, 503 for down |
 | `GET /_app/metrics` | 2, 3 | Prometheus text (`text/plain; version=0.0.4`) |
-| `GET /_app/tools` | 3 | `{"contract": 3, "app": "<id>", "tools": [{"name", "description", "input_schema", "output_schema"}]}`; an empty list when the app provides nothing |
+| `GET /_app/tools` | 3 | `{"contract": 3, "app": "<id>", "tools": [{"name", "description", "input_schema", "output_schema"}]}`; an empty list when the app provides nothing. From the kit of plan 049 a tool may also carry `effect`, `view`, `visibility` and `reserved` ([The agent's face](#the-agents-face)) |
 | `POST /_app/tools/<name>` | 3, per provided tool | see [Provided tools](#provided-tools) |
+| `GET /_app/agent` | 3, from the kit of plan 049 | `{"contract": 3, "app": "<id>", "instructions": "<agent.md's short part, or empty>", "guide": <bool>, "state": <bool>, "views": ["<name>", ...]}`; a kit from before answers 404 (no agent's face) |
+| `GET /_app/state` | 3, `[agent] state = true` | the app's state ([The agent's face](#the-agents-face)); 404 without `[agent] state` |
+| `GET /_app/views` | 3, with `[[views]]` | `{"views": [{"name", "layout"}]}` (`layout` is `"template"` for an app's own) |
+| `GET /_app/views/<name>` | 3, per view | `200 text/html;profile=mcp-app`: one self-contained document ([Views](#views)) |
 | `GET /_app/data/export?user=<email>` | 3, `personal = true` | `200 {"user": "<email>", "app": "<id>", "records": [...]}` |
 | `POST /_app/data/delete?user=<email>` | 3, `personal = true` | `200 {"user": "<email>", "deleted": <int>}` |
 | `GET /.well-known/nexpatch-app` | all | `{"contract", "id", "name", "owner", "kind", "template", "design", "version", "revision"}`; contract 3 adds `"tier", "review_by", "personal", "provides"` (the tool names of app.toml) |
@@ -375,6 +398,115 @@ The input model's and the output model's JSON Schemas are what
 `platform.ToolError(message, status)` raised in the tool with that status,
 and answers 500 when the output does not fit its model or the tool fails.
 
+## The agent's face
+
+Contract 3, container apps, optional (NexPatch/infra plan 049, D345–D351).
+**An app is work an agent can hand off**: its state and logic stay in the app,
+the agent brings judgement and the conversation, and the person sees the
+result in the chat. Besides its tools an app may give the agents that use it
+four things, all through the relay (the relay offers them at `/mcp/<app>`):
+
+| What | Declared in app.toml | The app serves |
+|---|---|---|
+| Its state: what waits, what runs, what needs a person | `[agent] state = true` | `GET /_app/state` and the reserved tool `state` |
+| Its guide: how to use it well | `[agent] guide = "agent.md"` | the short part as the MCP server's instructions (`GET /_app/agent`), the long part as the reserved tool `guide` |
+| What each tool does, and long work as jobs | `[[provides]]` `effect`, `job` | `effect` in `/_app/tools`; a job tool answers at once; the reserved tools `job_status` and `job_cancel` |
+| Views of its results in the chat | `[[views]]`, `[[provides]]` `view` | `GET /_app/views/<name>` |
+
+`GET /_app/agent` answers for every contract 3 container app of this kit,
+with or without an agent's face: apphost reads it at deploy.
+
+### State
+
+`GET /_app/state` and the tool `state` (no input) answer one shape:
+
+```json
+{
+  "summary": "Waiting for you: 2 · Running: 1",
+  "attention": [
+    {"title": "LinkedIn: Advent door 18", "why": "waits for review",
+     "href": "/posts/42", "since": "2026-12-18T08:10:00Z"}
+  ],
+  "counts": {"waiting": 2, "running": 1},
+  "updated": "2026-12-18T09:00:00Z"
+}
+```
+
+| Key | Rule |
+|---|---|
+| `summary` | one line, 1 to 200 characters, in the installation's language |
+| `attention` | what needs a person, at most 20, oldest first: `title` (1 to 120 characters, one line), `why` (at most 120), `href` (a path of the app), `since` (a time, optional) |
+| `counts` | at most 10 named numbers (`a-z 0-9 _`), none below 0 |
+| `updated` | when the state was read; the kit adds it |
+
+- A `jobs` app gets it from the kit without code of its own: the jobs that
+  wait for review and those that failed in the last 24 hours, and the counts
+  `waiting`, `running`, `queued` and `failed`. Any app may answer its own with
+  `@platform.state` (a function returning a dict of these keys); the kit
+  refuses an answer beyond the limits (500, and the log says why).
+- **No personal data** while the relay cannot tell which person an agent's
+  call is for (plan 049, D350): titles of work, never details about people.
+
+### Guide
+
+`[agent] guide` names a Markdown file in the app's folder (`agent.md`). The
+**short part**, before the first line that is exactly `---`, is 1 to 2,000
+characters: what the app is for, when to use which tool, its rules. The relay
+serves it as the MCP server's instructions, so every agent bound to the app
+reads it with the tools. The **long part**, after that line, is at most
+50,000 characters: procedures and examples, returned by the reserved tool
+`guide` (`{"guide": "<the long part>"}`) when an agent needs it. The file is
+released with the app: a tool and the text that explains it change together.
+A file outside `app/` must reach the image (the Dockerfile copies it).
+
+### Effect, jobs and reserved tools
+
+`[[provides]]` takes three optional keys:
+
+| Key | Rule |
+|---|---|
+| `effect` | `read` (nothing changes), `change` (the app's own data, which the app can undo) or `outside` (something leaves our systems: a mail, a post, a payment, a file in Drive). The relay passes it on as MCP annotations; an agent's binding waits for a person on `outside`, and on a tool that does not say (`check` warns about one). Whether it is honest is part of the review |
+| `job` | template `jobs` only: the kind of job the tool starts (`platform.job_tool`). The call checks the input, queues the job and answers at once with `{"job": "<uuid>", "state": "queued", "href": "<the job's page>"}`; no tool call takes longer than the relay's 30 seconds |
+| `view` | the name of a `[[views]]` entry: the chat draws it with the tool's answer |
+
+The kit serves its own tools, listed in `/_app/tools` with `"reserved": true`
+and only where they apply; an app's `[[provides]]` never takes their names,
+and they are not in the label `provides`:
+
+| Tool | When | Input → output | `effect` |
+|---|---|---|---|
+| `state` | `[agent] state = true` | `{}` → the state | `read` |
+| `guide` | agent.md has a long part | `{}` → `{"guide"}` | `read` |
+| `job_status` | a tool has `job` | `{"job": "<uuid>"}` → `{"job", "kind", "title", "state", "step", "steps": [{"name", "state"}], "typical": [low, high] \| null, "result", "href", "updated"}`. With a view named `job`: `view: "job"` and `visibility: ["app"]` (the job's page follows it, the model does not); without one, neither (the model may ask) | `read` |
+| `job_cancel` | a tool has `job` | `{"job"}` → `{"job", "state": "cancelled" \| "stopping"}`; 404 unknown, 409 neither queued nor running | `change` |
+
+`result` is null until the job ends: then `{"files": [...]}` and what the
+app adds with `@platform.job_result`, or `{"failure": "<the text a person
+reads>"}`. A job's input and log are never in it. `platform.job_page("/posts/{id}")`
+sets the job's page (default `/jobs/{id}`).
+
+A tool's entry in `/_app/tools` carries `effect` and `view` as app.toml
+declares them, and the reserved ones also `visibility` and `reserved`.
+
+### Views
+
+`[[views]]` declares what the chat draws with a tool's result (the MCP Apps
+extension, as AgenticOS draws it): `name` (`^[a-z][a-z0-9_-]{1,39}$`, unique)
+and exactly one of `layout` (`card`, `table`, `state`, `job` or `media`) and
+`template` (an HTML file in the app's folder). At most 20. The view with
+layout `job` is named `job`: a page may call a tool only when that tool's view
+is the page's own (the relay and the chat hold it so), and `job_status` names
+the view `job`. A job tool says `view = "job"`.
+
+`GET /_app/views/<name>` answers `text/html;profile=mcp-app`: **one
+self-contained document of at most 512 KiB** that loads nothing from
+elsewhere (the chat runs it in a sandbox with no network). It holds exactly
+one `<style data-np-tokens>` with the kit's fallback tokens, which the relay
+replaces with the installation's. It draws the tool's `structuredContent`,
+sets data only as text (never as HTML), follows the chat's light or dark
+theme (`data-theme`) and ends with a link into the app. The relay names it
+`ui://<app>/<name>` on each tool whose `view` it is.
+
 ## Data rules
 
 Contract 3 (D258): `[data]` is required.
@@ -430,8 +562,8 @@ elsewhere and its form's `data-app` is the app's id. Contract 3's `tier`,
 
 | Check | What it refuses |
 |---|---|
-| `nexpatch-app check [DIR]` | an app.toml that breaks the schema; missing files; a Dockerfile without the labels or the build check; contract 1 after 2027-03-31; a `review_by` that has passed or is more than 183 days ahead; `personal = true` without the data handlers in `app/`; for contract 3 an app that breaks [the style kit](#the-style-kit). Warns on contracts 1 and 2 (and on their style) |
-| `nexpatch-app check --live URL [DIR]` | a running app whose endpoints, metrics or well-known break the contract; for contract 3 also a `/_app/tools` that names other tools than app.toml (DIR's, else the current folder's, else well-known's `provides`), a tool without object schemas, an unknown tool not answered 404, a body that is not JSON not answered 400, and missing or wrong data endpoints when `personal = true` |
+| `nexpatch-app check [DIR]` | an app.toml that breaks the schema; missing files; a Dockerfile without the labels or the build check; contract 1 after 2027-03-31; a `review_by` that has passed or is more than 183 days ahead; `personal = true` without the data handlers in `app/`; for contract 3 an app that breaks [the style kit](#the-style-kit); a missing or too long agent.md or view template, or one the image does not get. Warns on contracts 1 and 2 (and on their style), and on a provided tool without `effect` |
+| `nexpatch-app check --live URL [DIR]` | a running app whose endpoints, metrics or well-known break the contract; for contract 3 also a `/_app/tools` that names other tools than app.toml (DIR's, else the current folder's, else well-known's `provides`), a tool without object schemas, an unknown tool not answered 404, a body that is not JSON not answered 400, and missing or wrong data endpoints when `personal = true`; from plan 049 also a `/_app/agent` that differs from app.toml, a state that breaks its shape, a missing reserved tool, and a tool whose `effect` or `view` differs from app.toml |
 | app-kit's canary (D254) | a kit release that breaks the templates or the canary apps: `v1` moves only when all pass |
 | apphost `deploy_app` | an image without the contract labels, a digest not from the `image` check run, an app not in `[[apps.app]]`, a contract it no longer accepts, missing data endpoints |
 | Nightly drift check | an app not on `app.yml@v1`, an owner who left, a passed `review_by`, a grant to a tool nobody provides |
@@ -458,6 +590,18 @@ elsewhere and its form's `data-app` is the app's id. Contract 3's `tier`,
 then the steps above.
 
 ## Changelog
+
+### Apps for agents (plan 049, D345–D351, additive)
+
+- [The agent's face](#the-agents-face): optional `[agent]` (`state`,
+  `guide`) and `[[views]]`; `effect`, `job` and `view` in `[[provides]]`.
+- `GET /_app/agent`, `GET /_app/state`, `GET /_app/views`,
+  `GET /_app/views/<name>`; the reserved tools `state`, `guide`, `job_status`
+  and `job_cancel`; `effect`, `view`, `visibility` and `reserved` in the
+  listing of `/_app/tools`.
+- The labels `agent` and `views`, only for an app with an agent's face.
+- `check` and `check --live` cover them; a provided tool without `effect` is
+  a warning. No new contract: all of it is optional in 3.
 
 ### One frame (app-kit 1.14.0, plan 045, D309–D316, additive)
 
