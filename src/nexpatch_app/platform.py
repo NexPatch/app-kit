@@ -547,17 +547,162 @@ def database_url() -> str:
     return _secret_file("DATABASE_URL_FILE", "database")
 
 
-def connect() -> psycopg.Connection:
-    """A new connection to the app's database. Use it as a context manager:
+# Connections are kept for the next ``with platform.connect()`` instead of
+# being opened (TCP and password exchange) for every query: a page with an
+# agent panel runs dozens of short queries. At most DB_IDLE_CONNECTIONS
+# (default 4) wait idle; there is no upper limit on those in use, so nothing
+# ever waits for a connection. One idle longer than DB_CHECK_AFTER_SECONDS is
+# checked before use (the database may have restarted), one idle longer than
+# DB_IDLE_SECONDS or older than DB_MAX_AGE_SECONDS is closed.
+DB_IDLE_CONNECTIONS = 4
+DB_CHECK_AFTER_SECONDS = 30.0
+DB_IDLE_SECONDS = 300.0
+DB_MAX_AGE_SECONDS = 1800.0
+DB_CONNECTIONS_OPENED = metrics.counter(
+    "app_db_connections_opened_total", "Connections opened to the app's database"
+)
+
+
+class _Idle:
+    """The idle connections, per database URL and process."""
+
+    def __init__(self) -> None:
+        import threading
+
+        self._lock = threading.Lock()
+        self._pid = os.getpid()
+        # url -> [(connection, opened_at, idle_since)], the latest returned last
+        self._idle: dict[str, list[tuple[Any, float, float]]] = {}
+
+    def _mine(self) -> None:
+        # A forked process must not share its parent's sockets: forget them.
+        if self._pid != os.getpid():
+            self._pid, self._idle = os.getpid(), {}
+
+    def take(self, url: str):
+        """An idle connection that still works, else a new one; and when it was opened."""
+        import psycopg
+
+        now = time.monotonic()
+        while True:
+            with self._lock:
+                self._mine()
+                stack = self._idle.get(url) or []
+                entry = stack.pop() if stack else None
+            if entry is None:
+                break
+            conn, opened, since = entry
+            if conn.closed or now - since > DB_IDLE_SECONDS or now - opened > DB_MAX_AGE_SECONDS:
+                conn.close()
+                continue
+            if now - since > DB_CHECK_AFTER_SECONDS:
+                try:
+                    conn.execute("SELECT 1")
+                    conn.rollback()
+                except psycopg.Error:
+                    conn.close()
+                    continue
+            return conn, opened
+        DB_CONNECTIONS_OPENED.inc()
+        return psycopg.connect(url), now
+
+    def give_back(self, url: str, conn, opened: float) -> None:
+        """Keep a connection whose transaction ended, or close it."""
+        from psycopg import pq
+        from psycopg.rows import tuple_row
+
+        now = time.monotonic()
+        usable = (
+            not conn.closed
+            and not conn.broken
+            and conn.info.transaction_status == pq.TransactionStatus.IDLE
+            and now - opened < DB_MAX_AGE_SECONDS
+        )
+        if usable:
+            # What a block may have changed on the connection goes back to the default.
+            conn.row_factory = tuple_row
+            conn.autocommit = False
+            with self._lock:
+                self._mine()
+                stack = self._idle.setdefault(url, [])
+                if len(stack) < _idle_limit():
+                    stack.append((conn, opened, now))
+                    return
+        conn.close()
+
+    def close_all(self) -> None:
+        with self._lock:
+            idle, self._idle = self._idle, {}
+        for stack in idle.values():
+            for conn, _, _ in stack:
+                conn.close()
+
+
+def _idle_limit() -> int:
+    try:
+        return max(int(os.environ.get("DB_IDLE_CONNECTIONS") or DB_IDLE_CONNECTIONS), 0)
+    except ValueError:
+        return DB_IDLE_CONNECTIONS
+
+
+_IDLE = _Idle()
+
+
+class _Connection:
+    """``with platform.connect() as conn``: one transaction on a connection
+    of the app's database, as with psycopg's own: the block's end commits,
+    an exception rolls back. The connection is then kept for the next block
+    instead of closed."""
+
+    def __init__(self, url: str) -> None:
+        self._url = url
+        self._conn = None
+        self._opened = 0.0
+
+    def __enter__(self) -> psycopg.Connection:
+        self._conn, self._opened = _IDLE.take(self._url)
+        return self._conn
+
+    def __exit__(self, kind, value, traceback) -> bool:
+        conn, self._conn = self._conn, None
+        if conn is None or conn.closed:  # closed in the block: nothing to end or keep
+            return False
+        if kind is not None:
+            try:
+                conn.rollback()
+            except Exception:  # noqa: BLE001 - the block's own exception is the one to raise
+                conn.close()
+                return False
+            _IDLE.give_back(self._url, conn, self._opened)
+            return False
+        try:
+            conn.commit()
+        except BaseException:
+            conn.close()
+            raise
+        _IDLE.give_back(self._url, conn, self._opened)
+        return False
+
+
+def connect() -> _Connection:
+    """A connection to the app's database for one transaction. Use it as a
+    context manager:
 
         with platform.connect() as conn:
             rows = conn.execute("SELECT ... WHERE id = %s", (item_id,)).fetchall()
 
-    Leaving the ``with`` block commits (or rolls back on an exception) and closes.
-    """
-    import psycopg
+    Leaving the ``with`` block commits (or rolls back on an exception), as
+    psycopg's own connection does; the connection is then kept for the next
+    block (a few idle ones at most) instead of closed, so a page of many
+    short queries does not open a connection for each. Change nothing on
+    the connection that should outlive the block (``SET`` without ``LOCAL``,
+    ``LISTEN``, a prepared statement by hand)."""
+    return _Connection(database_url())
 
-    return psycopg.connect(database_url())
+
+def close_connections() -> None:
+    """Close the idle connections (tests, and a process about to end)."""
+    _IDLE.close_all()
 
 
 # --- volume ------------------------------------------------------------------

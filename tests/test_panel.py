@@ -464,3 +464,23 @@ def test_a_broken_extra_never_breaks_the_panel(monkeypatch, caplog):
     platform.state_extra(broken)
     assert [w.title for w in panel._waiting(pages.Words())] == ["Draft 18"]
     assert "state_extra failed" in caplog.text
+
+
+def test_more_than_three_waiting_go_behind_a_summary(monkeypatch, panel_agents):
+    """The panel keeps "now" and the ask box in view: three waiting items,
+    the rest behind "N more" (UX L3)."""
+    waiting = [
+        panel.Waiting(f"Post {n}", "waits for review", f"/jobs/{n}", None, "needs")
+        for n in range(1, 6)
+    ]
+    real = panel.agent_now
+    monkeypatch.setattr(
+        panel,
+        "agent_now",
+        lambda **kw: panel.AgentNow(real(**kw).agent, [], waiting),
+    )
+    html = _page(monkeypatch, about="job:7")
+    shown, more = html.split('<details class="np-agent-more">')
+    assert all(f">Post {n}</a>" in shown for n in (1, 2, 3)) and ">Post 4</a>" not in shown
+    assert '<summary class="small">2 more</summary>' in more
+    assert ">Post 4</a>" in more and ">Post 5</a>" in more

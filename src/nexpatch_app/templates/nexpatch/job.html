@@ -33,7 +33,7 @@
 {% block panel %}{{ agent_panel(about | default("job:" ~ job.id), inside=True) }}{% endblock %}
 {% block panel_bar %}{{ agent_bar(about | default("job:" ~ job.id)) }}{% endblock %}
 {% block work %}
-  <p class="np-job-status muted small">{{ say.job_started_by.format(who=job.created_by, when=job.created_at | when) }}</p>
+  <p class="np-job-status muted small">{{ say.job_started_by.format(who=job.created_by | who, when=job.created_at | when) }}</p>
 
   {% if working %}
     {%- set total = job.steps | length %}

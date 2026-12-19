@@ -49,6 +49,11 @@
 
 {#- The agent's states as badges: needs you first (it never moves), then
     working (its ring turns). -#}
+{%- macro _waiting_item(w) -%}
+      <li class="np-agent-item np-agent-item-{{ w.state }}"><a href="{{ w.href or '/' }}">{{ w.title }}</a>
+        <span class="muted small">{{ w.why }}{% if w.since %} · {{ w.since | when }}{% endif %}</span></li>
+{%- endmacro -%}
+
 {%- macro _states(now) -%}
 <span class="np-agent-states">
   {%- if now.waiting %}{{ state_badge("needs") }}{% endif -%}
@@ -163,12 +168,19 @@
   {%- if p.now.waiting %}
   <section class="np-agent-part np-agent-waits">
     <h3 class="label">{{ say.agent_waits }} <span class="num">{{ p.now.waiting | length }}</span></h3>
+    {#- The first three; the rest behind a summary, so "now" and the ask box
+        stay in view (UX L3). -#}
     <ul class="np-agent-list">
-      {%- for w in p.now.waiting %}
-      <li class="np-agent-item np-agent-item-{{ w.state }}"><a href="{{ w.href or '/' }}">{{ w.title }}</a>
-        <span class="muted small">{{ w.why }}{% if w.since %} · {{ w.since | when }}{% endif %}</span></li>
-      {%- endfor %}
+      {%- for w in p.now.waiting[:3] %}{{ _waiting_item(w) }}{% endfor %}
     </ul>
+    {%- if p.now.waiting | length > 3 %}
+    <details class="np-agent-more">
+      <summary class="small">{{ say.agent_waits_more.format(n=p.now.waiting | length - 3) }}</summary>
+      <ul class="np-agent-list">
+        {%- for w in p.now.waiting[3:] %}{{ _waiting_item(w) }}{% endfor %}
+      </ul>
+    </details>
+    {%- endif %}
   </section>
   {%- endif %}
   <section class="np-agent-part">
