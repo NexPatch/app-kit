@@ -258,6 +258,59 @@ def test_a_failed_job_says_why_in_words_and_starts_again(monkeypatch):
     assert "Das Angebot ist zu lang." in worded
 
 
+def test_a_failed_job_can_be_dismissed(monkeypatch):
+    """Fabian 2026-12-19: a failure nobody will start again kept the agent on
+    "Needs you". Dismiss sits beside Start again and says what it does."""
+    job = a_job(state="failed")
+    html = page(monkeypatch, job)
+    assert f'action="/_kit/jobs/{job.id}/dismiss" data-np-busy' in html
+    assert 'class="secondary" aria-describedby="np-job-dismiss-hint"' in html
+    assert "it stays failed here but no longer waits for anyone." in html
+    gone = a_job(
+        state="failed",
+        dismissed_at=datetime(2026, 12, 19, 16, 0, tzinfo=UTC),
+        dismissed_by="ben@nexpatch.ai",
+    )
+    html = page(monkeypatch, gone, "de")
+    assert "/dismiss" not in html and "Erneut starten" in html
+    assert "Ausgeblendet von Ben, 19.12.2026, 17:00: Es wartet auf niemanden mehr." in html
+
+
+def test_dismiss_is_a_route_of_every_app_with_a_database(monkeypatch):
+    from nexpatch_app import config as appconfig
+    from nexpatch_app import platform
+    from nexpatch_app.jobs import queue
+    from tests.test_config import CONTAINER_V2, PANEL_V3
+
+    job = a_job(state="failed")
+    calls = []
+    monkeypatch.setattr(queue, "get", lambda job_id: job if job_id == job.id else None)
+    monkeypatch.setattr(queue, "dismiss", lambda job_id, by: calls.append((job_id, by)) or True)
+
+    def client(config):
+        app = FastAPI()
+        platform.setup(app, config=appconfig.parse(config), log_json=False)
+        return TestClient(app)
+
+    with_db = client(PANEL_V3)
+    path = f"/_kit/jobs/{job.id}/dismiss"
+    signed_out = with_db.post(path, data={"job": "x"}, headers={"accept": "text/html"})
+    assert signed_out.status_code == 401 and "<h1>Please sign in</h1>" in signed_out.text
+    head = {"x-auth-request-user": "ben", "x-auth-request-email": "ben@nexpatch.ai"}
+    done = with_db.post(path, data={"job": "x"}, headers=head, follow_redirects=False)
+    assert done.status_code == 303 and done.headers["location"] == f"/jobs/{job.id}"
+    assert calls == [(job.id, "ben@nexpatch.ai")]  # as created_by: the page shows "Ben"
+    other = with_db.post(
+        f"/_kit/jobs/{uuid.uuid4()}/dismiss",
+        data={"job": "x"},
+        headers=head,
+        follow_redirects=False,
+    )
+    assert other.status_code == 404
+    without = client(CONTAINER_V2)  # no database
+    assert without.post(path, data={"job": "x"}, headers=head).status_code in (404, 405)
+
+
 def test_the_jobs_files_link_to_the_app(monkeypatch):
     job = a_job(state="done")
     html = page(monkeypatch, job, files=["result.txt"], files_url="/x/")
