@@ -211,6 +211,9 @@ def setup(
       ``POST /_kit/agent/ask``, ``POST /_kit/agent/cancel`` and
       ``GET /_kit/agent/thread`` and the kit's job ``agent_ask``
       (``nexpatch_app.panel``);
+    - with ``database`` in ``needs``, ``POST /_kit/jobs/<id>/dismiss``: a
+      person dismisses a failed job, which then waits for nobody
+      (``nexpatch_app.jobs.web``);
     - the design kit's files under ``/_kit/`` (``design.templates()`` links them);
     - the fallback brand under ``/_brand/`` (tokens.css, logos), generated from
       NexPatch's brand: in production apphost answers ``/_brand/`` with the
@@ -268,6 +271,10 @@ def setup(
             from nexpatch_app import panel as _panel
 
             _panel.mount(app, config, words)
+    if config.kind == "container" and "database" in config.needs:
+        from nexpatch_app.jobs import web as _jobs_web
+
+        _jobs_web.mount(app)
     app.add_exception_handler(StarletteHTTPException, _error_handler(words, config))
     app.mount(KIT_PATH, StaticFiles(directory=KIT_DIR), name="nexpatch-kit")
     app.mount(BRAND_PATH, StaticFiles(directory=BRAND_DIR), name="nexpatch-brand")
@@ -290,9 +297,10 @@ def setup(
 # --- error pages for people (plan 042, F4) ----------------------------------
 
 # Routes that machines call: their errors stay JSON. The agent panel's forms
-# (/_kit/agent/, plan 051) are a person's: their errors are pages.
+# (/_kit/agent/, plan 051) and a job's Dismiss (/_kit/jobs/) are a person's:
+# their errors are pages.
 MACHINE_PATHS = ("/_app/", "/api/", "/_kit/", "/_brand/", "/static/", "/.well-known/")
-PERSON_PATHS = ("/_kit/agent/",)
+PERSON_PATHS = ("/_kit/agent/", "/_kit/jobs/")
 
 
 class PageError(HTTPException):
