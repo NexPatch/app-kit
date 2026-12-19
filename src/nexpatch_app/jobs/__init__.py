@@ -14,6 +14,7 @@ app's, ``needs = ["database", "volume"]``).
 | ``retry(job_id, created_by)`` | a failed job again, same kind and input; the new id, or None |
 | ``get(id)``, ``recent(kinds=None)``, ``files(job)``, ``approve(id, conn=None)``, ``counts()`` | read and approve; ``recent`` lists the ones that need a person first, ``kinds`` filters in the database; ``approve`` with ``conn`` in the app's transaction |
 | ``supersede(id, conn=None)`` | a person asked for a new version: a job waiting for review, or failed, ends ``cancelled`` and waits for nobody (with ``conn`` in the transaction that starts the new one); False otherwise |
+| ``dismiss(id, by, conn=None)`` | a person dismisses a failed job they will not start again: it stays ``failed`` but waits for nobody (the agent's "Waits for you", the app's state); the job page's *Dismiss* posts to ``/_kit/jobs/<id>/dismiss`` (``jobs.web``, every app with ``database``); False when it did not fail or was dismissed already |
 | ``cancel(id)`` | a person stops a job: "cancelled" at once when queued, "stopping" when running (it ends ``cancelled`` before its next step, its result not offered), None otherwise |
 | ``cancel_requested(id)`` | for a long step that can stop in between |
 | ``typical(kind)`` | how long the kind usually runs, ``(low, high)`` seconds from its last runs, or None: the job page's time range |
@@ -61,6 +62,7 @@ from nexpatch_app.jobs.queue import (
     cancel,
     cancel_requested,
     counts,
+    dismiss,
     files,
     get,
     recent,
@@ -91,6 +93,7 @@ __all__ = [
     "cancel_requested",
     "counts",
     "create",
+    "dismiss",
     "files",
     "get",
     "kinds",

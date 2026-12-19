@@ -21,6 +21,7 @@ KIT_MIGRATIONS = [
     "0002_jobs_cancel.sql",
     "0003_jobs_agent_messages.sql",
     "0004_jobs_wake.sql",
+    "0006_jobs_dismissed.sql",
 ]
 
 
@@ -346,3 +347,23 @@ def test_a_superseded_job_waits_for_nobody(queue_db):
     assert jobs.queue.attention(24, 20)[1] == []
     queued = jobs.create("offer", {"text": "b"}, "anna")
     assert not jobs.supersede(queued)  # still to run: a person cancels that instead
+
+
+def test_a_dismissed_failure_waits_for_nobody(queue_db):
+    """Fabian 2026-12-19: old failures kept the agent on "Needs you" with no way
+    to clear them. Dismissed, a failure stays failed but leaves the attention."""
+    failed = jobs.create("offer", {"text": "a"}, "anna")
+    with platform.connect() as conn:
+        conn.execute(
+            "UPDATE jobs SET state = 'failed', finished_at = now() WHERE id = %s", (failed,)
+        )
+    assert [j.id for j in jobs.queue.attention(24, 20)[1]] == [failed]
+    assert jobs.dismiss(failed, "Ben")
+    assert not jobs.dismiss(failed, "Anna")  # once; the first one stays
+    job = jobs.get(failed)
+    assert (job.state, job.dismissed_by) == ("failed", "Ben") and job.dismissed_at
+    counts, needing = jobs.queue.attention(24, 20)
+    assert needing == [] and "failed" not in counts
+    assert jobs.get(failed).id in [j.id for j in jobs.recent()]  # still listed
+    queued = jobs.create("offer", {"text": "b"}, "anna")
+    assert not jobs.dismiss(queued, "Ben")  # only a failure is dismissed

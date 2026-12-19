@@ -10,7 +10,9 @@
     job_title (default the kit's word), retry_url and files_url (defaults
     /jobs/<id>/retry and /jobs/<id>/files/), typical (jobs.typical(job.kind):
     "This usually takes 2–4 minutes") and cancel_url (a POST route calling
-    jobs.cancel: the button "Cancel job" while it works). A step's name shows
+    jobs.cancel: the button "Cancel job" while it works). A failed job also
+    gets *Dismiss* (POST /_kit/jobs/<id>/dismiss, jobs.dismiss: it stays
+    failed but waits for nobody). A step's name shows
     as the word "step_<name>" when the app has one.
 
     The page is a workspace (nexpatch/layouts/workspace.html, plan 051 D366):
@@ -63,10 +65,23 @@
     <div class="card np-job-failed">
       <p class="error">{{ say[job.failure] if job.failure and job.failure in say else say.job_failed_text }}</p>
       {% if user %}
-        <form method="post" action="{{ retry_url or ('/jobs/' ~ job.id ~ '/retry') }}" data-np-busy>
-          <button type="submit" data-np-busy-label="{{ say.starting }}">{{ say.retry }}</button>
-        </form>
+        <div class="np-actions">
+          <form method="post" action="{{ retry_url or ('/jobs/' ~ job.id ~ '/retry') }}" data-np-busy>
+            <button type="submit" data-np-busy-label="{{ say.starting }}">{{ say.retry }}</button>
+          </form>
+          {%- if not job.dismissed_at %}
+          <form method="post" action="/_kit/jobs/{{ job.id }}/dismiss" data-np-busy>
+            <input type="hidden" name="job" value="{{ job.id }}">
+            <button type="submit" class="secondary" aria-describedby="np-job-dismiss-hint" data-np-busy-label="{{ say.job_dismissing }}">{{ say.job_dismiss }}</button>
+          </form>
+          {%- endif %}
+        </div>
       {% endif %}
+      {%- if job.dismissed_at %}
+      <p class="muted small">{{ say.job_dismissed_text.format(who=job.dismissed_by | who, when=job.dismissed_at | when) }}</p>
+      {%- elif user %}
+      <p class="muted small" id="np-job-dismiss-hint">{{ say.job_dismiss_hint }}</p>
+      {%- endif %}
     </div>
   {% endif %}
 
