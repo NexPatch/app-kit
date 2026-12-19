@@ -224,3 +224,33 @@ def test_read_form_refuses_large_bodies():
         headers={"content-type": "application/x-www-form-urlencoded"},
     )
     assert response.status_code == 413
+
+
+def test_drain_stops_taking_jobs_and_says_what_still_runs(client, monkeypatch):
+    """infra#1396: apphost drains the old slot after a deploy's switch."""
+    from nexpatch_app.jobs import worker
+
+    monkeypatch.setattr(worker, "_DRAINING", __import__("threading").Event())
+    busy = worker.Worker()
+    busy.running.add("job-1")
+    assert client.get("/_app/health/drain").json() == {"draining": False, "running": 1}
+    assert client.post("/_app/health/drain").json() == {"draining": True, "running": 1}
+    assert worker.draining()
+    busy.running.clear()
+    assert client.get("/_app/health/drain").json() == {"draining": True, "running": 0}
+
+
+def test_drain_is_refused_through_the_gate(client, monkeypatch):
+    from nexpatch_app.jobs import worker
+
+    monkeypatch.setattr(worker, "_DRAINING", __import__("threading").Event())
+    response = client.post(
+        "/_app/health/drain", headers={"X-Auth-Request-Email": "anna@nexpatch.ai"}
+    )
+    assert response.status_code == 404 and not worker.draining()
+
+
+def test_no_drain_route_without_a_database():
+    app = FastAPI()
+    platform.setup(app, config=appconfig.parse(CONTAINER | {"needs": ["model"]}))
+    assert TestClient(app).post("/_app/health/drain").status_code == 404

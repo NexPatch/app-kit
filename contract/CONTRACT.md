@@ -165,6 +165,7 @@ the request metrics.
 | `GET /_app/health/live` | 2, 3 (and 1 with the kit) | `200 {"status": "ok"}`; calls nothing (the image's `HEALTHCHECK`) |
 | `GET /_app/health/ready` | 2, 3 | `{"status": "ok"\|"degraded"\|"down", "checks": {"<name>": {"status", "ms", "detail"?}}, "version", "revision", "contract", "template"}`; 200 for ok and degraded, 503 for down |
 | `GET /_app/metrics` | 2, 3 | Prometheus text (`text/plain; version=0.0.4`) |
+| `GET`, `POST /_app/health/drain` | 2, 3 with `database`, from the kit of infra#1396 | `{"draining": <bool>, "running": <n>}`. `POST`: this process's workers claim no new job; the jobs running finish and keep their heartbeat. apphost posts it to the old slot after a deploy's switch and stops that container when `running` is 0 (or after its limit); a kit from before answers 404 and is stopped at once. 404 for a request through the gate |
 | `GET /_app/tools` | 3 | `{"contract": 3, "app": "<id>", "tools": [{"name", "description", "input_schema", "output_schema"}]}`; an empty list when the app provides nothing. From the kit of plan 049 a tool may also carry `effect`, `view`, `visibility` and `reserved` ([The agent's face](#the-agents-face)) |
 | `POST /_app/tools/<name>` | 3, per provided tool | see [Provided tools](#provided-tools) |
 | `GET /_app/agent` | 3, from the kit of plan 049 | `{"contract": 3, "app": "<id>", "instructions": "<agent.md's short part, or empty>", "guide": <bool>, "state": <bool>, "views": ["<name>", ...]}`; a kit from before answers 404 (no agent's face) |
