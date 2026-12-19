@@ -151,7 +151,7 @@
 
 {#- The panel's content. data-np-state is the agent's: needs (something
     waits for a person), working, or idle. -#}
-{%- macro _content(p, about) -%}
+{%- macro _content(p, about, waits=True) -%}
 {%- set a = p.agent -%}
 <div class="np-agent-in" data-np-agent data-np-state="{{ 'needs' if p.now.waiting else ('working' if p.now.working else 'idle') }}" data-np-agent-thread-url="{{ p.thread_url }}">
   <div class="np-agent-who">
@@ -165,7 +165,7 @@
   {%- if p.others %}
   <p class="np-agent-team"><span class="label">{{ say.agent_with }}</span>{% for o in p.others %}{{ agent_face(o, "small") }}{% endfor %}</p>
   {%- endif %}
-  {%- if p.now.waiting %}
+  {%- if waits and p.now.waiting %}
   <section class="np-agent-part np-agent-waits">
     <h3 class="label">{{ say.agent_waits }} <span class="num">{{ p.now.waiting | length }}</span></h3>
     {#- The first three; the rest behind a summary, so "now" and the ask box
@@ -211,16 +211,18 @@
     the work; otherwise a bar that opens it over the page (the browser's
     popover: Escape and a tap outside close it; no script needed), as the
     workspace layout's panel does. inside=True: only the content, for a
-    panel the page already has (the workspace layout's block panel). -#}
-{%- macro agent_panel(about=None, inside=False) -%}
+    panel the page already has (the workspace layout's block panel).
+    waits=False: without "waits for you", for a page that lists it itself
+    (an overview); the states and the bar still say it. -#}
+{%- macro agent_panel(about=None, inside=False, waits=True) -%}
 {%- set p = agent_panel_data(about) -%}
 {%- if p -%}
 {%- if inside -%}
-{{ _content(p, about) }}
+{{ _content(p, about, waits) }}
 {%- else -%}
 <aside class="np-agent" id="np-agent" popover aria-label="{{ say.agent_panel_label | replace('{agent}', p.agent.name) }}">
   <button type="button" class="np-agent-close secondary" popovertarget="np-agent" popovertargetaction="hide">{{ say.agent_close }}</button>
-  {{ _content(p, about) }}
+  {{ _content(p, about, waits) }}
 </aside>
 <button type="button" class="np-agent-bar" popovertarget="np-agent">{{ _bar(p) }}</button>
 {%- endif -%}
@@ -236,8 +238,8 @@
 {#- The page's work with the panel beside it, for any layout (the workspace
     layout of plan 051 draws the panel by itself). Without the panel only
     the work, as if the call were not there. -#}
-{%- macro with_agent(about=None) -%}
-{%- set panel = agent_panel(about) -%}
+{%- macro with_agent(about=None, waits=True) -%}
+{%- set panel = agent_panel(about, waits=waits) -%}
 {%- if panel | trim -%}
 <div class="np-agent-beside">
   <div class="np-agent-split np-agent-on">
