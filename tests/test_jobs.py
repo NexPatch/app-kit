@@ -212,6 +212,11 @@ def test_the_job_page_is_a_workspace(monkeypatch):
     assert '<section class="card"><p>The offer</p></section>' in html
 
 
+def test_the_job_page_names_who_started_it(monkeypatch):
+    html = page(monkeypatch, a_job(state="needs_review"))
+    assert "Started by Anna," in html and "anna@nexpatch.ai" not in html
+
+
 def test_the_job_page_has_the_agent_beside_it(monkeypatch, panel_agents, tmp_path):
     from tests.test_panel import APP_TOML
 
@@ -238,7 +243,7 @@ def test_a_running_job_says_where_it_is_and_reloads(monkeypatch):
 def test_a_job_that_needs_you_does_not_reload(monkeypatch):
     html = page(monkeypatch, a_job(state="needs_review"), "de")
     assert "http-equiv" not in html and "Wartet auf Sie" in html
-    assert "Gestartet von anna@nexpatch.ai, 17.12.2026, 10:55" in html
+    assert "Gestartet von Anna, 17.12.2026, 10:55" in html
 
 
 def test_a_failed_job_says_why_in_words_and_starts_again(monkeypatch):

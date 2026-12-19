@@ -223,3 +223,13 @@ def test_machines_keep_json_errors(monkeypatch):
     assert api.headers["content-type"].startswith("application/json")
     missing = client.get("/_app/nothing", headers=BROWSER)
     assert missing.headers["content-type"].startswith("application/json")
+
+
+def test_who_shows_people_and_agents_by_name():
+    assert pages.who("anna.berg@nexpatch.ai") == "Anna Berg"
+    assert pages.who("fabian@nexpatch.ai") == "Fabian"
+    assert pages.who("jan-ole_meier+studio@example.org") == "Jan Ole Meier"
+    assert pages.who("agent:iris") == "Iris"
+    assert pages.who("Anna Berg") == "Anna Berg"  # a name stays as it is
+    assert pages.who("anna") == "anna"
+    assert pages.who(None) == ""

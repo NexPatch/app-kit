@@ -10,6 +10,7 @@ person's language, times in the company's time, and one way to render
 | ``{{ say_json("js_") }}`` | the words starting with ``js_`` (without it) as JSON, for ``<script type="application/json">`` |
 | ``{{ moment \\| when }}``, ``{{ moment \\| day }}`` | date and time, or the date, in the company's time zone (``NEXPATCH_TIMEZONE``, default Europe/Berlin) and the language's format |
 | ``{{ seconds \\| span }}`` | a time range in words ("2–4 minutes"), for ``jobs.typical`` |
+| ``{{ job.created_by \\| who }}`` | a person as people read them: "Anna Berg" for ``anna.berg@…``, "Iris" for ``agent:iris`` (for showing; store and compare the value itself) |
 
 and in Python ``pages.render(templates, request, "page.html", **context)``
 adds ``user``, ``app_name`` and ``app_title``.
@@ -25,6 +26,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 from collections.abc import Mapping
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
@@ -126,6 +128,7 @@ UI_WORDS: dict[str, dict[str, str]] = {
         "agent_close": "Close panel",
         "agent_with": "Works with",
         "agent_waits": "Waits for you",
+        "agent_waits_more": "{n} more",
         "agent_now": "Now",
         "agent_idle": "Nothing runs right now.",
         "agent_now_for": "{step} for {title}",
@@ -257,6 +260,7 @@ UI_WORDS: dict[str, dict[str, str]] = {
         "agent_close": "Panel schließen",
         "agent_with": "Arbeitet mit",
         "agent_waits": "Wartet auf Sie",
+        "agent_waits_more": "{n} weitere",
         "agent_now": "Gerade",
         "agent_idle": "Gerade läuft nichts.",
         "agent_now_for": "{step} für {title}",
@@ -422,8 +426,26 @@ def span(seconds: tuple[float, float] | None, words: Mapping[str, str] | None = 
     return say["span_minutes"].format(a=a, b=b)
 
 
+def who(person: object) -> str:
+    """A person or agent as people read them, from what the app stored
+    (``platform.User.display``, an agent's ``agent:<name>``): the name part
+    of an e-mail address ("anna.berg@…" → "Anna Berg"), the agent's name
+    ("agent:iris" → "Iris"); anything else as it is. For showing only: keep
+    comparing and storing the value itself."""
+    text = " ".join(str(person or "").split())
+    if text.startswith("agent:"):
+        text = text.removeprefix("agent:")
+    elif "@" in text and " " not in text:
+        local = text.split("@", 1)[0].split("+", 1)[0]
+        parts = [p for p in re.split(r"[._-]+", local) if p]
+        text = " ".join(parts) if parts else text
+    else:
+        return text
+    return " ".join(w[:1].upper() + w[1:] if w.islower() else w for w in text.split(" "))
+
+
 def install(templates: Jinja2Templates, words: Mapping[str, Mapping[str, str]] | None) -> None:
-    """Put ``say``, ``say_json``, ``|when``, ``|day`` and ``|span`` into ``templates``."""
+    """Put ``say``, ``say_json``, ``|when``, ``|day``, ``|span`` and ``|who`` into ``templates``."""
     from markupsafe import Markup
 
     say = Words(words)
@@ -436,6 +458,7 @@ def install(templates: Jinja2Templates, words: Mapping[str, Mapping[str, str]] |
     templates.env.filters["when"] = when
     templates.env.filters["day"] = day
     templates.env.filters["span"] = lambda seconds: span(seconds, say)
+    templates.env.filters["who"] = who
 
 
 def render(
