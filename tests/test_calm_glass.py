@@ -106,11 +106,13 @@ def test_only_the_layer_above_the_content_bends():
     js = (KIT / "glass.js").read_text()
     bend = js[js.index("var BEND = [") : js.index("];", js.index("var BEND = ["))]
     light = js[js.index("var LIGHT = [") : js.index("];", js.index("var LIGHT = ["))]
-    for part in (".np-bar", ".np-band-panel", ".np-media-glass", ".np-agent-launch"):
+    for part in (".np-bar", ".np-band-panel", ".np-media-glass"):
         assert f'"{part}"' in bend
     # Large surfaces that stay while the page scrolls get light, not the bend (60 fps).
-    for part in (".np-agent-on > .np-agent", ".np-panel", ".np-agent-window"):
+    for part in (".np-agent-on > .np-agent", ".np-panel"):
         assert f'"{part}"' in light and f'"{part}"' not in bend
+    # The agent window (plan 057) looks like AgenticOS's own: no glass (D410).
+    assert "np-agent-window" not in js and "np-agent-launch" not in js
     assert ".card" not in bend  # never the content itself
 
 

@@ -23,11 +23,11 @@
   var BEND = [
     [".np-bar", { edge: 14, scale: 28, blur: 2 }],
     [".np-band-panel", { edge: 18, scale: 34, blur: 3 }],
-    [".np-media-glass", { edge: 10, scale: 26, blur: 3 }],
-    [".np-agent-launch", { edge: 10, scale: 24, blur: 3 }]
+    [".np-media-glass", { edge: 10, scale: 26, blur: 3 }]
   ];
-  /* Light without the bend: the agent's panel and window. */
-  var LIGHT = [".np-agent-on > .np-agent", ".np-panel", ".np-agent-window"];
+  /* Light without the bend: the agent's panel. (The agent window of plan 057
+   * looks like AgenticOS's own, opaque: no glass, D410.) */
+  var LIGHT = [".np-agent-on > .np-agent", ".np-panel"];
 
   var defs = document.createElementNS(NS, "svg");
   defs.setAttribute("aria-hidden", "true");

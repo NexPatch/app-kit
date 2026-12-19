@@ -1,8 +1,7 @@
 /* Liquid glass (D403), on top of calm glass (D400). glass.js marks the
-   layer above the content (.np-glass): the top bar, text on pictures (the
-   band, poster captions) and the agent's launcher bend the light at their
-   rim; the agent's panel and window (.np-glass-light) get the light without
-   the bend. What makes glass read as glass:
+   layer above the content (.np-glass): the top bar and text on pictures (the
+   band, poster captions) bend the light at their rim; the agent's panel
+   (.np-glass-light) gets the light without the bend. What makes glass read as glass:
    - it is clear enough to see what it bends (less tint and blur than frost);
    - its rim catches light: bright at the top left, faint at the bottom
      right, a thin dark line under the bright one (the glass's thickness);
@@ -45,8 +44,7 @@
 }
 /* A surface not positioned yet holds its light (sticky and fixed ones are). */
 .np-band-panel.np-glass,
-.np-media-glass.np-glass,
-.np-agent-launch.np-glass { position: relative; }
+.np-media-glass.np-glass { position: relative; }
 /* Where the bend is not drawn (Safari, Firefox), and on large surfaces:
    frosted glass with the same rim and light. */
 [data-np-glass="frost"] .np-glass,
@@ -117,7 +115,7 @@
 }
 .np-media-picture:has(> .np-media-glass.np-glass)::after { background: none; }
 
-/* The agent's panel and window keep enough tint to read. */
+/* The agent's panel keeps enough tint to read. */
 .np-glass-light { background: var(--kit-glass-tint); }
 
 @media (prefers-reduced-transparency: reduce) {
