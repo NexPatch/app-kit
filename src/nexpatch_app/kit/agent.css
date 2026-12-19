@@ -30,14 +30,15 @@
   text-align: left;
   color: var(--np-fg);
   background: color-mix(in srgb, var(--np-page) 85%, transparent);
-  border: 1px solid var(--np-glass-border, var(--np-line));
+  border: 0;
+  border-radius: var(--kit-surface);
+  box-shadow: var(--kit-sheet);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   backdrop-filter: saturate(180%) blur(20px);
 }
 .np-agent-bar:hover {
   color: var(--np-fg);
-  background: color-mix(in srgb, var(--np-page) 85%, transparent);
-  border-color: var(--np-accent);
+  background: color-mix(in srgb, var(--np-page) 92%, transparent);
 }
 /* The bar's line, in this bar and in the workspace layout's (.np-panel-bar):
    the face with its collar, the name, the first state (needs you first),
@@ -78,9 +79,9 @@
   overflow: auto;
   color: var(--np-fg);
   background: var(--np-page);
-  border: 1px solid var(--np-glass-border, var(--np-line));
-  border-width: 1px 0 0 1px;
-  border-radius: var(--np-radius) var(--np-radius) 0 0;
+  border: 0;
+  box-shadow: var(--kit-sheet);
+  border-radius: var(--kit-surface) var(--kit-surface) 0 0;
 }
 .np-agent::backdrop { background: color-mix(in srgb, var(--np-page) 60%, transparent); }
 .np-agent-close { display: block; margin: 0 0 12px auto; }
@@ -103,14 +104,15 @@
     height: auto;
     max-height: calc(100vh - 96px);
     margin: 0;
-    padding: 22px;
+    padding: var(--kit-pad);
     overflow: auto;
     color: inherit;
     background: var(--np-glass, var(--np-card));
-    border: 1px solid var(--np-glass-border, var(--np-line));
+    border: 0;
+    box-shadow: var(--kit-sheet);
     -webkit-backdrop-filter: blur(var(--np-glass-blur, 18px)) saturate(1.3);
     backdrop-filter: blur(var(--np-glass-blur, 18px)) saturate(1.3);
-    border-radius: var(--np-radius);
+    border-radius: var(--kit-surface);
   }
   .np-agent-on > .np-agent-bar,
   .np-agent-on > .np-agent .np-agent-close { display: none; }
@@ -134,7 +136,7 @@
   display: inline-grid;
   place-items: center;
   overflow: hidden;
-  border-radius: var(--np-radius);
+  border-radius: var(--kit-control);
   background: color-mix(in srgb, var(--np-accent) 14%, transparent);
   color: var(--np-accent);
   font-family: var(--np-font-heading, var(--np-font));
@@ -173,26 +175,40 @@
 .np-agent-part > h3 { margin: 0; }
 .np-agent-waits > h3 { color: var(--np-state-needs); }
 .np-agent-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+/* More than three waiting: the rest behind a summary (UX L3). */
+.np-agent-more > summary { margin-top: 8px; cursor: pointer; }
+.np-agent-more > .np-agent-list { margin-top: 6px; }
+/* A row of the panel's lists: on the sheet, not in a box of its own (D400);
+   a dot in its state's colour says the state, the words say it too. */
 .np-agent-item {
+  position: relative;
   display: grid;
   gap: 2px;
-  padding: 8px 10px 8px 12px;
-  border-left: 2px solid var(--np-line);
-  border-radius: var(--np-radius);
-  background: color-mix(in srgb, var(--np-page) 35%, transparent);
+  padding: 4px 0 4px 16px;
+}
+.np-agent-item::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.85em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--np-muted);
 }
 .np-agent-item a { color: var(--np-fg); font-weight: 500; text-decoration: none; }
 .np-agent-item a:hover { color: var(--np-accent); }
 .np-agent-item p, .np-agent-item span { margin: 0; }
-.np-agent-item-needs { border-left-color: var(--np-state-needs); }
-.np-agent-item-failed { border-left-color: var(--np-red); }
+.np-agent-item-needs::before { background: var(--np-state-needs); }
+.np-agent-item-failed::before { background: var(--np-red); }
 .np-agent-item-working {
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: 4px;
   align-items: baseline;
-  border-left-color: var(--np-state-working);
+  padding-left: 0;
   color: var(--np-state-working);
 }
+.np-agent-item-working::before { display: none; }
 .np-agent-item-working a { font-weight: 400; }
 .np-agent-item em { font-style: normal; font-weight: 600; }
 

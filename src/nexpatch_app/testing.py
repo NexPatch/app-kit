@@ -87,7 +87,11 @@ def database_url(tmp_path, monkeypatch):
     secret = tmp_path / "database_url"
     secret.write_text(url + "\n")
     monkeypatch.setenv("DATABASE_URL_FILE", str(secret))
-    return url
+    yield url
+    # platform.connect keeps idle connections: none outlives the test.
+    from nexpatch_app import platform
+
+    platform.close_connections()
 
 
 @pytest.fixture

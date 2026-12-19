@@ -2,7 +2,7 @@
    icons in the guide's square tile, the picture band from the installation's
    artwork, the hex motif behind empty states and the band (never behind
    text), agent-state accents, media-first cards and the density an app
-   chose. base.html loads it after app.css; the parts are in
+   chose; calm glass (D400): no frames, depth from the sheet's shadow. base.html loads it after app.css; the parts are in
    nexpatch/look.html.
 
    Only the --np-* tokens (D213): no colour of its own, so the installation's
@@ -34,10 +34,9 @@
   flex: none;
   width: 40px;
   height: 40px;
-  border-radius: var(--np-radius);
+  border-radius: var(--kit-control);
   color: var(--kit-tone);
   background: color-mix(in srgb, var(--kit-tone) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--kit-tone) 16%, transparent);
 }
 .np-icon-tile[data-np-tone="accent"] { --kit-tone: var(--np-accent); }
 .np-icon-tile[data-np-tone="working"] { --kit-tone: var(--np-state-working); }
@@ -78,27 +77,9 @@
   mask-composite: intersect;
 }
 
-/* Glass panels: the guide's hairline, warm at the top left and cool at the
-   bottom right, on every card. Static: depth from glow and blur. */
+/* Glass sheets have no drawn line of their own (D400): the inner light edge
+   and the soft shadow of app.css (--kit-sheet) give the depth. */
 .card { position: relative; }
-.card::before {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border-radius: var(--np-radius);
-  padding: 1px;
-  background: linear-gradient(
-    160deg,
-    color-mix(in srgb, var(--np-accent) 30%, transparent),
-    transparent 35%,
-    transparent 70%,
-    color-mix(in srgb, var(--np-glow-2) 22%, transparent)
-  );
-  -webkit-mask: linear-gradient(currentColor 0 0) content-box, linear-gradient(currentColor 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(currentColor 0 0) content-box exclude, linear-gradient(currentColor 0 0);
-  pointer-events: none;
-}
 
 /* An empty state (ui.html empty): a small cluster of the hex motif on its
    left, in the glow's colours, the icon tile on it if the page gave one, the
@@ -110,7 +91,6 @@
   justify-content: center;
   min-height: 104px;
   padding-left: 100px;
-  background: color-mix(in srgb, var(--np-glass, var(--np-card)) 60%, transparent);
 }
 .np-empty::before,
 .np-empty > .np-icon-tile {
@@ -148,8 +128,9 @@
 }
 
 /* The picture band at the top of an overview: the installation's artwork,
-   dimmed, the hex motif in its top right, a glass panel for a claim and the
-   credit line on a shade at the bottom (D242). The glow when there is no
+   dimmed, the hex motif in its top right, the claim and the credit line on
+   the picture's own shade (D242; D400: no box on the picture; the guide:
+   text over artwork sits on a dark shade). The glow when there is no
    artwork. */
 .np-band {
   position: relative;
@@ -159,10 +140,10 @@
   grid-template-rows: 1fr auto;
   align-items: end;
   min-height: clamp(160px, 14vw, 260px);
-  margin: 0 0 2.5rem;
+  margin: 0 0 var(--kit-gap);
   padding: clamp(16px, 2.2vw, 32px);
-  border: 1px solid var(--np-glass-border, var(--np-line));
-  border-radius: var(--np-radius);
+  border-radius: var(--kit-surface);
+  box-shadow: var(--kit-sheet);
   background: var(--np-card);
 }
 .np-band-tall { min-height: clamp(260px, 24vw, 420px); }
@@ -200,13 +181,34 @@
   grid-row: 1;
   align-self: end;
   max-width: 40rem;
-  padding: 20px 24px;
-  background: var(--np-glass, var(--np-card));
-  border: 1px solid var(--np-glass-border, var(--np-line));
-  border-radius: var(--np-radius);
-  -webkit-backdrop-filter: blur(var(--np-glass-blur, 18px)) saturate(1.3);
-  backdrop-filter: blur(var(--np-glass-blur, 18px)) saturate(1.3);
+  padding: 4px 0;
 }
+/* On a picture the words are light on a dark shade from the left, in both
+   themes (4.5:1, guide rule 8); on the glow they keep the text colour. */
+.np-band[data-np-band="picture"]::after {
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--np-fg) 78%, transparent) 0%,
+    color-mix(in srgb, var(--np-fg) 45%, transparent) 45%,
+    transparent 80%);
+}
+.np-band[data-np-band="picture"] :is(.np-band-title, .np-band-text, .np-credit) { color: var(--np-page); }
+.np-band[data-np-band="picture"] .np-band-text { opacity: 0.88; }
+@media (prefers-color-scheme: dark) {
+  :root:not(.light):not([data-theme="light"]) .np-band[data-np-band="picture"]::after {
+    background: linear-gradient(90deg,
+      color-mix(in srgb, var(--np-page) 85%, transparent) 0%,
+      color-mix(in srgb, var(--np-page) 50%, transparent) 45%,
+      transparent 80%);
+  }
+  :root:not(.light):not([data-theme="light"]) .np-band[data-np-band="picture"] :is(.np-band-title, .np-band-text, .np-credit) { color: var(--np-fg); }
+}
+:root:is(.dark, [data-theme="dark"]) .np-band[data-np-band="picture"]::after {
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--np-page) 85%, transparent) 0%,
+    color-mix(in srgb, var(--np-page) 50%, transparent) 45%,
+    transparent 80%);
+}
+:root:is(.dark, [data-theme="dark"]) .np-band[data-np-band="picture"] :is(.np-band-title, .np-band-text, .np-credit) { color: var(--np-fg); }
 .np-band-title {
   margin: 0;
   font-family: var(--np-font-heading, var(--np-font));
@@ -241,8 +243,8 @@
   justify-content: flex-end;
   aspect-ratio: 4 / 5;
   padding: 10px;
-  border: 1px solid var(--np-glass-border, var(--np-line));
-  border-radius: var(--np-radius);
+  border-radius: var(--kit-surface);
+  box-shadow: var(--kit-sheet);
   background:
     radial-gradient(60% 60% at 30% 25%, color-mix(in srgb, var(--np-glow-1) 22%, transparent), transparent),
     radial-gradient(60% 60% at 75% 70%, color-mix(in srgb, var(--np-glow-2) 16%, transparent), transparent),
@@ -271,15 +273,18 @@ a.np-media-picture:focus-visible > img { filter: none; }
   margin: auto;
   background: linear-gradient(color-mix(in srgb, var(--kit-tone) 10%, transparent) 0 0), var(--np-glass, var(--np-card));
 }
+/* The caption sits on the picture's own shade, not in a box (D400). */
+.np-media-picture::after {
+  content: "";
+  position: absolute;
+  inset: 45% 0 0;
+  z-index: -1;
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--np-page) 92%, transparent));
+}
 .np-media-glass {
   display: grid;
   gap: 2px;
-  padding: 12px 14px;
-  background: var(--np-glass, var(--np-card));
-  border: 1px solid var(--np-glass-border, var(--np-line));
-  border-radius: var(--np-radius);
-  -webkit-backdrop-filter: blur(var(--np-glass-blur, 18px)) saturate(1.3);
-  backdrop-filter: blur(var(--np-glass-blur, 18px)) saturate(1.3);
+  padding: 6px 6px 4px;
 }
 .np-media-title {
   margin: 0;
@@ -299,15 +304,11 @@ a.np-media-picture:hover .np-media-title { color: var(--np-accent); }
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 8px;
-  font-family: var(--np-font-mono, ui-monospace, monospace);
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  padding: 3px 10px;
+  font-size: 0.75rem;
   color: var(--np-fg);
   background: var(--np-glass, var(--np-card));
-  border: 1px solid var(--np-glass-border, var(--np-line));
-  border-radius: var(--np-radius);
+  border-radius: var(--kit-control);
   -webkit-backdrop-filter: blur(var(--np-glass-blur, 18px));
   backdrop-filter: blur(var(--np-glass-blur, 18px));
 }
@@ -328,20 +329,26 @@ a.np-media-picture:hover .np-media-title { color: var(--np-accent); }
 }
 
 /* Agent states wherever an agent or a job shows (guide rule 6, UX F3): a
-   card or a poster with data-np-state gets its state's colour at the edge, a
-   list item a dot in it; "needs you" also gets a faint wash (a table row
-   too), so it stands out without moving. List it first. */
+   poster's title and a list item get a dot in its state's colour (D400: no
+   coloured edges); "needs you" also gets a faint wash on a card or a table
+   row, so it stands out without moving. List it first. */
 [data-np-state] { --kit-state: var(--np-state-working); }
 [data-np-state="needs"], [data-np-state="needs_review"] { --kit-state: var(--np-state-needs); }
 [data-np-state="done"] { --kit-state: var(--np-state-done); }
 [data-np-state="failed"] { --kit-state: var(--np-red); }
 [data-np-state="cancelled"], [data-np-state="off"] { --kit-state: var(--np-muted); }
-.card[data-np-state] { border-color: color-mix(in srgb, var(--kit-state) 45%, transparent); }
-.card[data-np-state]::before { display: none; }
 .card[data-np-state="needs"], .card[data-np-state="needs_review"] {
   background: color-mix(in srgb, var(--np-state-needs) 8%, var(--np-glass, var(--np-card)));
 }
-.np-media[data-np-state] .np-media-picture { border-color: color-mix(in srgb, var(--kit-state) 55%, transparent); }
+.np-media[data-np-state] .np-media-title::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin: 0 8px 2px 0;
+  border-radius: 50%;
+  background: var(--kit-state);
+}
 tr[data-np-state="needs"] > td, tr[data-np-state="needs_review"] > td {
   background: color-mix(in srgb, var(--np-state-needs) 7%, transparent);
 }
@@ -367,7 +374,6 @@ ul.list > li[data-np-state]::before {
 
 @media (max-width: 640px) {
   .np-band { padding: 14px; }
-  .np-band-panel { padding: 16px; }
   .np-band > .np-hex { --kit-hex-fade: radial-gradient(70% 60% at 100% 0%, currentColor 0%, transparent 80%); }
   .np-band-tall > .np-hex { display: none; }
 }

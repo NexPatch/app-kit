@@ -25,6 +25,7 @@ and every page ``{% extends "nexpatch/base.html" %}`` with the blocks
 | ``/_kit/`` | ``app.css`` | the page: type, cards, forms, buttons, lists, only ``var(--np-*)`` |
 | ``/_kit/`` | ``layouts.css`` | the layouts ``gallery`` and ``workspace`` (plan 051, D366), same rule |
 | ``/_kit/`` | ``look.css``, ``look.js``, ``icons.svg``, ``hex.svg`` | the style guide's parts (plan 051, D365): icon tiles, the picture band, the hex motif, agent-state accents, media-first cards, the density (``nexpatch/look.html``, ``nexpatch_app.look``) |
+| ``/_kit/`` | ``glass.css``, ``glass.js`` | liquid glass (D403): the bar, text on pictures and the agent's launcher bend the light at their rim where the browser draws it (Chromium), frost elsewhere; the agent's panel and window get the light without the bend; loaded by ``base.html`` |
 | ``/_kit/`` | ``send.js`` | the send button of static apps (``nexpatch_app.send``) |
 
 **Skins.** Every page takes its whole look from the ``--np-*`` tokens, so a
@@ -375,7 +376,12 @@ _IMPORT_RE = re.compile(r"@import\b|url\(\s*['\"]?\s*(https?:)?//", re.I)
 _EXTENDS_RE = re.compile(r"""\{%-?\s*extends\s+["']([^"']+)["']""")
 _STYLE_BLOCK_RE = re.compile(r"<style[^>]*>(.*?)</style>", re.I | re.S)
 _FONT_OK = re.compile(r"^(var\(--np-font[a-z-]*\b.*\)|inherit|initial|unset)$")
-_RADIUS_OK = re.compile(r"^((var\(--np-radius[^)]*\)|0|0px|50%|inherit)\s*)+$")
+# Corners by size (D401): the brand's three radii (a sheet's or a control's
+# may fall back to radius), the kit's names for them, or a circle.
+_RADIUS_OK = re.compile(
+    r"^((var\(--(?:np-radius(?:-surface|-control)?|kit-(?:surface|control))"
+    r"(?:,\s*var\(--np-radius\))?\)|0|0px|50%|inherit)\s*)+$"
+)
 BASE_TEMPLATE = "nexpatch/base.html"
 # Not the app's own CSS: dependencies, builds, caches and the tests' samples.
 SKIP_DIRS = {
@@ -419,7 +425,10 @@ def css_problems(css: str, where: str) -> list[str]:
         problems.append(f"{where}: imports from elsewhere: only the app's own files")
     for value in _RADIUS_RE.findall(text):
         if not _RADIUS_OK.match(value.strip()):
-            problems.append(f"{where}: corner {value.strip()!r}: use var(--np-radius) (2 px)")
+            problems.append(
+                f"{where}: corner {value.strip()!r}: use var(--np-radius-surface) (sheets,"
+                " pictures), var(--np-radius-control) (buttons, fields) or var(--np-radius)"
+            )
     return problems
 
 

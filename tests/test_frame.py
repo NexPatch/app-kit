@@ -751,12 +751,14 @@ def test_text_keeps_a_measure_and_a_form_its_width():
     assert "max-width: 46rem;" in main[: main.index("}")]
 
 
-def test_the_glow_is_as_strong_as_the_guides():
+def test_the_glow_is_strong_enough_for_the_glass():
+    """D400: about 30 %, so the glass blurs something (the guide's 13, 10 and
+    8 % read as white boxes on white)."""
     body = (design.KIT_DIR / "app.css").read_text()
     body = body[body.index("body {") :]
     body = body[: body.index("}")]
     strengths = re.findall(r"var\(--np-glow-(\d)\) (\d+)%", body)
-    assert strengths == [("1", "13"), ("2", "10"), ("3", "8")]
+    assert strengths == [("1", "34"), ("2", "30"), ("3", "28")]
 
 
 def test_a_section_head_as_the_guide_draws_it():

@@ -54,6 +54,8 @@ def test_shadows_and_motion_without_reduced_motion_are_refused():
         ("N3", True)
     }
     assert css_findings(".c { box-shadow: none; }", "s.css") == []
+    # D400: the kit's sheet is the one depth an app may give.
+    assert css_findings(".c { box-shadow: var(--kit-sheet); }", "s.css") == []
     found = css_findings("@keyframes spin { to { transform: rotate(1turn) } }", "s.css")
     assert rules(found) == {("L6", True)}
 

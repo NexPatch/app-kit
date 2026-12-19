@@ -1,8 +1,11 @@
 /* The page of a NexPatch app, design nexpatch/1 (NexPatch/app-kit), in the
    company style (the style guide at /_brand/guide.html, infra plan 035):
-   dark first, glass panels over a quiet glow, Space Grotesk headings with H2
-   in capitals, Inter text, JetBrains Mono labels and numbers, 2 px corners,
-   one accent action per view.
+   dark first, calm glass over the glow (D400): sheets, not boxes; depth from
+   an inner light edge and one soft, wide shadow; one surface per view (what
+   sits inside a sheet has no frame of its own); quiet labels and states;
+   quiet controls with one accent action per view; room to breathe. Space
+   Grotesk headings (H2 in capitals only for section headers, D402), Inter
+   text, JetBrains Mono for numbers and code; corners by size (D401).
 
    Only the --np-* tokens (tokens.css, then the skin, D213): no colour, font
    or corner of its own, so an installation's brand or skin changes every
@@ -11,6 +14,39 @@
    small, list), so pages keep working. */
 
 * { box-sizing: border-box; }
+/* The kit's own measures, made of tokens only: the sheet's depth (an inner
+   light edge, a hairline of contact, one soft wide shadow), the wash of a
+   quiet control, the room between and inside sheets, and the corners by
+   size (D401; an installation without them keeps its one radius). */
+:root {
+  --kit-surface: var(--np-radius-surface, var(--np-radius));
+  --kit-control: var(--np-radius-control, var(--np-radius));
+  --kit-sheet:
+    inset 0 1px 0 color-mix(in srgb, var(--np-page) 70%, transparent),
+    0 1px 2px color-mix(in srgb, var(--np-fg) 5%, transparent),
+    0 24px 60px -28px color-mix(in srgb, var(--np-fg) 24%, transparent);
+  --kit-wash: color-mix(in srgb, var(--np-fg) 5%, transparent);
+  --kit-wash-strong: color-mix(in srgb, var(--np-fg) 9%, transparent);
+  --kit-gap: clamp(28px, 3vw, 48px);
+  --kit-pad: clamp(20px, 2.2vw, 32px);
+}
+/* Dark: the light edge is the text colour, the depth the page colour (the
+   page under the glow is darker than the glow); the text colour there would
+   draw a light halo under every sheet. */
+@media (prefers-color-scheme: dark) {
+  :root:not(.light):not([data-theme="light"]) {
+    --kit-sheet:
+    inset 0 1px 0 color-mix(in srgb, var(--np-fg) 9%, transparent),
+    0 1px 2px color-mix(in srgb, var(--np-page) 70%, transparent),
+    0 24px 60px -28px color-mix(in srgb, var(--np-page) 92%, transparent);
+  }
+}
+:root:is(.dark, [data-theme="dark"]) {
+  --kit-sheet:
+  inset 0 1px 0 color-mix(in srgb, var(--np-fg) 9%, transparent),
+  0 1px 2px color-mix(in srgb, var(--np-page) 70%, transparent),
+  0 24px 60px -28px color-mix(in srgb, var(--np-page) 92%, transparent);
+}
 html {
   font-family: var(--np-font);
   font-weight: 400;
@@ -24,12 +60,13 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  /* The glow the glass sits on, as strong as the guide's "ambient" (its
-     three discs at 13, 10 and 8 %): glass always blurs something. */
+  /* The glow the glass sits on, strong enough for the glass to blur
+     something (D400: about 30 %, the guide's 8 to 13 % read as white boxes
+     on white). */
   background:
-    radial-gradient(60vmax 50vmax at 0% 0%, color-mix(in srgb, var(--np-glow-1) 13%, transparent), transparent 70%),
-    radial-gradient(50vmax 45vmax at 100% 30%, color-mix(in srgb, var(--np-glow-2) 10%, transparent), transparent 70%),
-    radial-gradient(45vmax 40vmax at 40% 100%, color-mix(in srgb, var(--np-glow-3) 8%, transparent), transparent 70%);
+    radial-gradient(55vmax 45vmax at 6% -4%, color-mix(in srgb, var(--np-glow-1) 34%, transparent), transparent 70%),
+    radial-gradient(48vmax 44vmax at 102% 22%, color-mix(in srgb, var(--np-glow-2) 30%, transparent), transparent 70%),
+    radial-gradient(56vmax 46vmax at 40% 108%, color-mix(in srgb, var(--np-glow-3) 28%, transparent), transparent 72%);
   background-attachment: fixed;
 }
 
@@ -60,7 +97,8 @@ main.wide { max-width: var(--np-frame, 1920px); }
 .np-grid > .card { margin: 0; }
 .np-page > h1:first-child { margin-top: 0; }
 
-/* Type: tight, bold headings against light text; H2 in capitals. */
+/* Type: tight, bold headings against light text; H2 in sentence case inside
+   work, in capitals for a section's header (D402, .np-section-head). */
 h1, h2, h3 {
   font-family: var(--np-font-heading, var(--np-font));
   font-weight: 700;
@@ -71,7 +109,6 @@ h2 {
   font-size: 1.35rem;
   line-height: 1.1;
   letter-spacing: -0.02em;
-  text-transform: uppercase;
   margin: 2.25rem 0 0.75rem;
 }
 h3 { font-size: 1.05rem; line-height: 1.3; letter-spacing: -0.01em; margin: 1.5rem 0 0.5rem; }
@@ -87,31 +124,44 @@ code {
   padding: 0.05rem 0.35rem;
   border-radius: var(--np-radius);
 }
-/* Small labels, numbers and badges: mono. */
+/* Small labels and badges: quiet (D400), sentence case in the text's font;
+   a badge or tag is a soft pill. Numbers stay mono (.num). */
 .label, .badge, .tag {
-  font-family: var(--np-font-mono, ui-monospace, monospace);
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-family: var(--np-font);
+  font-size: 0.8rem;
+  letter-spacing: 0;
   color: var(--np-muted);
 }
+.label { font-weight: 600; }
 .badge, .tag {
   display: inline-block;
-  padding: 2px 8px;
-  border: 1px solid var(--np-line);
-  border-radius: var(--np-radius);
+  padding: 2px 10px;
+  border-radius: var(--kit-control);
+  background: var(--kit-wash);
+  color: var(--np-fg);
 }
 .num { font-family: var(--np-font-mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; }
 
-/* Panels: glass over the glow. Depth from blur, never from shadows. */
+/* Sheets: calm glass over the glow (D400). No border: the inner light edge
+   and one soft, wide shadow give the depth. A sheet inside a sheet has no
+   frame of its own (one surface per view). */
 .card {
   background: var(--np-glass, var(--np-card));
-  border: 1px solid var(--np-glass-border, var(--np-line));
+  border: 0;
   -webkit-backdrop-filter: blur(var(--np-glass-blur, 18px)) saturate(1.3);
   backdrop-filter: blur(var(--np-glass-blur, 18px)) saturate(1.3);
-  border-radius: var(--np-radius);
-  padding: 24px;
-  margin: 16px 0;
+  border-radius: var(--kit-surface);
+  box-shadow: var(--kit-sheet);
+  padding: var(--kit-pad);
+  margin: 0 0 var(--kit-gap);
+}
+.card .card {
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  padding: 0;
+  margin: 24px 0 0;
 }
 .card > h2:first-child, .card > h3:first-child { margin-top: 0; }
 .muted { color: var(--np-muted); }
@@ -124,10 +174,27 @@ code {
 .state-needs { color: var(--np-state-needs); }
 .state-done { color: var(--np-state-done); }
 
-/* The kit's page parts (nexpatch/ui.html, plan 042). A state badge: the
-   word in its token's colour and border; working turns a small ring,
-   "needs you" never moves. */
-.badge.np-state { white-space: nowrap; border-color: currentColor; }
+/* The kit's page parts (nexpatch/ui.html, plan 042). A state badge: a soft
+   pill in its token's colour with a dot and the word (colour is never the
+   only signal); working turns a small ring instead of the dot, "needs you"
+   never moves. */
+.badge.np-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 8px;
+  white-space: nowrap;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.badge.np-state::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.badge.np-state:has(.np-ring)::before { display: none; }
+.badge.np-state .np-ring { margin-right: 0; }
 .np-state-working { color: var(--np-state-working); }
 .np-state-needs { color: var(--np-state-needs); }
 .np-state-done { color: var(--np-state-done); }
@@ -153,18 +220,18 @@ code {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px 48px;
   align-items: end;
-  margin: 2.75rem 0 1.25rem;
+  margin: var(--kit-gap) 0 20px;
 }
 .np-page > .np-section-head:first-child { margin-top: 0; }
-.np-section-head > h2 { margin: 0; font-size: clamp(1.35rem, 1rem + 1.2vw, 2.1rem); line-height: 1; letter-spacing: -0.03em; }
+.np-section-head > h2 { margin: 0; font-size: clamp(1.2rem, 0.9rem + 0.9vw, 1.6rem); line-height: 1; letter-spacing: 0.01em; text-transform: uppercase; }
 .np-section-text p { margin: 0; color: var(--np-muted); max-width: 56ch; }
 .np-section-text .np-actions { margin: 12px 0 0; }
 @media (max-width: 860px) {
   .np-section-head { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* An empty list: why, and the first action. */
-.np-empty { padding: 24px; border: 1px dashed var(--np-line); border-radius: var(--np-radius); color: var(--np-muted); }
+/* An empty list: why, and the first action; on the page, not in a frame. */
+.np-empty { padding: 16px 24px; color: var(--np-muted); }
 .np-empty p { margin: 0; }
 .np-empty p + p { margin-top: 12px; }
 
@@ -172,14 +239,14 @@ code {
 .np-field { display: grid; gap: 4px; margin: 0 0 16px; }
 .np-field p { margin: 0; }
 .np-field-error input, .np-field-error textarea, .np-field-error select { border-color: var(--np-red); }
-.np-error-summary { margin: 0 0 24px; padding: 16px 24px; border: 2px solid var(--np-red); border-radius: var(--np-radius); }
+.np-error-summary { margin: 0 0 24px; padding: 16px 24px; border: 2px solid var(--np-red); border-radius: var(--kit-control); }
 .np-error-summary h2 { margin: 0 0 8px; font-size: 1.1rem; text-transform: none; letter-spacing: 0; }
 .np-error-summary ul { margin: 0; padding-left: 1.2em; }
 .np-error-summary a { color: var(--np-red); }
 .np-error-summary:focus { outline: 2px solid var(--np-accent); outline-offset: 2px; }
 
 /* A decision that waits for a person: checks, the effect, one button. */
-.np-decision { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--np-line); }
+.np-decision { margin-top: 28px; }
 .np-decision h3 { margin-top: 0; }
 .np-checks { margin: 0 0 12px; padding-left: 1.2em; display: grid; gap: 4px; }
 
@@ -197,7 +264,7 @@ code {
   padding: 8px 16px;
   background: var(--np-fg);
   color: var(--np-page);
-  border-radius: var(--np-radius);
+  border-radius: var(--kit-control);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s;
@@ -215,9 +282,10 @@ input[type="time"], input[type="datetime-local"], select, textarea {
   padding: 0.55rem 0.75rem;
   font: inherit;
   color: var(--np-fg);
+  /* A field keeps a visible edge (WCAG 1.4.11: 3:1 for what identifies it). */
   border: 1px solid var(--np-sep);
-  border-radius: var(--np-radius);
-  background: var(--np-page);
+  border-radius: var(--kit-control);
+  background: color-mix(in srgb, var(--np-page) 80%, transparent);
 }
 input:focus-visible, select:focus-visible, textarea:focus-visible,
 button:focus-visible, a:focus-visible {
@@ -225,7 +293,8 @@ button:focus-visible, a:focus-visible {
   outline-offset: 2px;
 }
 
-/* Buttons: the accent one is the view's main action; .secondary is quiet glass. */
+/* Buttons: the accent one is the view's main action; .secondary is a quiet
+   wash, no frame (D400). */
 button, .button {
   display: inline-block;
   padding: 0.6rem 1.15rem;
@@ -233,7 +302,7 @@ button, .button {
   font-weight: 500;
   line-height: 1.3;
   border: 1px solid transparent;
-  border-radius: var(--np-radius);
+  border-radius: var(--kit-control);
   background: var(--np-accent);
   color: var(--np-page);
   cursor: pointer;
@@ -242,11 +311,11 @@ button, .button {
 }
 button:hover, .button:hover { background: var(--np-accent-strong); color: var(--np-page); }
 button.secondary, .button.secondary {
-  background: var(--np-glass, var(--np-tile));
-  border-color: var(--np-glass-border, var(--np-line));
+  background: var(--kit-wash);
+  border-color: transparent;
   color: var(--np-fg);
 }
-button.secondary:hover, .button.secondary:hover { border-color: var(--np-accent); color: var(--np-fg); }
+button.secondary:hover, .button.secondary:hover { background: var(--kit-wash-strong); color: var(--np-fg); }
 button:disabled { opacity: 0.6; cursor: wait; }
 
 ul.list { list-style: none; padding: 0; margin: 0; }
@@ -256,17 +325,22 @@ ul.list li:last-child { border-bottom: 0; }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 0.55rem 0.5rem; border-bottom: 0.5px solid var(--np-sep); }
 th {
-  font-family: var(--np-font-mono, ui-monospace, monospace);
-  font-size: 0.72rem;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 0.8rem;
+  font-weight: 600;
   color: var(--np-muted);
 }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
   .np-ring { animation: none; }
+}
+/* Less transparency asked for: sheets are solid. */
+@media (prefers-reduced-transparency: reduce) {
+  .card {
+    background: var(--np-card);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 /* The kit's page layouts (nexpatch/layouts/, plan 045 D312): the heading

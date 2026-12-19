@@ -212,6 +212,11 @@ def test_the_job_page_is_a_workspace(monkeypatch):
     assert '<section class="card"><p>The offer</p></section>' in html
 
 
+def test_the_job_page_names_who_started_it(monkeypatch):
+    html = page(monkeypatch, a_job(state="needs_review"))
+    assert "Started by Anna," in html and "anna@nexpatch.ai" not in html
+
+
 def test_the_job_page_has_the_agent_beside_it(monkeypatch, panel_agents, tmp_path):
     from tests.test_panel import APP_TOML
 
@@ -238,7 +243,7 @@ def test_a_running_job_says_where_it_is_and_reloads(monkeypatch):
 def test_a_job_that_needs_you_does_not_reload(monkeypatch):
     html = page(monkeypatch, a_job(state="needs_review"), "de")
     assert "http-equiv" not in html and "Wartet auf Sie" in html
-    assert "Gestartet von anna@nexpatch.ai, 17.12.2026, 10:55" in html
+    assert "Gestartet von Anna, 17.12.2026, 10:55" in html
 
 
 def test_a_failed_job_says_why_in_words_and_starts_again(monkeypatch):
@@ -303,3 +308,30 @@ def test_a_time_range_in_words(monkeypatch, seconds, en, de):
     assert pages.span(seconds) == en
     monkeypatch.setenv("NEXPATCH_LANGUAGE", "de")
     assert pages.span(seconds) == de
+
+
+def test_a_steps_badge_says_done_in_the_kits_words(monkeypatch):
+    """An app may call an approved job "Approved" (state_done); a step that
+    ended is "Done", and a step parked by jobs.Wait is waiting, not finished."""
+    monkeypatch.setitem(WORDS["en"], "state_done", "Approved")
+    try:
+        steps = [{"name": "draft", "state": "done"}, {"name": "check", "state": "waiting"}]
+        html = page(monkeypatch, a_job(state="running", steps=steps))
+    finally:
+        WORDS["en"].pop("state_done")
+    listed = html[html.index('<ol class="np-steps">') :]
+    assert "Write the draft" in listed and ">Done</span>" in listed and "Approved" not in listed
+    assert "Waiting for a result" in listed
+    status = html[html.index('role="status"') : html.index("</p>", html.index('role="status"'))]
+    assert "Check the offer" in status  # the waiting step is what it does now
+
+
+def test_a_replaced_job_says_so_and_links_the_newer_version(monkeypatch):
+    """jobs.supersede ends a job "cancelled"; the page of the app that
+    started the newer version passes replaced_by and reads "Replaced"."""
+    html = page(monkeypatch, a_job(state="cancelled"), replaced_by="/jobs/new")
+    assert 'data-state="replaced">Replaced</span>' in html
+    assert '<a href="/jobs/new">Open the newer version</a>' in html
+    assert "Cancelled" not in html
+    plain = page(monkeypatch, a_job(state="cancelled"))
+    assert 'data-state="cancelled">Cancelled</span>' in plain

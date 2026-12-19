@@ -12,8 +12,18 @@
     working turns a small ring (still under reduced motion), "needs you"
     never moves. Known states: queued, running/working, needs_review/needs,
     done, failed, cancelled. -#}
+{#- A step's state in its own words ("Done", never an app's word for an
+    approved job): queued, running, waiting (parked by jobs.Wait), done,
+    failed. -#}
+{%- macro step_badge(state) -%}
+{%- set kind = {"queued": "off", "running": "working", "waiting": "working", "done": "done", "failed": "failed"}.get(state, "working") -%}
+<span class="badge np-state np-state-{{ kind }}" data-state="{{ state }}">
+  {%- if kind == "working" %}<span class="np-ring" aria-hidden="true"></span>{% endif -%}
+  {{ say["step_state_" ~ state] if ("step_state_" ~ state) in say else say["state_" ~ state] }}</span>
+{%- endmacro -%}
+
 {%- macro state_badge(state) -%}
-{%- set kind = {"queued": "working", "running": "working", "working": "working", "needs_review": "needs", "needs": "needs", "done": "done", "failed": "failed", "cancelled": "off"}.get(state, "working") -%}
+{%- set kind = {"queued": "working", "running": "working", "working": "working", "needs_review": "needs", "needs": "needs", "done": "done", "failed": "failed", "cancelled": "off", "replaced": "off"}.get(state, "working") -%}
 <span class="badge np-state np-state-{{ kind }}" data-state="{{ state }}">
   {%- if kind == "working" %}<span class="np-ring" aria-hidden="true"></span>{% endif -%}
   {{ say["state_" ~ state] }}</span>

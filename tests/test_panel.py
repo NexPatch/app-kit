@@ -62,14 +62,14 @@ def fresh(monkeypatch, tmp_path):
     (tmp_path / "app.toml").write_text(APP_TOML.replace("{panel}", "true"))
 
 
-def _page(monkeypatch, about=None, language="en", path="/posts/7", headers=None) -> str:
+def _page(monkeypatch, about=None, language="en", path="/posts/7", headers=None, waits=True) -> str:
     monkeypatch.setenv("NEXPATCH_LANGUAGE", language)
     templates = design.templates(ROOT / "tests" / "pages", app_words=WORDS)
     app = FastAPI()
 
     @app.get("/posts/{post_id}")
     def post(request: Request, post_id: str):
-        return pages.render(templates, request, "agent_page.html", about=about)
+        return pages.render(templates, request, "agent_page.html", about=about, waits=waits)
 
     return TestClient(app).get(path, headers=headers or {}).text
 
@@ -464,3 +464,37 @@ def test_a_broken_extra_never_breaks_the_panel(monkeypatch, caplog):
     platform.state_extra(broken)
     assert [w.title for w in panel._waiting(pages.Words())] == ["Draft 18"]
     assert "state_extra failed" in caplog.text
+
+
+def test_more_than_three_waiting_go_behind_a_summary(monkeypatch, panel_agents):
+    """The panel keeps "now" and the ask box in view: three waiting items,
+    the rest behind "N more" (UX L3)."""
+    waiting = [
+        panel.Waiting(f"Post {n}", "waits for review", f"/jobs/{n}", None, "needs")
+        for n in range(1, 6)
+    ]
+    real = panel.agent_now
+    monkeypatch.setattr(
+        panel,
+        "agent_now",
+        lambda **kw: panel.AgentNow(real(**kw).agent, [], waiting),
+    )
+    html = _page(monkeypatch, about="job:7")
+    shown, more = html.split('<details class="np-agent-more">')
+    assert all(f">Post {n}</a>" in shown for n in (1, 2, 3)) and ">Post 4</a>" not in shown
+    assert '<summary class="small">2 more</summary>' in more
+    assert ">Post 4</a>" in more and ">Post 5</a>" in more
+
+
+def test_a_page_that_lists_what_waits_leaves_it_out_of_the_panel(monkeypatch, panel_agents):
+    """An overview lists what waits itself: its panel shows "now" and the ask
+    box only (waits=False); the panel's state still says something waits."""
+    waiting = [panel.Waiting("Post 1", "waits for review", "/jobs/1", None, "needs")]
+    real = panel.agent_now
+    monkeypatch.setattr(
+        panel, "agent_now", lambda **kw: panel.AgentNow(real(**kw).agent, [], waiting)
+    )
+    assert ">Post 1</a>" in _page(monkeypatch, about="job:7")
+    html = _page(monkeypatch, about="job:7", waits=False)
+    assert ">Post 1</a>" not in html and "Waits for you" not in html
+    assert 'data-np-state="needs"' in html
