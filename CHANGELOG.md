@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.22.0](https://github.com/NexPatch/app-kit/compare/v1.21.0...v1.22.0) (2026-12-19)
+
+
+### Neue Funktionen
+
+* **jobs:** park waiting steps, one transaction with the app's row, recent by kind ([#154](https://github.com/NexPatch/app-kit/issues/154)) ([2b430cb](https://github.com/NexPatch/app-kit/commit/2b430cb06f560bed30d02800339f20088f60afbc))
+* keep database connections, |who for names, three waiting in the panel ([#155](https://github.com/NexPatch/app-kit/issues/155)) ([19eaf7c](https://github.com/NexPatch/app-kit/commit/19eaf7c7fefc41c37435d717f6325e9fc9f8f053))
+* **look:** calm glass, sheets instead of boxes (D400–D402) ([#156](https://github.com/NexPatch/app-kit/issues/156)) ([92f62fb](https://github.com/NexPatch/app-kit/commit/92f62fb07d96b80f14357beacda278a7a43c4e0b))
+* **look:** liquid glass, the layer above the content bends the light (D403) ([#157](https://github.com/NexPatch/app-kit/issues/157)) ([de99c08](https://github.com/NexPatch/app-kit/commit/de99c0873f67f01944d4df1e6b64802541b63abf))
+
 ## [1.21.0](https://github.com/NexPatch/app-kit/compare/v1.20.0...v1.21.0) (2026-12-18)
 
 
