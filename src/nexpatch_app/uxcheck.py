@@ -846,18 +846,11 @@ def layout_findings(folder: Path, cfg) -> list[Finding]:
     if cfg.kind != "container" or cfg.contract < 3:
         return []
     out: list[Finding] = []
-    agent = cfg.agent
-    panel = bool(agent is not None and agent.panel)
-    if panel and not agent.state:
-        out.append(
-            Finding(
-                "S9",
-                "app.toml",
-                '[agent] panel = true without state = true: the panel\'s "now" and "waits for'
-                " you\" come from the app's state (/_app/state)",
-                True,
-            )
-        )
+    # The agent window (plan 057) is the panel of every workspace; it needs no
+    # state of the app (S9 retired with plan 051's panel).
+    from nexpatch_app import config as appconfig
+
+    panel = appconfig.window_on(cfg)
     pages = [p for p in cfg.pages if p.layout in _REQUIRED_BLOCKS]
     root = folder / "app" / "templates"
     if not pages or not root.is_dir():
@@ -900,12 +893,93 @@ def layout_findings(folder: Path, cfg) -> list[Finding]:
                     Finding(
                         "S8",
                         where,
-                        f"pages {page.path} has layout 'workspace' but no panel: set [agent]"
-                        " panel = true (the agent beside the work) or fill block panel; a page"
-                        " without one is a 'detail'",
+                        f"pages {page.path} has layout 'workspace' but no panel: the agent"
+                        ' window needs the database (needs = ["database"]), or fill block'
+                        " panel; a page without one is a 'detail'",
                         True,
                     )
                 )
+    return out
+
+
+_OLD_PANEL = re.compile(r"\b(with_agent|agent_panel|agent_bar)\s*\(")
+
+
+def agent_window_findings(folder: Path, cfg) -> list[Finding]:
+    """Rule A6 with the window (plan 057, D405, D408): plan 051's panel
+    macros draw nothing beside the work any more, and the start tiles'
+    words are in WORDS (de and en). Warnings, never errors."""
+    from nexpatch_app import config as appconfig
+
+    out: list[Finding] = []
+    off = cfg.agent is not None and cfg.agent.window is False
+    if (
+        cfg.kind == "container"
+        and "agents" in cfg.needs
+        and "database" not in cfg.needs
+        and not off
+    ):
+        out.append(
+            Finding(
+                "A6",
+                "app.toml",
+                "the installation grants agents but the app has no database: the agent"
+                ' window needs the database (needs = ["database", ...]), or [agent] window = false',
+                False,
+            )
+        )
+    if not appconfig.window_on(cfg):
+        return out
+    agent = cfg.agent
+    root = folder / "app" / "templates"
+    if root.is_dir():
+        for path in sorted(root.rglob("*.html")):
+            text = path.read_text(encoding="utf-8", errors="replace")
+            found = _OLD_PANEL.search(text)
+            if found:
+                out.append(
+                    Finding(
+                        "A6",
+                        f"app/templates/{path.relative_to(root).as_posix()}",
+                        f"{found.group(1)}() is no longer needed: the agent window is on every"
+                        " page (plan 057); name the page's item with {% block agent_about %}",
+                        False,
+                    )
+                )
+    if agent is not None and agent.start:
+        from nexpatch_app.pages import UI_WORDS
+
+        words = _app_words(folder) or {}
+        for i, tile in enumerate(agent.start):
+            for key in (tile.label, tile.ask):
+                missing = [
+                    lang
+                    for lang in ("de", "en")
+                    if key not in (words.get(lang) or {}) and key not in UI_WORDS.get(lang, {})
+                ]
+                if missing:
+                    out.append(
+                        Finding(
+                            "A6",
+                            "app.toml",
+                            f"agent.start[{i}]: the word {key!r} is not in WORDS"
+                            f" {'/'.join(missing)}",
+                            True,
+                        )
+                    )
+            if tile.icon:
+                from nexpatch_app.look import ICONS
+
+                if tile.icon not in ICONS:
+                    out.append(
+                        Finding(
+                            "A6",
+                            "app.toml",
+                            f"agent.start[{i}].icon {tile.icon!r} is not one of the kit's icons;"
+                            " the hexagon shows instead",
+                            False,
+                        )
+                    )
     return out
 
 

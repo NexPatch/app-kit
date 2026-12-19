@@ -57,7 +57,11 @@ view = "offers"                       # optional (plan 049): the view the chat d
 [agent]                               # container only, optional (plan 049)
 state = true                          # GET /_app/state and the tool `state`
 guide = "agent.md"                    # instructions and the tool `guide`
-panel = true                          # optional (plan 051): the agent panel in the app's pages
+window = false                        # optional (plan 057): the agent window is on with a database
+
+[[agent.start]]                       # optional, at most 4 (plan 057): the window's start tiles
+label = "start_post"                  # keys of the app's WORDS
+ask = "start_post_ask"
 
 [[views]]                             # container only, optional, at most 20 (plan 049)
 name = "offers"
@@ -472,7 +476,7 @@ into the app: the kit draws an agent panel on the app's overview and
 `workspace` pages, with what the agent does now and what waits for a person,
 both from the app's state, so it needs `state = true` (UX S9). The panel is
 for people: the image's label `agent` and `GET /_app/agent` name only
-`state` and `guide`. See [The agent panel](#the-agent-panel).
+`state` and `guide`. See [The agent window](#the-agent-window).
 
 `GET /_app/agent` answers for every contract 3 container app of this kit,
 with or without an agent's face: apphost reads it at deploy.
@@ -632,13 +636,20 @@ bytes, never from its name; `take(file)` gets a `handoff.Received` (path,
 name, bytes, sha256, type, purpose, who asked) and moves the file out of
 `file.path`; a dict it returns goes back to the agent as `ref`.
 
-## The agent panel
+## The agent window
 
-Contract 3, container apps with `[agent] panel = true` (plan 051, D368). The
-app's lead agent sits on its pages: its face, name and role, what it does now
-(the app's running jobs whose step has `agent=True`), what waits for a person
-(the app's state, needs you first), a box to ask it and the thread of
-questions and answers.
+Every container app with the need `database` (plan 057, D405–D410; it
+replaces plan 051's panel beside the work, D368), once the installation
+grants it an agent; `[agent] window = false` turns it off, `[agent] panel =
+true` changes nothing. The app's lead agent is on every page as AgenticOS's
+own assistant draws it: a round launcher at the bottom right with the
+agent's face opens a chat window, drawn by the kit's `base.html`; the window
+as a page is `/_kit/agent`. Each person has their own conversations (D406);
+the answer comes as it is written (D407). The faces are AgenticOS's: the
+blob from the agent's handle and colour, or its uploaded picture through
+the relay (`GET /agents` lists `slug`, `avatar_color`, `has_avatar`; `GET
+/agents/<name>/avatar`). The window makes its tables (`jobs.migrate`) and
+runs its jobs itself on its first request.
 
 **Who** is the installation's (D367): apphost passes the agents the app runs
 (its `[[apps.app]] agents` grant, lead first) with their public view from
@@ -652,33 +663,52 @@ plan 050's manifest as `NEXPATCH_AGENTS`:
 `name` is required; `slug` (`a-z 0-9 -`), `role` and `portrait` (a path of
 the app's host, or `null`: the initials) are optional; the first entry with
 `"lead": true` leads, else the first. At most 10. Without the variable, or
-with a broken one, the panel draws nothing and the ask answers that no agent
+with a broken one, nothing is drawn and a message answers that no agent
 works in the app. An app never names an installation's agent: its words say
 `{agent}`.
 
-**The routes** (the kit's, for people behind the gate; errors are pages):
+**The start** (D408): `[[agent.start]]` in app.toml, at most 4, each
+`label` and `ask` (keys of the app's `WORDS`, in `de` and `en`; `{agent}` and
+`{page}` are filled in) and an optional `icon` (a Lucide name of the kit);
+then the kit's tile "What am I looking at?" with the page's title and path.
+
+**The routes** (the kit's, for people behind the gate; a person reaches
+their own conversations only, anything else is 404; errors are pages, or
+JSON `{"error", "text"}` when the request accepts JSON):
 
 | Route | What |
 |---|---|
-| `POST /_kit/agent/ask` | a form: `text` (1 to 2,000 characters), optional `about` (`<kind>:<id>`, the item on the page, resolved by the app's `@platform.agent_about("<kind>")`; unknown or gone: refused), `back` (a path of the app). Queues the question as the kit's job `agent_ask` and answers 303 to `back#np-agent-thread`; a problem goes back as `?np-ask=empty`, `long`, `busy` (three open questions per person), `gone` or `none` |
-| `POST /_kit/agent/cancel` | a form: `message` (its id); only the person who asked; 303 back. Again, or after the answer: nothing changes |
-| `GET /_kit/agent/thread?about=` | the thread, newest first, at most 20: a fragment of HTML for the panel, or JSON with `?format=json` or `Accept: application/json` (`agent`, `about`, `pending`, `messages`) |
+| `POST /_kit/agent/send` | a form: `text` (1 to 2,000 characters), optional `conversation` (the person's; none: a new one), `about` (`<kind>:<id>`, resolved by the app's `@platform.agent_about`), `page_title`, `page_path`, `back`. Queues the message as the kit's job `agent_ask`. JSON: `{"message", "conversation", "events", "html"}`; otherwise 303 to `/_kit/agent?c=<id>`. Problems: `empty`, `long`, `busy` (three open per person), `gone`, `none` |
+| `POST /_kit/agent/answer` | a form: `message` (one whose answer asked back), `q-<n>` (the chosen labels), `t-<n>` (an own answer): a new message in the same conversation that answers the parked run |
+| `POST /_kit/agent/cancel` | a form: `message`; only the person who asked; again, or after the answer: nothing changes |
+| `GET /_kit/agent/conversations` | the person's conversations, newest first (HTML, or JSON) |
+| `GET /_kit/agent/c/<id>` | a conversation's messages, oldest first (HTML, or JSON with `pending`) |
+| `GET /_kit/agent/m/<id>` | one message as the window draws it; header `X-NP-State` |
+| `GET /_kit/agent/m/<id>/events` | the message's stream (`text/event-stream`): `text` `{"delta"}`, `rewind` `{"length"}`, `step` `{"id", "name", "state"}` while the agent works, then `done` `{"state", "html"}` (the kept answer), or `wait` when the stream ends before (poll `/_kit/agent/m/<id>` every 5 s) |
+| `GET /_kit/agent` | the window as a page: `?c=<id>`, `?new=1`, `?back=<path>` |
+| `GET /_kit/agent/face/<handle>` | an agent's face: its uploaded picture through the relay (an hour in the cache), else the blob as SVG |
+| `POST /_kit/agent/ask` | plan 051's: as `send` without `conversation` (a new one) |
+| `GET /_kit/agent/thread?about=` | plan 051's shared thread, read only |
 
-**The question's run** goes through `platform.run_agent` (plan 032) as the
-app's non-person account (D222): the prompt names the person who asks, the
-item and the app, and `user` is the person, until the relay knows the person
-(D362). It continues the item's conversation (`About.conversation`), else
-the one the kit keeps for the item, or for the app's own thread (D226).
-Anything the agent changes goes through the app's tools (D345).
+**The message's run** goes through the relay (plan 032) as the app's
+non-person account (D222): `platform.start_agent`, then the run's events
+(`GET /agents/requests/<handle>/events`, plan 057) or, where there are none,
+the poll. The prompt names the person who asks, the item and the page, and
+`user` is the person, until the relay knows the person (D362). It continues
+the person's conversation (the AgenticOS conversation's handle is kept with
+it, D226). Anything the agent changes goes through the app's tools (D345).
+The answer is Markdown made safe on the app's server (D409).
 
-**The thread** is the table `kit_agent_messages` in the app's database (the
-kit's migration `0003_jobs_agent_messages.sql`, applied by `jobs.migrate`):
-who asked, when, the text, the agent, the item, the answer, the job, the
-conversation's handle. Everyone who may open the app sees it, and the panel
-says so; it holds nothing about people but who asked (D350).
+**The tables** in the app's database (the kit's migrations, applied by
+`jobs.migrate`): `kit_agent_conversations` (`0005`: whose, which agent, the
+title, the AgenticOS conversation's handle) and `kit_agent_messages` (`0003`,
+`0005`: who asked, when, the text, the agent, the item, the page, the
+answer, the steps, what the agent asked back, the job, the run's handles).
+A conversation is its person's (D406); rows without one are plan 051's
+shared thread.
 
-`nexpatch-app check` warns when an app with the panel lacks the needs
-`agents` (the relay) or `database` (the thread), besides S9.
+`nexpatch-app check` warns when an app needs `agents` but not `database`
+(the window needs the database), and A6.
 
 ## Data rules
 
@@ -764,6 +794,18 @@ then the steps above.
 
 ## Changelog
 
+### The agent window (plan 057, D405–D410, additive)
+
+- [The agent window](#the-agent-window) replaces the agent panel: AgenticOS's
+  launcher and window on every page of a container app with a database,
+  with AgenticOS's faces; each person's own conversations; answers as they
+  are written. `[agent] window = false` turns it off; `panel` changes
+  nothing; S9 (the panel needs the state) is retired.
+- `[[agent.start]]` (optional): the window's start tiles.
+- New routes under `/_kit/agent`; the table `kit_agent_conversations` and
+  more columns in `kit_agent_messages` (migration `0005`). No new contract:
+  all of it is optional in 3.
+
 ### Files from and to a sandbox (plan 054, D382, additive)
 
 - [Files from and to a sandbox](#files-from-and-to-a-sandbox): the tools
@@ -776,7 +818,7 @@ then the steps above.
 - [Pages and navigation](#pages-and-navigation): the layouts `gallery` and
   `workspace`, and `icon` on `[[pages]]`.
 - [The agent's face](#the-agents-face): `[agent] panel`; [The agent
-  panel](#the-agent-panel): `NEXPATCH_AGENTS`, `POST /_kit/agent/ask`,
+  panel](#the-agent-window): `NEXPATCH_AGENTS`, `POST /_kit/agent/ask`,
   `POST /_kit/agent/cancel`, `GET /_kit/agent/thread`, the table
   `kit_agent_messages`.
 - The checks S8–S10 warn; errors for contract 3 from 2027-02-01. No new

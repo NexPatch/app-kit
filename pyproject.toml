@@ -8,6 +8,7 @@ license-files = [
     "LICENSE",
     "src/nexpatch_app/brand/font-*-OFL.txt",
     "src/nexpatch_app/kit/icons-lucide-LICENSE.txt",
+    "src/nexpatch_app/faces-NOTICE.txt",
 ]
 requires-python = ">=3.12"
 # The contract check and the CLI need nothing but the standard library: CI and
@@ -20,6 +21,8 @@ web = [
     "fastapi>=0.168.0",
     "httpx>=0.29.0",
     "jinja2>=3.1.6",
+    # The agent window's answers as safe HTML (plan 057, D409): no raw HTML.
+    "markdown-it-py>=4.0.0",
     "prometheus-client>=0.27.0",
 ]
 # platform.encrypt()/decrypt() with the data key apphost gives an app with a

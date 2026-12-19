@@ -51,6 +51,7 @@ review_by = "2027-06-01"
 title = "Studio"
 description = "Posts"
 design = "nexpatch/1"
+needs = ["database", "agents"]
 
 [data]
 personal = false
@@ -351,38 +352,42 @@ def test_a_job_page_is_a_workspace(tmp_path):
 
 
 def test_a_workspace_needs_a_panel(tmp_path):
-    toml = APP_TOML.replace("[agent]\nstate = true\npanel = true\n", "")
+    """Plan 057: the agent window is the panel of every workspace in an app
+    with a database; without one the page needs its own."""
+    toml = APP_TOML.replace('needs = ["database", "agents"]\n', "")
     found = _findings(_app(tmp_path, GOOD, toml))
     assert found == [
         "app/templates/post.html: S8 pages /posts/{post_id} has layout 'workspace' but no panel:"
-        " set [agent] panel = true (the agent beside the work) or fill block panel; a page"
-        " without one is a 'detail'"
+        ' the agent window needs the database (needs = ["database"]), or fill block panel; a'
+        " page without one is a 'detail'"
     ]
     # An app's own panel is one too.
     own = GOOD | {"post.html": GOOD["post.html"] + "{% block panel %}<p>Notes</p>{% endblock %}"}
     assert _findings(_app(tmp_path / "own", own, toml)) == []
+    # window = false: the agent is not there, so neither is the panel.
+    off = APP_TOML.replace("panel = true", "window = false")
+    assert len(_findings(_app(tmp_path / "off", GOOD, off))) == 1
 
 
-def test_the_agent_panel_needs_the_state(tmp_path):
+def test_the_window_needs_no_state(tmp_path):
     toml = APP_TOML.replace("state = true\npanel = true", "panel = true")
-    found = _findings(_app(tmp_path, GOOD, toml))
-    assert found == [
-        'app.toml: S9 [agent] panel = true without state = true: the panel\'s "now" and'
-        ' "waits for you" come from the app\'s state (/_app/state)'
-    ]
+    assert _findings(_app(tmp_path, GOOD, toml)) == []
 
 
-def test_check_reports_s8_and_s9_as_warnings(tmp_path):
-    toml = APP_TOML.replace("state = true\npanel = true", "panel = true")
+def test_check_reports_s8_as_warnings(tmp_path):
+    toml = APP_TOML.replace('needs = ["database", "agents"]\n', "")
     folder = _app(
         tmp_path, GOOD | {"templates.html": '{% extends "nexpatch/layouts/gallery.html" %}'}, toml
     )
     problems, notes = cli.check_folder(folder)
-    for rule in ("S8", "S9"):
-        assert any(
-            n.startswith("warning: UX ") and f" {rule} " in n and "2027-02-01" in n for n in notes
-        ), (rule, notes)
-    assert not any(" S8 " in p or " S9 " in p for p in problems)
+    assert any(n.startswith("warning: UX ") and " S8 " in n and "2027-02-01" in n for n in notes), (
+        notes
+    )
+    assert not any(" S8 " in p for p in problems)
+    # Agents granted, no database: the window cannot be there.
+    with_agents = toml.replace('design = "nexpatch/1"', 'design = "nexpatch/1"\nneeds = ["agents"]')
+    problems, notes = cli.check_folder(_app(tmp_path / "agents", GOOD, with_agents))
+    assert any("the agent window needs the database" in n for n in notes), notes
 
 
 # --- the check: S10 (nexpatch-app check --live) ----------------------------------------
@@ -497,7 +502,7 @@ def _add_app(tmp_path: Path, toml: str) -> Path:
 
 
 def test_page_add_a_gallery_and_a_workspace(tmp_path, capsys):
-    toml = APP_TOML.split("[agent]")[0]
+    toml = APP_TOML.split("[agent]")[0].replace('needs = ["database", "agents"]\n', "")
     folder = _add_app(tmp_path, toml)
     add = ["page", "add", "--dir", str(folder)]
     assert (
@@ -518,7 +523,7 @@ def test_page_add_a_gallery_and_a_workspace(tmp_path, capsys):
     assert "next:" not in capsys.readouterr().out
     assert cli.main([*add, "/posts/{post_id}", "--layout", "workspace", "--words", "post"]) == 0
     out = capsys.readouterr().out
-    assert "next: a workspace has the agent beside the work: set [agent] panel = true" in out
+    assert "next: a workspace has the agent window over the work once the app has a database" in out
     cfg = appconfig.load(folder / "app.toml")
     assert [(p.path, p.layout, p.icon, p.nav) for p in cfg.pages] == [
         ("/templates", "gallery", "layout-template", True),

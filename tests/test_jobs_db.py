@@ -21,6 +21,7 @@ KIT_MIGRATIONS = [
     "0002_jobs_cancel.sql",
     "0003_jobs_agent_messages.sql",
     "0004_jobs_wake.sql",
+    "0005_jobs_agent_conversations.sql",
 ]
 
 
@@ -29,6 +30,7 @@ def drop_queue() -> None:
     with platform.connect() as conn:
         conn.execute("DROP TABLE IF EXISTS kit_agent_messages")
         conn.execute("DROP TABLE IF EXISTS app_rows")
+        conn.execute("DROP TABLE IF EXISTS kit_agent_conversations")
         conn.execute("DROP TABLE IF EXISTS jobs CASCADE")
         if conn.execute("SELECT to_regclass('schema_migrations')").fetchone()[0]:
             conn.execute("DELETE FROM schema_migrations WHERE name LIKE '%%_jobs_%%'")
