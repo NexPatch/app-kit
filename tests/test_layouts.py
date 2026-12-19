@@ -245,6 +245,8 @@ def test_the_layouts_css_keeps_the_style_and_the_frame():
     assert design.css_problems(css, "layouts.css") == []
     used = set(re.findall(r"var\((--[a-z0-9-]+)", css))
     defined = set(re.findall(r"(--np-[a-z0-9-]+):", (design.BRAND_DIR / "tokens.css").read_text()))
+    # and the kit's own measures, made of tokens in app.css (D400: --kit-sheet, ...)
+    defined |= set(re.findall(r"(--kit-[a-z0-9-]+):", (design.KIT_DIR / "app.css").read_text()))
     assert used <= defined, used - defined
     # It sizes what is inside the page, never the shell (S7) ...
     assert uxcheck.width_rules(css) == []

@@ -375,7 +375,12 @@ _IMPORT_RE = re.compile(r"@import\b|url\(\s*['\"]?\s*(https?:)?//", re.I)
 _EXTENDS_RE = re.compile(r"""\{%-?\s*extends\s+["']([^"']+)["']""")
 _STYLE_BLOCK_RE = re.compile(r"<style[^>]*>(.*?)</style>", re.I | re.S)
 _FONT_OK = re.compile(r"^(var\(--np-font[a-z-]*\b.*\)|inherit|initial|unset)$")
-_RADIUS_OK = re.compile(r"^((var\(--np-radius[^)]*\)|0|0px|50%|inherit)\s*)+$")
+# Corners by size (D401): the brand's three radii (a sheet's or a control's
+# may fall back to radius), the kit's names for them, or a circle.
+_RADIUS_OK = re.compile(
+    r"^((var\(--(?:np-radius(?:-surface|-control)?|kit-(?:surface|control))"
+    r"(?:,\s*var\(--np-radius\))?\)|0|0px|50%|inherit)\s*)+$"
+)
 BASE_TEMPLATE = "nexpatch/base.html"
 # Not the app's own CSS: dependencies, builds, caches and the tests' samples.
 SKIP_DIRS = {
@@ -419,7 +424,10 @@ def css_problems(css: str, where: str) -> list[str]:
         problems.append(f"{where}: imports from elsewhere: only the app's own files")
     for value in _RADIUS_RE.findall(text):
         if not _RADIUS_OK.match(value.strip()):
-            problems.append(f"{where}: corner {value.strip()!r}: use var(--np-radius) (2 px)")
+            problems.append(
+                f"{where}: corner {value.strip()!r}: use var(--np-radius-surface) (sheets,"
+                " pictures), var(--np-radius-control) (buttons, fields) or var(--np-radius)"
+            )
     return problems
 
 

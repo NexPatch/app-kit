@@ -49,6 +49,8 @@
   --np-green: #115e2d;
   --np-red: #9b1220;
   --np-radius: 2px;
+  --np-radius-surface: 12px;
+  --np-radius-control: 8px;
   --np-font: "Inter", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   --np-font-heading: "Space Grotesk", "Inter", system-ui, sans-serif;
   --np-font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;

@@ -103,9 +103,15 @@ def css_findings(css: str, where: str) -> list[Finding]:
             )
             break
     for prop, value in _SHADOW.findall(text):
-        if value.strip().lower() != "none":
+        # The kit's sheet is the one depth an app may give (D400); no own shadow.
+        if value.strip().lower() not in ("none", "var(--kit-sheet)"):
             out.append(
-                Finding("N3", where, f"{prop}: the guide gives depth by glass, never shadows", True)
+                Finding(
+                    "N3",
+                    where,
+                    f"{prop}: depth is the kit's sheet (var(--kit-sheet)), never a shadow of its own",
+                    True,
+                )
             )
             break
     if _MOTION.search(text) and "prefers-reduced-motion" not in text:
