@@ -1,0 +1,13 @@
+{#- The agent window as a page (GET /_kit/agent, infra plan 057): for a
+    browser without the window's script, and for a phone. Context: listed
+    (the person's conversations), current (the open one or none), shown
+    (its messages), back_to (the app's page the person came from). -#}
+{% extends "nexpatch/base.html" %}
+{% from "nexpatch/agent.html" import agent_page with context %}
+{%- set lead = agent_kit().lead %}
+{% block title %}{{ say.agent_page_title | replace("{agent}", lead.name if lead else say.workspace_panel) }} · {{ app_title or app_name }}{% endblock %}
+{% block content %}
+  <h1 class="np-agent-sr">{{ say.agent_window_label | replace("{agent}", lead.name if lead else say.workspace_panel) }}</h1>
+  <p class="np-agent-back-to-app"><a href="{{ back_to }}">{{ say.agent_back_to_app }}</a></p>
+  {{ agent_page(current, shown, listed, back_to) }}
+{% endblock %}

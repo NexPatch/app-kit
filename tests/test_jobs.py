@@ -217,14 +217,14 @@ def test_the_job_page_names_who_started_it(monkeypatch):
     assert "Started by Anna," in html and "anna@nexpatch.ai" not in html
 
 
-def test_the_job_page_has_the_agent_beside_it(monkeypatch, panel_agents, tmp_path):
+def test_the_job_page_asks_the_window_about_the_job(monkeypatch, panel_agents, tmp_path):
     from tests.test_panel import APP_TOML
 
     (tmp_path / "app.toml").write_text(APP_TOML.replace("{panel}", "true"))
     monkeypatch.setenv("NEXPATCH_APP_TOML", str(tmp_path / "app.toml"))
     job = a_job(state="needs_review")
     html = page(monkeypatch, job)
-    assert '<div class="np-workspace" data-np-panel>' in html
+    assert '<div class="np-workspace">' in html and 'class="np-agent-window"' in html
     # Questions on the job's page are about the job, unless the app says otherwise.
     assert f'<input type="hidden" name="about" value="job:{job.id}">' in html
     other = page(monkeypatch, job, about="post:7")

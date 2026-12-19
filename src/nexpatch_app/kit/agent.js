@@ -1,41 +1,430 @@
-/* The agent panel (nexpatch/agent.html, infra plan 051, D368).
+/* The agent window (nexpatch/agent.html, infra plan 057, D405–D409).
  *
- * After a question (the 303 lands on #np-agent-thread) a panel that is a
- * bar on this page opens over it, so the person sees their question wait.
- * While a question waits for its answer, the thread reloads itself every 5
- * seconds (UX F3: never more often) from GET /_kit/agent/thread, and stops
- * once nothing waits. The rest of the page stays as it is, so nothing typed
- * is lost. Without JavaScript the panel opens with its bar, and a reload
- * shows the answer.
+ * The launcher opens the window (a manual popover: it stays open while the
+ * person works on the page; the close button, the launcher and Escape close
+ * it). A message is sent without leaving the page: POST /_kit/agent/send
+ * answers JSON with the person's message drawn by the server and the URL of
+ * its stream. The stream (Server-Sent Events) shows the answer as it is
+ * written (`text`, `rewind` when the model takes words back) and the steps
+ * (`step`); a delegate's work sends nothing, so "writing" stays as long as
+ * it takes. Then comes the answer the job kept,
+ * made safe on the server (`done`). Without a stream it polls the message
+ * every 5 seconds (UX F3), and stops once it is answered.
+ *
+ * Text from the agent is only ever put in as text (textContent); HTML comes
+ * only from the app's own server, which escapes it. The open conversation
+ * and whether the window was open are kept for the tab (sessionStorage), so
+ * a page that reloads itself (a job's page) keeps the window as it was.
+ * Without JavaScript every form posts and /_kit/agent shows the window as a
+ * page.
  */
 (function () {
   "use strict";
 
-  var EVERY = 5000;
-  var panel = document.querySelector("[data-np-agent]");
-  var thread = panel && panel.querySelector("[data-np-agent-thread]");
-  var url = panel && panel.getAttribute("data-np-agent-thread-url");
-  if (!thread || !url) { return; }
+  var POLL = 5000;
+  var KEY_OPEN = "np-agent-open";
+  var KEY_CONVERSATION = "np-agent-conversation";
+  var KEY_DRAFT = "np-agent-draft";
 
-  var sheet = panel.closest("[popover]");
-  if (location.hash === "#np-agent-thread" && sheet && sheet.showPopover &&
-      getComputedStyle(sheet).display === "none") {
-    try { sheet.showPopover(); } catch (e) { /* already open, or no popover */ }
+  var win = document.querySelector("[data-np-agent]");
+  if (!win || !window.fetch) { return; }
+  var isPage = !win.hasAttribute("popover");
+  var msgs = win.querySelector("[data-np-agent-msgs]");
+  var welcome = win.querySelector("[data-np-agent-welcome]");
+  var history = win.querySelector("#np-agent-history");
+  var historyList = win.querySelector("[data-np-agent-history-list]");
+  var historyButton = win.querySelector("[data-np-agent-history]");
+  var composer = win.querySelector("[data-np-agent-composer]");
+  var input = win.querySelector("[data-np-agent-input]");
+  var conversationField = win.querySelector("[data-np-agent-conversation]");
+  var errorLine = win.querySelector("[data-np-agent-error]");
+  var chat = win.querySelector(".np-agent-chat");
+  var following = {};
+  // Bumped by every new conversation and every message: a conversation that
+  // loads later than either is not drawn over them.
+  var generation = 0;
+
+  function store(key, value) {
+    try {
+      if (value === null) { sessionStorage.removeItem(key); } else { sessionStorage.setItem(key, value); }
+    } catch (e) { /* private mode: nothing kept */ }
+  }
+  function stored(key) {
+    try { return sessionStorage.getItem(key); } catch (e) { return null; }
   }
 
-  function waiting() { return thread.querySelector("[data-np-pending]") !== null; }
-  if (!waiting() || !window.fetch) { return; }
+  // Server HTML (escaped by the app's templates) into a list.
+  function fragment(html) {
+    var t = document.createElement("template");
+    t.innerHTML = html;
+    return t.content;
+  }
+  function scrollDown() { if (chat) { chat.scrollTop = chat.scrollHeight; } }
+  function showError(text) {
+    if (!errorLine) { return; }
+    errorLine.textContent = text || "";
+    errorLine.hidden = !text;
+  }
+  function setConversation(id) {
+    if (conversationField) { conversationField.value = id || ""; }
+    if (!isPage) { store(KEY_CONVERSATION, id || null); }
+  }
+  function showChat(hasMessages) {
+    if (welcome) { welcome.hidden = !!hasMessages; }
+  }
 
-  var timer = setInterval(function () {
-    if (document.hidden) { return; }
-    fetch(url, { credentials: "same-origin", headers: { Accept: "text/html" } })
-      .then(function (answer) { return answer.ok ? answer.text() : null; })
-      .then(function (html) {
-        // A cancel being sent keeps its button until the page answers.
-        if (html === null || thread.querySelector("form[data-np-sending]")) { return; }
-        thread.innerHTML = html;
-        if (!waiting()) { clearInterval(timer); }
+  // --- open and close ------------------------------------------------------------
+  function isOpen() { return isPage || win.matches(":popover-open"); }
+  function open() {
+    if (!isOpen() && win.showPopover) { try { win.showPopover(); } catch (e) { /* open */ } }
+  }
+  if (!isPage) {
+    win.addEventListener("toggle", function (event) {
+      var nowOpen = event.newState === "open";
+      store(KEY_OPEN, nowOpen ? "1" : null);
+      if (nowOpen) {
+        load();
+        if (input) { setTimeout(function () { input.focus(); }, 0); }
+      }
+    });
+    win.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        if (menu && menu.open) { closeMenu(); }
+        else if (history && !history.hidden) { toggleHistory(false); } else { win.hidePopover(); }
+        event.preventDefault();
+      }
+    });
+  }
+
+  // --- a conversation ------------------------------------------------------------
+  var loaded = false;
+  function load() {
+    if (loaded || isPage) { return; }
+    loaded = true;
+    var id = stored(KEY_CONVERSATION);
+    if (id) { openConversation(id); }
+  }
+  function openConversation(id) {
+    var mine = ++generation;
+    fetch("/_kit/agent/c/" + encodeURIComponent(id), { credentials: "same-origin", headers: { Accept: "text/html" } })
+      .then(function (r) {
+        if (!r.ok) { throw new Error(String(r.status)); }
+        return r.text();
       })
-      .catch(function () { /* offline for a moment: the next turn tries again */ });
-  }, EVERY);
+      .then(function (html) {
+        if (mine !== generation) { return; }
+        msgs.replaceChildren(fragment(html));
+        setConversation(id);
+        showChat(msgs.children.length > 0);
+        follow(msgs);
+        scrollDown();
+      })
+      .catch(function () { setConversation(null); });
+  }
+  function fresh() {
+    generation++;
+    Object.keys(following).forEach(function (k) { following[k].stop(); });
+    following = {};
+    msgs.replaceChildren();
+    setConversation(null);
+    showChat(false);
+    showError("");
+    if (input) { input.focus(); }
+  }
+  var newButton = win.querySelector("[data-np-agent-new]");
+  if (newButton) { newButton.addEventListener("click", function () { toggleHistory(false); fresh(); }); }
+
+  // --- the history -----------------------------------------------------------------
+  var menu = win.querySelector(".np-agent-menu");
+  function closeMenu() { if (menu) { menu.open = false; } }
+  function toggleHistory(show) {
+    if (!history || isPage) { return; }
+    closeMenu();
+    history.hidden = !show;
+    if (!show) { return; }
+    fetch("/_kit/agent/conversations", { credentials: "same-origin", headers: { Accept: "text/html" } })
+      .then(function (r) { return r.ok ? r.text() : null; })
+      .then(function (html) {
+        if (html === null) { return; }
+        historyList.replaceChildren(fragment(html));
+        var current = conversationField ? conversationField.value : "";
+        historyList.querySelectorAll("[data-np-conversation]").forEach(function (a) {
+          if (a.getAttribute("data-np-conversation") === current) { a.setAttribute("aria-current", "true"); }
+        });
+        var first = historyList.querySelector("a");
+        if (first) { first.focus(); }
+      });
+  }
+  if (historyButton) {
+    historyButton.addEventListener("click", function () { toggleHistory(true); });
+  }
+  var historyClose = win.querySelector("[data-np-agent-history-close]");
+  if (historyClose) { historyClose.addEventListener("click", function () { toggleHistory(false); }); }
+  // The ⋯ menu closes with a press anywhere else, and with Escape.
+  document.addEventListener("pointerdown", function (event) {
+    if (menu && menu.open && !menu.contains(event.target)) { closeMenu(); }
+  });
+  if (historyList && !isPage) {
+    historyList.addEventListener("click", function (event) {
+      var a = event.target.closest("[data-np-conversation]");
+      if (!a) { return; }
+      event.preventDefault();
+      toggleHistory(false);
+      openConversation(a.getAttribute("data-np-conversation"));
+    });
+  }
+
+  // --- following an answer ---------------------------------------------------------
+  function replaceAnswer(li, html) {
+    var next = fragment(html);
+    var answer = next.querySelector("[data-np-answer]");
+    if (answer) { li.replaceWith(answer); follow(answer.parentNode); }
+    scrollDown();
+  }
+  function poll(li, id) {
+    var url = li.getAttribute("data-np-poll");
+    var timer = setInterval(function () {
+      if (document.hidden) { return; }
+      fetch(url, { credentials: "same-origin", headers: { Accept: "text/html" } })
+        .then(function (r) {
+          if (!r.ok) { return null; }
+          var state = r.headers.get("X-NP-State");
+          return r.text().then(function (html) { return state === "pending" ? null : html; });
+        })
+        .then(function (html) {
+          if (html === null) { return; }
+          clearInterval(timer);
+          delete following[id];
+          replaceAnswer(li, html);
+        })
+        .catch(function () { /* offline for a moment: the next turn tries again */ });
+    }, POLL);
+    following[id] = { stop: function () { clearInterval(timer); } };
+  }
+  // A step's row as the server draws it: the state's icon and the tool's name.
+  var ICONS = win.getAttribute("data-np-icons") || "/_kit/agent-icons.svg";
+  var STEP_ICON = { running: "loader-circle", done: "check", failed: "circle-alert" };
+  var SVG = "http://www.w3.org/2000/svg";
+  function stepRow(id) {
+    var row = document.createElement("li");
+    row.className = "np-agent-step";
+    row.setAttribute("data-np-step", id);
+    var box = document.createElement("span");
+    box.className = "np-agent-step-icon";
+    var svg = document.createElementNS(SVG, "svg");
+    svg.setAttribute("class", "np-agent-icon");
+    svg.setAttribute("aria-hidden", "true");
+    svg.appendChild(document.createElementNS(SVG, "use"));
+    box.appendChild(svg);
+    var name = document.createElement("span");
+    name.className = "np-agent-step-name";
+    row.append(box, name);
+    return row;
+  }
+  function stream(li, id) {
+    var url = li.getAttribute("data-np-events");
+    if (!window.EventSource || !url) { poll(li, id); return; }
+    var text = li.querySelector("[data-np-agent-text]");
+    var steps = li.querySelector("[data-np-agent-steps]");
+    var typing = li.querySelector("[data-np-agent-typing]");
+    var source = new EventSource(url);
+    var ended = false;
+    following[id] = { stop: function () { ended = true; source.close(); } };
+    source.addEventListener("text", function (event) {
+      var data = JSON.parse(event.data);
+      if (text && typeof data.delta === "string") {
+        text.appendChild(document.createTextNode(data.delta));
+        scrollDown();
+      }
+    });
+    // The model took words back: the text so far is cut to `length`
+    // characters (code points, as the server counts them).
+    source.addEventListener("rewind", function (event) {
+      var data = JSON.parse(event.data);
+      if (text && typeof data.length === "number") {
+        text.textContent = Array.from(text.textContent).slice(0, data.length).join("");
+      }
+    });
+    source.addEventListener("step", function (event) {
+      var data = JSON.parse(event.data);
+      if (!steps) { return; }
+      var row = null;
+      steps.querySelectorAll("[data-np-step]").forEach(function (r) {
+        if (r.getAttribute("data-np-step") === data.id) { row = r; }
+      });
+      if (!row) {
+        row = stepRow(data.id);
+        steps.appendChild(row);
+      }
+      row.setAttribute("data-np-state", data.state);
+      row.querySelector("use").setAttribute("href", ICONS + "#" + STEP_ICON[data.state]);
+      if (data.name) { row.querySelector(".np-agent-step-name").textContent = data.name; }
+      steps.hidden = false;
+      var working = win.getAttribute("data-np-working");
+      var line = typing && typing.querySelector(".np-agent-shimmer");
+      if (line && working) { line.textContent = working; }
+      scrollDown();
+    });
+    source.addEventListener("done", function (event) {
+      ended = true;
+      source.close();
+      delete following[id];
+      replaceAnswer(li, JSON.parse(event.data).html);
+    });
+    source.addEventListener("wait", function () {
+      ended = true;
+      source.close();
+      poll(li, id);
+    });
+    source.onerror = function () {
+      if (ended) { return; }
+      // The stream dropped: the job keeps the answer; ask for it every 5 s.
+      ended = true;
+      source.close();
+      poll(li, id);
+    };
+  }
+  function follow(root) {
+    root.querySelectorAll("[data-np-pending]").forEach(function (li) {
+      var id = li.getAttribute("data-np-answer");
+      if (following[id]) { return; }
+      stream(li, id);
+    });
+  }
+
+  // --- sending ---------------------------------------------------------------------
+  function restore(form) {
+    delete form.dataset.npSending;
+    form.querySelectorAll("button").forEach(function (b) { b.disabled = false; });
+  }
+  function send(form) {
+    var body = new URLSearchParams(new FormData(form));
+    var startsFresh = form.hasAttribute("data-np-agent-fresh");
+    generation++;
+    if (startsFresh) {
+      body.delete("conversation");
+      loaded = true;  // no earlier conversation loads over this one
+      fresh();
+    }
+    if (!form.closest("[data-np-agent]")) {
+      // A button on the page (ask_button, ask_form): the window opens with it.
+      open();
+      if (!startsFresh && conversationField && conversationField.value) { body.set("conversation", conversationField.value); }
+    } else if (!form.hasAttribute("data-np-agent-composer") && conversationField && conversationField.value && !form.querySelector("[name=message]")) {
+      body.set("conversation", conversationField.value);
+    }
+    form.dataset.npSending = "1";
+    form.querySelectorAll("button").forEach(function (b) { b.disabled = true; });
+    showError("");
+    return fetch(form.getAttribute("action"), {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+      body: body.toString()
+    })
+      .then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
+      .then(function (answer) {
+        restore(form);
+        if (!answer.ok) { showError(answer.data.text || ""); return; }
+        var data = answer.data;
+        var replied = form.closest(".np-agent-question");
+        if (replied) { replied.replaceWith(document.createTextNode("")); }
+        setConversation(data.conversation);
+        msgs.appendChild(fragment(data.html));
+        showChat(true);
+        follow(msgs);
+        scrollDown();
+        if (form.hasAttribute("data-np-agent-composer") && input) {
+          input.value = "";
+          store(KEY_DRAFT, null);
+        }
+      })
+      .catch(function () {
+        restore(form);
+        form.removeAttribute("data-np-agent-send");
+        form.submit();  // the server answers with a page (no script needed)
+      });
+  }
+  // In the capture phase, before /_kit/forms.js turns the button busy for a
+  // page load that does not come.
+  window.addEventListener("submit", function (event) {
+    var form = event.target;
+    if (!form.hasAttribute || !form.hasAttribute("data-np-agent-send")) { return; }
+    if (isPage && form.closest("[data-np-agent]") === null) { return; }
+    event.preventDefault();
+    event.stopPropagation();
+    if (form.dataset.npSending) { return; }
+    send(form);
+  }, true);
+  // A cancel inside the window: the answer's line says so, from the server.
+  msgs.addEventListener("submit", function (event) {
+    var form = event.target;
+    if (!form.hasAttribute("data-np-agent-cancel")) { return; }
+    event.preventDefault();
+    var li = form.closest("[data-np-answer]");
+    fetch(form.getAttribute("action"), {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams(new FormData(form)).toString()
+    }).then(function () {
+      var id = li.getAttribute("data-np-answer");
+      if (following[id]) { following[id].stop(); delete following[id]; }
+      poll(li, id);
+    });
+  }, true);
+
+  // --- the composer ------------------------------------------------------------------
+  if (input) {
+    var draft = stored(KEY_DRAFT);
+    if (draft && !isPage) { input.value = draft; }
+    input.addEventListener("input", function () { store(KEY_DRAFT, input.value || null); });
+    input.addEventListener("keydown", function (event) {
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        if (input.value.trim() && composer.requestSubmit) { composer.requestSubmit(); }
+      }
+    });
+  }
+
+  // --- a living face's eyes follow the pointer (AgenticOS's useBlobGaze) ------------
+  var REACH_X = 3.2, REACH_Y = 2.2, FULL_REACH_PX = 240;
+  var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
+  var faces = document.querySelectorAll(".np-agent-alive");
+  if (faces.length && !(still && still.matches)) {
+    var pointer = null, frame = 0;
+    var aim = function () {
+      frame = 0;
+      if (!pointer) { return; }
+      faces.forEach(function (face) {
+        var box = face.getBoundingClientRect();
+        if (!box.width) { return; }
+        var dx = pointer.x - (box.left + box.width / 2);
+        var dy = pointer.y - (box.top + box.height / 2);
+        var distance = Math.hypot(dx, dy);
+        var scale = distance === 0 ? 0 : Math.min(1, distance / FULL_REACH_PX) / distance;
+        face.style.setProperty("--kit-ao-gaze-x", (dx * scale * REACH_X).toFixed(2));
+        face.style.setProperty("--kit-ao-gaze-y", (dy * scale * REACH_Y).toFixed(2));
+      });
+    };
+    window.addEventListener("pointermove", function (event) {
+      pointer = { x: event.clientX, y: event.clientY };
+      if (!frame) { frame = window.requestAnimationFrame(aim); }
+    }, { passive: true });
+    document.documentElement.addEventListener("pointerleave", function () {
+      pointer = null;
+      faces.forEach(function (face) {
+        face.style.setProperty("--kit-ao-gaze-x", "0");
+        face.style.setProperty("--kit-ao-gaze-y", "0");
+      });
+    });
+  }
+
+  // --- at the start --------------------------------------------------------------------
+  if (isPage) {
+    follow(msgs);
+    scrollDown();
+  } else if (stored(KEY_OPEN) === "1") {
+    open();
+  }
 })();

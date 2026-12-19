@@ -252,6 +252,13 @@ def _agent_tables(cfg: appconfig.AppConfig) -> list[str]:
             lines.append(f"guide = {_toml_string(cfg.agent.guide)}")
         if cfg.agent.panel:
             lines.append("panel = true")
+        if cfg.agent.window is not None:
+            lines.append(f"window = {'true' if cfg.agent.window else 'false'}")
+        for tile in cfg.agent.start:
+            lines += ["", "[[agent.start]]", f"label = {_toml_string(tile.label)}"]
+            lines.append(f"ask = {_toml_string(tile.ask)}")
+            if tile.icon:
+                lines.append(f"icon = {_toml_string(tile.icon)}")
     for view in cfg.views:
         lines += ["", "[[views]]", f"name = {_toml_string(view.name)}"]
         if view.layout:
@@ -1026,6 +1033,13 @@ def check_folder(folder: Path, site_apps: list[dict] | None = None) -> tuple[lis
     warnings += [
         f"warning: UX {f} (an error for contract 3 from {uxcheck.FIRM_FROM})"
         for f in uxcheck.layout_findings(folder, cfg)
+    ]
+    # The agent window (plan 057): plan 051's panel macros can go, and the
+    # start tiles' words exist.
+    warnings += [
+        f"warning: UX {f}"
+        + (f" (an error for contract 3 from {uxcheck.FIRM_FROM})" if f.firm else "")
+        for f in uxcheck.agent_window_findings(folder, cfg)
     ]
     problems += dated
     about = f"{cfg.kind} app {cfg.name} ({cfg.id}), owner {cfg.owner}, contract {cfg.contract}"

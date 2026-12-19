@@ -37,6 +37,17 @@ What is true of this repository alone:
   plan 041): `refactoring-ui`, `microinteractions` and `ux-heuristics` for the
   kit's CSS and templates; `software-design-philosophy` for the contract and
   CLI; `release-it` for health and readiness. They follow the rules above.
+- **Your app's agent: nothing to install** (infra plan 057). The agent
+  window is the kit's, in every container app with a database once
+  site.toml grants the app an agent; an app only adds optional
+  `[[agent.start]]` tiles, the words `agent_lead_line` and `tool_<name>`,
+  and `{% block agent_about %}` on item pages (README, "Your app's agent").
+  **Reuse in another app** is a kit bump and a grant, nothing copied. Its
+  look and faces are AgenticOS's, ported (`faces-NOTICE.txt`, Apache-2.0
+  and MIT): keep `nexpatch_app.faces` equal to AgenticOS's `avatar-blob.ts`
+  (`scripts/gen_blob_fixtures.mjs`, `tests/test_faces.py`) and
+  `kit/agent.css` to its components; `kit/agent-icons.svg` is generated
+  (`scripts/gen_agent_icons.py`).
 - **The templates live in NexPatch/app-template** (infra plan 036, D248):
   `nexpatch-app new` builds apps from its releases (`template.toml` format 1,
   layers, overlays). `tests/fixtures/app-template/` is a small tree in the

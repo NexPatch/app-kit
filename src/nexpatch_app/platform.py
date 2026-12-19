@@ -15,7 +15,7 @@ Use these helpers instead of reading either directly.
 | ``data_dir()`` | ``volume`` | ``DATA_DIR`` |
 | ``encrypt(data)``, ``decrypt(token)``, ``write_encrypted(path, data)``, ``read_encrypted(path)`` | ``volume``, the ``crypto`` extra | ``DATA_KEY_FILE`` (``nexpatch_app.crypto``) |
 | ``llm_chat(messages)`` | ``model`` | ``LLM_BASE_URL``, ``LLM_API_KEY_FILE``, ``LLM_MODEL`` |
-| ``run_agent(name, prompt)``, ``answer_agent(...)``, ``list_agents()`` | ``agents`` | ``AGENTS_URL``, ``AGENTS_API_KEY_FILE`` |
+| ``run_agent(name, prompt)``, ``answer_agent(...)``, ``list_agents()``; ``start_agent``, ``agent_request``, ``agent_events`` (a run followed as it is written, plan 057) | ``agents`` | ``AGENTS_URL``, ``AGENTS_API_KEY_FILE`` |
 | ``read_form(request)`` | – | a posted HTML form (no python-multipart needed) |
 | ``@tool(name, description)``, ``ToolCall``, ``ToolError`` | contract 3, ``[[provides]]`` | the app's tools at ``/_app/tools`` (``nexpatch_app.tools``) |
 | ``call_tool(app, tool, payload, user=None)`` | a grant ``uses`` in site.toml | ``TOOLS_URL``, ``TOOLS_API_KEY_FILE`` (else ``AGENTS_API_KEY_FILE``) |
@@ -34,9 +34,12 @@ Needs the ``web`` extra: ``nexpatch-app[web]``.
 from __future__ import annotations
 
 import asyncio
+import json
+import logging
 import os
 import tempfile
 import time
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -98,7 +101,11 @@ from nexpatch_app.tools import (
 __all__ = [
     "About",
     "Agent",
+    "AgentEvent",
+    "AgentEventsUnavailable",
     "AgentNow",
+    "AgentRequest",
+    "AgentStart",
     "Attention",
     "CryptoError",
     "DecryptError",
@@ -141,6 +148,8 @@ __all__ = [
 
 if TYPE_CHECKING:
     import psycopg
+
+log = logging.getLogger("nexpatch_app.platform")
 
 # Which variables each need brings (plan 023's contract, section 3).
 NEED_VARIABLES = {
@@ -207,9 +216,9 @@ def setup(
       and with ``[data] personal = true`` ``GET /_app/data/export?user=`` and
       ``POST /_app/data/delete?user=`` for the handlers registered with
       ``platform.data_export`` and ``platform.data_delete``;
-    - with ``[agent] panel = true`` (plan 051) the agent panel's routes
-      ``POST /_kit/agent/ask``, ``POST /_kit/agent/cancel`` and
-      ``GET /_kit/agent/thread`` and the kit's job ``agent_ask``
+    - in a container app with a database (plan 057; ``[agent] window =
+      false`` turns it off) the agent window's routes under ``/_kit/agent``
+      (``nexpatch_app.panel``) and the kit's job ``agent_ask``
       (``nexpatch_app.panel``);
     - the design kit's files under ``/_kit/`` (``design.templates()`` links them);
     - the fallback brand under ``/_brand/`` (tokens.css, logos), generated from
@@ -264,10 +273,11 @@ def setup(
             from nexpatch_app import views as _views
 
             _views.mount(app, config, words)
-        if config.agent is not None and config.agent.panel:
-            from nexpatch_app import panel as _panel
+    if appconfig.window_on(config):
+        # The agent window (plan 057): in every container app with a database.
+        from nexpatch_app import panel as _panel
 
-            _panel.mount(app, config, words)
+        _panel.mount(app, config, words)
     app.add_exception_handler(StarletteHTTPException, _error_handler(words, config))
     app.mount(KIT_PATH, StaticFiles(directory=KIT_DIR), name="nexpatch-kit")
     app.mount(BRAND_PATH, StaticFiles(directory=BRAND_DIR), name="nexpatch-brand")
@@ -874,6 +884,45 @@ async def list_agents(*, transport: httpx.AsyncBaseTransport | None = None) -> l
     return [a["name"] for a in agents if isinstance(a, dict) and isinstance(a.get("name"), str)]
 
 
+async def agent_profiles(
+    *, timeout: float = 2.0, transport: httpx.AsyncBaseTransport | None = None
+) -> list[dict[str, Any]]:
+    """The granted agents as the relay lists them (``GET /agents``): each
+    ``{"name", "slug", "avatar_color", "has_avatar"}``, or only ``name`` where
+    AgenticOS could not be asked (infra plan 057). For the faces."""
+    base, key = _agents_base()
+    async with httpx.AsyncClient(transport=transport, timeout=timeout, trust_env=False) as client:
+        data = await _agents_call(client, "GET", base, key)
+    found = data.get("agents")
+    if not isinstance(found, list):
+        raise AgentError("the relay's answer had an unexpected shape")
+    return [a for a in found if isinstance(a, dict) and isinstance(a.get("name"), str)]
+
+
+async def agent_avatar(
+    name: str, *, timeout: float = 5.0, transport: httpx.AsyncBaseTransport | None = None
+) -> tuple[bytes, str] | None:
+    """An agent's uploaded picture through the relay (``GET
+    /agents/<name>/avatar``, ``name`` as ``agent_profiles`` lists it): its
+    bytes and type, or None when it has none or cannot be had."""
+    base, key = _agents_base()
+    async with httpx.AsyncClient(transport=transport, timeout=timeout, trust_env=False) as client:
+        try:
+            response = await client.get(
+                f"{base}/{quote(name, safe='')}/avatar",
+                headers={"Authorization": f"Bearer {key}"},
+            )
+        except httpx.HTTPError:
+            return None
+    kind = response.headers.get("content-type", "").split(";")[0].strip()
+    if response.status_code != 200 or kind not in AVATAR_TYPES:
+        return None
+    return response.content[: 2 * 1024 * 1024], kind
+
+
+AVATAR_TYPES = ("image/png", "image/jpeg", "image/webp", "image/gif")
+
+
 async def _wait(
     client: httpx.AsyncClient, base: str, key: str, started: dict, timeout: float, poll: float
 ) -> AgentAnswer:
@@ -940,6 +989,214 @@ async def run_agent(
             client, "POST", f"{base}/{quote(name, safe='')}/run", key, body, headers
         )
         return await _wait(client, base, key, started, timeout, poll)
+
+
+@dataclass(frozen=True)
+class AgentStart:
+    """A run that was started and not waited for (``start_agent``): ``request``
+    is what ``agent_request`` and ``agent_events`` take, ``conversation``
+    continues the chat. Both are opaque handles only this app can use."""
+
+    request: str
+    conversation: str | None
+    status: str = "queued"
+
+
+@dataclass(frozen=True)
+class AgentRequest:
+    """Where a started run is (``agent_request``): ``status`` is ``queued``,
+    ``running``, or finished (``completed``, ``failed``, ``cancelled``,
+    ``steered``); ``answer`` once it completed, ``error`` once it failed."""
+
+    status: str
+    conversation: str | None
+    error: str | None = None
+    answer: AgentAnswer | None = None
+
+    @property
+    def finished(self) -> bool:
+        return self.status in _FINISHED
+
+
+@dataclass(frozen=True)
+class AgentEvent:
+    """One event of a run as it happens (``agent_events``, infra plan 057,
+    D407): ``kind`` is ``status`` (``data["status"]``), ``text`` (``delta``:
+    the answer as it is written), ``rewind`` (``length``: the text so far is
+    cut back to that many characters, as the model took words back),
+    ``step`` (``id``, the tool's ``name`` and ``state`` ``running``; later
+    ``id`` and ``state`` ``done`` or ``failed`` without a name) or ``done``
+    (``status``, ``error``, ``result``: the poll's result, or None). ``id``
+    (text, rewind and step) resumes a stream."""
+
+    kind: str
+    data: dict[str, Any]
+    id: str | None = None
+
+    def request(self, conversation: str | None = None) -> AgentRequest:
+        """For ``done``: the same ``AgentRequest`` the poll gives."""
+        return _agent_request(
+            {
+                "status": self.data.get("status"),
+                "error": self.data.get("error"),
+                "result": self.data.get("result"),
+            },
+            conversation,
+        )
+
+
+class AgentEventsUnavailable(AgentError):
+    """The run's events cannot be followed (the relay or AgenticOS has no
+    stream yet, 404, or too many streams are open, 429): poll with
+    ``agent_request`` instead."""
+
+
+EVENT_KINDS = ("status", "text", "rewind", "step", "done")
+
+
+async def start_agent(
+    name: str,
+    prompt: str,
+    *,
+    conversation: str | None = None,
+    user: str | None = None,
+    idempotency_key: str | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> AgentStart:
+    """Start a run as ``run_agent`` does, without waiting for it: follow it
+    with ``agent_events`` (as it is written) or ``agent_request`` (a poll)."""
+    base, key = _agents_base()
+    body: dict[str, Any] = {"prompt": prompt}
+    if conversation:
+        body["conversation"] = conversation
+    if user:
+        body["user"] = user
+    headers = {"Idempotency-Key": idempotency_key} if idempotency_key else None
+    async with httpx.AsyncClient(transport=transport, timeout=60, trust_env=False) as client:
+        started = await _agents_call(
+            client, "POST", f"{base}/{quote(name, safe='')}/run", key, body, headers
+        )
+    handle = started.get("request")
+    if not isinstance(handle, str):
+        raise AgentError("the relay's answer had an unexpected shape")
+    found = started.get("conversation")
+    return AgentStart(
+        request=handle,
+        conversation=found if isinstance(found, str) else conversation,
+        status=str(started.get("status") or "queued"),
+    )
+
+
+def _agent_request(state: dict, conversation: str | None) -> AgentRequest:
+    if isinstance(state.get("conversation"), str):
+        conversation = state["conversation"]
+    result = state.get("result")
+    if isinstance(result, dict) and isinstance(result.get("conversation"), str):
+        conversation = conversation or result["conversation"]
+    status = str(state.get("status") or "queued")
+    answer = (
+        _agent_answer(result, conversation)
+        if status == "completed" and isinstance(result, dict)
+        else None
+    )
+    error = state.get("error")
+    return AgentRequest(
+        status=status,
+        conversation=conversation,
+        error=str(error)[:500] if error else None,
+        answer=answer,
+    )
+
+
+async def agent_request(
+    request: str,
+    *,
+    conversation: str | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> AgentRequest:
+    """Where a run ``start_agent`` started is, once (a poll)."""
+    base, key = _agents_base()
+    async with httpx.AsyncClient(transport=transport, timeout=30, trust_env=False) as client:
+        state = await _agents_call(client, "GET", f"{base}/requests/{quote(request, safe='')}", key)
+    return _agent_request(state, conversation)
+
+
+def _event(name: str, data: str, event_id: str | None) -> AgentEvent | None:
+    if name not in EVENT_KINDS:
+        return None
+    try:
+        value = json.loads(data) if data else {}
+    except ValueError:
+        return None
+    return AgentEvent(name, value if isinstance(value, dict) else {}, event_id)
+
+
+async def agent_events(
+    request: str,
+    *,
+    last_event_id: str | None = None,
+    timeout: float = 900.0,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> AsyncIterator[AgentEvent]:
+    """The events of a run ``start_agent`` started, as they happen (infra plan
+    057): ``status``, ``text``, ``rewind``, ``step`` and finally ``done``::
+
+        async for event in platform.agent_events(started.request):
+            if event.kind == "text":
+                shown += event.data["delta"]
+
+    The stream may end without ``done`` (the relay closes long or quiet
+    streams): then resume with ``last_event_id`` or poll ``agent_request``.
+    Raises ``AgentEventsUnavailable`` when there is no stream to follow (404,
+    429): poll instead; ``AgentError`` for anything else the relay refuses."""
+    base, key = _agents_base()
+    headers = {"Authorization": f"Bearer {key}", "Accept": "text/event-stream"}
+    if last_event_id and last_event_id.isdigit():
+        headers["Last-Event-ID"] = last_event_id
+    url = f"{base}/requests/{quote(request, safe='')}/events"
+    limits = httpx.Timeout(timeout, connect=10.0, read=90.0)
+    async with httpx.AsyncClient(transport=transport, timeout=limits, trust_env=False) as client:
+        try:
+            async with client.stream("GET", url, headers=headers) as response:
+                if response.status_code in (404, 429):
+                    raise AgentEventsUnavailable(
+                        f"the relay answered {response.status_code}: no events to follow",
+                        response.status_code,
+                    )
+                if response.status_code >= 400:
+                    raise AgentError(
+                        f"the relay answered {response.status_code}", response.status_code
+                    )
+                name, data, event_id = "", "", None
+                async for line in response.aiter_lines():
+                    if line == "":
+                        if name:
+                            found = _event(name, data, event_id)
+                            if found is not None:
+                                yield found
+                                if found.kind == "done":
+                                    return
+                        name, data, event_id = "", "", None
+                        continue
+                    if line.startswith(":"):
+                        continue  # keep-alive
+                    field_, _, value = line.partition(":")
+                    value = value[1:] if value.startswith(" ") else value
+                    if field_ == "event":
+                        name = value
+                    elif field_ == "data":
+                        data = f"{data}\n{value}" if data else value
+                    elif field_ == "id" and value.isdigit():
+                        event_id = value
+                if name:
+                    # The last event without its blank line: the stream ended after it.
+                    found = _event(name, data, event_id)
+                    if found is not None:
+                        yield found
+        except httpx.HTTPError as e:
+            # A dropped stream is not an error of the run: the caller resumes or polls.
+            log.info("the agent's event stream ended early (%s)", type(e).__name__)
+            return
 
 
 async def answer_agent(
