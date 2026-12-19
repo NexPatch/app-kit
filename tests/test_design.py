@@ -178,7 +178,7 @@ def test_the_installation_chooses_a_skin(monkeypatch):
 
 
 def test_the_kit_follows_the_style_guide():
-    """Plan 035: 2 px corners from the token, headings and mono from theirs."""
+    """Plan 035: corners from the tokens (D401: by size), headings and mono from theirs."""
     css = (design.KIT_DIR / "app.css").read_text()
     assert design.css_problems(css, "app.css") == []
     assert design.css_problems((design.KIT_DIR / "briefing.css").read_text(), "b") == []

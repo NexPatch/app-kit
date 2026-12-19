@@ -1,0 +1,80 @@
+"""Calm glass (D400–D402): sheets, not boxes; quiet labels and states;
+corners by size; capitals only in a section's header."""
+
+import re
+
+from nexpatch_app import design
+
+KIT = design.KIT_DIR
+
+
+def rule(css: str, selector: str) -> str:
+    """The declarations of the first rule that starts with ``selector {``."""
+    start = re.search(r"(?m)^" + re.escape(selector) + r" \{", css).start()
+    return css[start : css.index("}", start)]
+
+
+def test_a_sheet_has_depth_from_its_shadow_not_a_border():
+    app = (KIT / "app.css").read_text()
+    card = rule(app, ".card")
+    assert "border: 0;" in card and "box-shadow: var(--kit-sheet);" in card
+    assert "border-radius: var(--kit-surface);" in card
+    assert (
+        "--kit-sheet:" in app
+        and "--kit-surface: var(--np-radius-surface, var(--np-radius));" in app
+    )
+    # No second drawn line on a sheet (the guide's old hairline).
+    assert ".card::before" not in (KIT / "look.css").read_text()
+
+
+def test_nothing_is_framed_inside_a_sheet():
+    app = (KIT / "app.css").read_text()
+    inner = rule(app, ".card .card")
+    assert "box-shadow: none;" in inner and "padding: 0;" in inner
+    assert "border" not in rule(app, ".np-empty")
+    assert "border" not in rule(app, ".np-decision")
+
+
+def test_states_are_quiet_pills_with_a_dot_and_their_word():
+    app = (KIT / "app.css").read_text()
+    assert "background: color-mix(in srgb, currentColor 12%, transparent);" in rule(
+        app, ".badge.np-state"
+    )
+    assert "border-radius: 50%;" in rule(app, ".badge.np-state::before")
+    labels = rule(app, ".label, .badge, .tag")
+    assert "uppercase" not in labels and "var(--np-font)" in labels
+    agent = (KIT / "agent.css").read_text()
+    assert "border-left" not in rule(agent, ".np-agent-item")
+    assert "background: var(--np-state-needs);" in agent
+
+
+def test_capitals_only_in_a_sections_header():
+    app = (KIT / "app.css").read_text()
+    assert "uppercase" not in rule(app, "h2")
+    assert "text-transform: uppercase;" in rule(app, ".np-section-head > h2")
+    assert not re.search(r"\.np-group \{[^}]*uppercase", (KIT / "shell.css").read_text())
+
+
+def test_quiet_controls_and_fields_that_keep_their_edge():
+    app = (KIT / "app.css").read_text()
+    secondary = rule(app, "button.secondary, .button.secondary")
+    assert "background: var(--kit-wash);" in secondary and "border-color: transparent;" in secondary
+    # WCAG 1.4.11: a field's edge stays visible.
+    assert "border: 1px solid var(--np-sep);" in app
+
+
+def test_corners_by_size_pass_the_design_check():
+    assert design.css_problems(".a { border-radius: var(--np-radius-surface); }", "a") == []
+    assert (
+        design.css_problems(
+            ".a { border-radius: var(--np-radius-control, var(--np-radius)); }", "a"
+        )
+        == []
+    )
+    assert design.css_problems(".a { border-radius: 12px; }", "a")  # a value of its own: no
+
+
+def test_less_transparency_makes_sheets_solid():
+    app = (KIT / "app.css").read_text()
+    block = app[app.index("@media (prefers-reduced-transparency: reduce)") :]
+    assert "background: var(--np-card);" in block[: block.index("}\n}")]
