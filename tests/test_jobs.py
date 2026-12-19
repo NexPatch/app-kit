@@ -212,6 +212,11 @@ def test_the_job_page_is_a_workspace(monkeypatch):
     assert '<section class="card"><p>The offer</p></section>' in html
 
 
+def test_the_job_page_names_who_started_it(monkeypatch):
+    html = page(monkeypatch, a_job(state="needs_review"))
+    assert "Started by Anna," in html and "anna@nexpatch.ai" not in html
+
+
 def test_the_job_page_has_the_agent_beside_it(monkeypatch, panel_agents, tmp_path):
     from tests.test_panel import APP_TOML
 
@@ -303,8 +308,3 @@ def test_a_time_range_in_words(monkeypatch, seconds, en, de):
     assert pages.span(seconds) == en
     monkeypatch.setenv("NEXPATCH_LANGUAGE", "de")
     assert pages.span(seconds) == de
-
-
-def test_the_job_page_names_who_started_it(monkeypatch):
-    html = page(monkeypatch, a_job(state="needs_review"))
-    assert "Started by Anna," in html and "anna@nexpatch.ai" not in html
