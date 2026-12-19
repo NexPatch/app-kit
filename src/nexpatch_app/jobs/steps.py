@@ -79,3 +79,22 @@ class Failure(Exception):  # noqa: N818 - it is what the person reads: "a failur
         super().__init__(detail or word)
         self.word = word
         self.detail = detail
+
+
+# How long a parked job sleeps at least and at most (``Wait``).
+WAIT_MIN_SECONDS = 1.0
+WAIT_MAX_SECONDS = 3600.0
+
+
+class Wait(Exception):  # noqa: N818 - what the step does: it waits
+    """Raised by a step that waits for something outside the app (a render
+    on the platform's render service, a reply): the job stays ``running``
+    for people, but gives its worker back for ``seconds`` (1 s to 1 h), then
+    a worker runs the same step again. The step must be safe to run again
+    (look, and finish what is ready); steps before it are not run again.
+    ``note`` goes to the log the first time the step waits."""
+
+    def __init__(self, seconds: float, note: str = ""):
+        super().__init__(note or f"wait {seconds} s")
+        self.seconds = min(max(float(seconds), WAIT_MIN_SECONDS), WAIT_MAX_SECONDS)
+        self.note = note

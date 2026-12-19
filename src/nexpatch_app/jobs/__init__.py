@@ -10,15 +10,16 @@ app's, ``needs = ["database", "volume"]``).
 |---|---|
 | ``migrate(conn)`` | the table ``jobs`` (before the app's own migrations, which may refer to it) |
 | ``register(KINDS)`` | the app's kinds: ``{"post": Kind("Post", (Step("direct", run=fn),), review=True)}`` |
-| ``create(kind, input, created_by)`` | queue a job; its id |
+| ``create(kind, input, created_by, conn=None)`` | queue a job; its id. ``conn``: in that transaction, so the app's own row for the job is there before a worker can claim it |
 | ``retry(job_id, created_by)`` | a failed job again, same kind and input; the new id, or None |
-| ``get(id)``, ``recent()``, ``files(job)``, ``approve(id)``, ``counts()`` | read and approve; ``recent`` lists the ones that need a person first |
+| ``get(id)``, ``recent(kinds=None)``, ``files(job)``, ``approve(id, conn=None)``, ``counts()`` | read and approve; ``recent`` lists the ones that need a person first, ``kinds`` filters in the database; ``approve`` with ``conn`` in the app's transaction |
 | ``cancel(id)`` | a person stops a job: "cancelled" at once when queued, "stopping" when running (it ends ``cancelled`` before its next step, its result not offered), None otherwise |
 | ``cancel_requested(id)`` | for a long step that can stop in between |
 | ``typical(kind)`` | how long the kind usually runs, ``(low, high)`` seconds from its last runs, or None: the job page's time range |
 | ``Worker(executors=None, kinds=None)`` | ``start()`` and ``await stop()`` in the lifespan; ``last_beat`` for the ready check |
 | ``Step``, ``Kind``, ``StepResult``, ``RenderRequest`` | what a kind is made of (``steps.py``) |
 | ``Failure(word, detail)`` | raised in a step: the job fails with ``word`` (a key of the app's or the kit's words) on its page, ``detail`` in the log |
+| ``Wait(seconds, note)`` | raised in a step that waits for something outside the app (a render): the job stays running, gives its worker back and runs the same step again after ``seconds`` (the step must be safe to run again) |
 | ``LocalExecutor``, ``RemoteExecutor(render=fn)`` | where a step runs (``executors.py``) |
 | ``Step(..., agent=True)`` | the app's lead agent does the step: the agent panel shows it under "now" (infra plan 051, ``nexpatch_app.panel``) |
 
@@ -62,7 +63,7 @@ from nexpatch_app.jobs.queue import (
     recent,
     typical,
 )
-from nexpatch_app.jobs.steps import Failure, Kind, RenderRequest, Step, StepResult
+from nexpatch_app.jobs.steps import Failure, Kind, RenderRequest, Step, StepResult, Wait
 from nexpatch_app.jobs.worker import Worker
 
 if TYPE_CHECKING:
@@ -79,6 +80,7 @@ __all__ = [
     "RenderRequest",
     "Step",
     "StepResult",
+    "Wait",
     "Worker",
     "approve",
     "cancel",
@@ -138,11 +140,16 @@ def kit_kinds() -> Mapping[str, Kind]:
     return _KIT_KINDS
 
 
-def create(kind: str, input: dict, created_by: str) -> UUID:
-    """Queue a job of ``kind`` (a registered kind); return its id."""
+def create(kind: str, input: dict, created_by: str, conn: psycopg.Connection | None = None) -> UUID:
+    """Queue a job of ``kind`` (a registered kind); return its id. With
+    ``conn`` the job is part of that connection's transaction: write the
+    app's own row for it in the same one, and no worker sees the job before
+    the row is there (``with platform.connect() as conn: job = jobs.create(...,
+    conn=conn); conn.execute("INSERT INTO posts ...")``)."""
     if kind not in _KINDS:
         raise ValueError(f"unknown kind of job {kind!r}")
-    return queue.insert(kind, input, [s.name for s in _KINDS[kind].steps], created_by)
+    names = [s.name for s in _KINDS[kind].steps]
+    return queue.insert(kind, input, names, created_by, conn=conn)
 
 
 def retry(job_id: UUID, created_by: str) -> UUID | None:

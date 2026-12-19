@@ -828,12 +828,13 @@ async def lifespan(_: FastAPI):
 
 | Call | What |
 |---|---|
-| `jobs.create(kind, input, created_by)` | queue a job; its id |
+| `jobs.create(kind, input, created_by, conn=None)` | queue a job; its id. Give `conn` to write the app's own row for the job in the same transaction: no worker claims the job before the row is there |
 | `jobs.retry(job_id, created_by)` | a failed job again (same kind and input); the new id, or None |
-| `jobs.get`, `recent`, `files`, `approve`, `counts` | read and approve; `recent` lists the jobs that need a person first |
-| `jobs.cancel(job_id)` | a person stops a job: `"cancelled"` at once when queued; `"stopping"` when running (it ends `cancelled` before its next step, and its result is not offered for review); None otherwise |
+| `jobs.get`, `recent(kinds=None)`, `files`, `approve(job_id, conn=None)`, `counts` | read and approve; `recent` lists the jobs that need a person first (`kinds`: only those, filtered in the database); `approve` with `conn` inside the app's own transaction |
+| `jobs.cancel(job_id)` | a person stops a job: `"cancelled"` at once when queued or parked by `jobs.Wait`; `"stopping"` when running (it ends `cancelled` before its next step, and its result is not offered for review); None otherwise |
 | `jobs.typical(kind)` | how long the kind usually runs, `(low, high)` seconds from its last runs; None with fewer than three |
 | `raise jobs.Failure("offer_too_long", detail)` | in a step: the job's page says the word in the person's language; `detail` goes to the log |
+| `raise jobs.Wait(10, "render 2 of 3")` | in a step that waits for something outside the app (a render): the job stays running but gives its worker back, and the same step runs again in 10 s; the steps before it are not run again |
 | `jobs.RemoteExecutor(render=fn)` | a step with `executor="remote"` and `render` is drawn by the platform's render service through `fn(html, width, height, format) -> bytes` |
 
 A failed job keeps `error` (technical, in the log) apart from `failure` (the

@@ -303,3 +303,19 @@ def test_a_time_range_in_words(monkeypatch, seconds, en, de):
     assert pages.span(seconds) == en
     monkeypatch.setenv("NEXPATCH_LANGUAGE", "de")
     assert pages.span(seconds) == de
+
+
+def test_a_steps_badge_says_done_in_the_kits_words(monkeypatch):
+    """An app may call an approved job "Approved" (state_done); a step that
+    ended is "Done", and a step parked by jobs.Wait is waiting, not finished."""
+    monkeypatch.setitem(WORDS["en"], "state_done", "Approved")
+    try:
+        steps = [{"name": "draft", "state": "done"}, {"name": "check", "state": "waiting"}]
+        html = page(monkeypatch, a_job(state="running", steps=steps))
+    finally:
+        WORDS["en"].pop("state_done")
+    listed = html[html.index('<ol class="np-steps">') :]
+    assert "Write the draft" in listed and ">Done</span>" in listed and "Approved" not in listed
+    assert "Waiting for a result" in listed
+    status = html[html.index('role="status"') : html.index("</p>", html.index('role="status"'))]
+    assert "Check the offer" in status  # the waiting step is what it does now

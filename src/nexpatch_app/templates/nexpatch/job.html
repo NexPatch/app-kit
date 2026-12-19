@@ -18,7 +18,7 @@
     sits beside it, asked about "job:<id>" (the app's agent_about("job")).
     An app may fill the blocks panel and panel_bar itself. -#}
 {% extends "nexpatch/layouts/workspace.html" %}
-{% from "nexpatch/ui.html" import state_badge with context %}
+{% from "nexpatch/ui.html" import state_badge, step_badge with context %}
 {% from "nexpatch/agent.html" import agent_panel, agent_bar with context %}
 {%- set working = job.state in ("queued", "running") %}
 {%- set heading = job_title or say.job %}
@@ -38,7 +38,7 @@
   {% if working %}
     {%- set total = job.steps | length %}
     {%- set done = job.steps | selectattr("state", "equalto", "done") | list | length %}
-    {%- set now_step = job.steps | selectattr("state", "equalto", "running") | first %}
+    {%- set now_step = job.steps | selectattr("state", "in", ["running", "waiting"]) | first %}
     <p class="muted" role="status">
       {%- if now_step and ("step_" ~ now_step.name) in say %}{{ say.job_now.format(step=say["step_" ~ now_step.name]) }} {% endif %}
       {%- if total > 1 %}{{ say.job_progress.format(n=[done + 1, total] | min, total=total) }} {% endif %}
@@ -72,7 +72,7 @@
   {% if job.steps | length > 1 %}
     <h2>{{ say.job_steps }}</h2>
     <ol class="np-steps">
-      {% for s in job.steps %}<li>{{ say["step_" ~ s.name] if ("step_" ~ s.name) in say else s.name }} {{ state_badge(s.state) }}</li>{% endfor %}
+      {% for s in job.steps %}<li>{{ say["step_" ~ s.name] if ("step_" ~ s.name) in say else s.name }} {{ step_badge(s.state) }}</li>{% endfor %}
     </ol>
   {% endif %}
   {% if files %}
