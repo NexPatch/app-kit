@@ -334,3 +334,15 @@ def test_recent_by_kind_is_not_crowded_out(queue_db):
     assert [j.id for j in jobs.recent(limit=2, kinds=["note"])] == [first]
     assert jobs.recent(kinds=[]) == []
     assert len(jobs.recent()) == 4
+
+
+def test_a_superseded_job_waits_for_nobody(queue_db):
+    waiting = jobs.create("offer", {"text": "a"}, "anna")
+    jobs.Worker().run_one()
+    with platform.connect() as conn:
+        assert jobs.supersede(waiting, conn=conn)
+        assert not jobs.supersede(waiting, conn=conn)  # once
+    assert jobs.get(waiting).state == "cancelled"
+    assert jobs.queue.attention(24, 20)[1] == []
+    queued = jobs.create("offer", {"text": "b"}, "anna")
+    assert not jobs.supersede(queued)  # still to run: a person cancels that instead

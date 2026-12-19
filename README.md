@@ -832,6 +832,7 @@ async def lifespan(_: FastAPI):
 | `jobs.retry(job_id, created_by)` | a failed job again (same kind and input); the new id, or None |
 | `jobs.get`, `recent(kinds=None)`, `files`, `approve(job_id, conn=None)`, `counts` | read and approve; `recent` lists the jobs that need a person first (`kinds`: only those, filtered in the database); `approve` with `conn` inside the app's own transaction |
 | `jobs.cancel(job_id)` | a person stops a job: `"cancelled"` at once when queued or parked by `jobs.Wait`; `"stopping"` when running (it ends `cancelled` before its next step, and its result is not offered for review); None otherwise |
+| `jobs.supersede(job_id, conn=None)` | a person asked for a new version: a job waiting for review, or failed, ends `cancelled` and no longer waits for anyone (with `conn` inside the transaction that starts the new one); False otherwise |
 | `jobs.typical(kind)` | how long the kind usually runs, `(low, high)` seconds from its last runs; None with fewer than three |
 | `raise jobs.Failure("offer_too_long", detail)` | in a step: the job's page says the word in the person's language; `detail` goes to the log |
 | `raise jobs.Wait(10, "render 2 of 3")` | in a step that waits for something outside the app (a render): the job stays running but gives its worker back, and the same step runs again in 10 s; the steps before it are not run again |

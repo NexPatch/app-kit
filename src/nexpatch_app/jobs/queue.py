@@ -291,6 +291,21 @@ def approve(job_id: UUID, conn=None) -> bool:
         return own.execute(sql, (job_id,)).rowcount == 1
 
 
+def supersede(job_id: UUID, conn=None) -> bool:
+    """A person asked for a new version of a job that waits for review or
+    failed (the app starts the new one): it ends ``cancelled`` and no longer
+    waits for anyone. ``conn``: within the app's transaction that starts the
+    new version. False: it was in no such state (approved, running, ended)."""
+    sql = (
+        "UPDATE jobs SET state = 'cancelled', finished_at = coalesce(finished_at, now())"
+        " WHERE id = %s AND state IN ('needs_review', 'failed')"
+    )
+    if conn is not None:
+        return conn.execute(sql, (job_id,)).rowcount == 1
+    with platform.connect() as own:
+        return own.execute(sql, (job_id,)).rowcount == 1
+
+
 def files(job: Job) -> list[str]:
     """The names of the job's files (only files directly in its folder)."""
     if not job.folder.is_dir():

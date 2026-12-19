@@ -13,6 +13,7 @@ app's, ``needs = ["database", "volume"]``).
 | ``create(kind, input, created_by, conn=None)`` | queue a job; its id. ``conn``: in that transaction, so the app's own row for the job is there before a worker can claim it |
 | ``retry(job_id, created_by)`` | a failed job again, same kind and input; the new id, or None |
 | ``get(id)``, ``recent(kinds=None)``, ``files(job)``, ``approve(id, conn=None)``, ``counts()`` | read and approve; ``recent`` lists the ones that need a person first, ``kinds`` filters in the database; ``approve`` with ``conn`` in the app's transaction |
+| ``supersede(id, conn=None)`` | a person asked for a new version: a job waiting for review, or failed, ends ``cancelled`` and waits for nobody (with ``conn`` in the transaction that starts the new one); False otherwise |
 | ``cancel(id)`` | a person stops a job: "cancelled" at once when queued, "stopping" when running (it ends ``cancelled`` before its next step, its result not offered), None otherwise |
 | ``cancel_requested(id)`` | for a long step that can stop in between |
 | ``typical(kind)`` | how long the kind usually runs, ``(low, high)`` seconds from its last runs, or None: the job page's time range |
@@ -61,6 +62,7 @@ from nexpatch_app.jobs.queue import (
     files,
     get,
     recent,
+    supersede,
     typical,
 )
 from nexpatch_app.jobs.steps import Failure, Kind, RenderRequest, Step, StepResult, Wait
@@ -94,6 +96,7 @@ __all__ = [
     "recent",
     "register",
     "retry",
+    "supersede",
     "typical",
 ]
 
