@@ -37,6 +37,23 @@ METRICS = platform.metrics.jobs()
 POLL_SECONDS = 2.0
 HEARTBEAT_SECONDS = 10.0
 MAX_CONCURRENCY = 4
+# The loops that run the kit's own kinds in this process: one is enough,
+# started by the app's Worker or, in an app without one, by the agent window
+# (nexpatch_app.panel, plan 057).
+_KIT_LOOPS: list[asyncio.Task] = []
+
+
+def kit_loop_running() -> bool:
+    return any(not task.done() for task in _KIT_LOOPS)
+
+
+def start_kit_loop(worker: Worker | None = None) -> asyncio.Task | None:
+    """Run the kit's own kinds in this process's event loop, once."""
+    if kit_loop_running():
+        return None
+    task = asyncio.get_running_loop().create_task((worker or Worker())._loop(kit=True))
+    _KIT_LOOPS.append(task)
+    return task
 
 
 def concurrency() -> int:
@@ -187,7 +204,9 @@ class Worker:
 
         self._loops = [asyncio.create_task(self._loop()) for _ in range(concurrency())]
         if jobs.kit_kinds():
-            self._loops.append(asyncio.create_task(self._loop(kit=True)))
+            started = start_kit_loop(self)
+            if started is not None:
+                self._loops.append(started)
         self._tasks = [*self._loops, asyncio.create_task(self._heartbeat())]
 
     async def stop(self) -> None:

@@ -68,6 +68,15 @@ def anyio_backend():
 def clean_environment(monkeypatch):
     for var in [*PLATFORM_VARIABLES, *APP_VARIABLES]:
         monkeypatch.delenv(var, raising=False)
+    # The agent window's own job loop stays off in tests: a test runs the
+    # kit's jobs itself (jobs.Worker().run_one(kit=True)). Its caches start empty.
+    try:
+        from nexpatch_app import panel
+    except ImportError:  # an app without the web extra has no window
+        return
+    monkeypatch.setattr(panel, "KIT_LOOP", False)
+    monkeypatch.setattr(panel, "_PROFILES", {})
+    monkeypatch.setattr(panel, "_AVATARS", {})
 
 
 @pytest.fixture
@@ -118,21 +127,83 @@ class FakeAgents:
         answer = await platform.run_agent("Nora", "Where?", poll=0, transport=agents.transport)
 
     Each agent is a function from the prompt to its output (a string) or to a
-    whole result (a dict with ``output``, ``structured``, ``questions``). An
-    agent not listed answers 403, as the relay does for one not granted.
-    ``prompts`` records what each agent was asked, with the ``user`` sent.
+    whole result (a dict with ``output``, ``structured``, ``questions``, and
+    ``steps``: the step events its stream sends first). An agent not listed
+    answers 403, as the relay does for one not granted. ``prompts`` records
+    what each agent was asked, with the ``user`` sent. A run's events stream
+    (``agent_events``, plan 057) unless ``events=False`` (404, as a relay
+    before it); answers to questions asked back go to the first agent and
+    are recorded in ``answers``.
     """
 
-    def __init__(self, agents: dict[str, Callable[[str], Any]]):
+    def __init__(
+        self,
+        agents: dict[str, Callable[[str], Any]],
+        *,
+        events: bool = True,
+        profiles: dict[str, dict] | None = None,
+        avatars: dict[str, tuple[bytes, str]] | None = None,
+    ):
         self.agents = agents
+        # What GET /agents adds per agent (slug, avatar_color, has_avatar),
+        # and the pictures GET /agents/<name>/avatar answers (plan 057).
+        self.profiles = profiles or {}
+        self.avatars = avatars or {}
+        self.avatar_calls = 0
         self.prompts: list[tuple[str, str, str | None]] = []
         self.transport = httpx.MockTransport(self._handle)
         self._done: dict[str, dict] = {}
+        self._steps: dict[str, list[dict]] = {}
+        # False: a relay without the run's events (before plan 057): 404.
+        self.events = events
+        self.answers: list[tuple[str, dict]] = []
+
+    def _stream(self, handle: str) -> httpx.Response:
+        """A finished run's events, as the relay streams them (plan 057):
+        status, the text in pieces, its steps (a result's ``steps``), done."""
+        found = self._done.get(handle)
+        if found is None or not self.events:
+            return httpx.Response(404, json={"error": {"message": "no events"}})
+        lines = [": still here", "", "event: status", 'data: {"status":"running"}', ""]
+        number = 0
+        for step in self._steps.get(handle, []):
+            number += 1
+            lines += [f"event: step\nid: {number}\ndata: {json.dumps(step)}", ""]
+        output = str(found["result"].get("output") or "")
+        for start in range(0, len(output), 8):
+            number += 1
+            piece = json.dumps({"delta": output[start : start + 8]})
+            lines += [f"event: text\nid: {number}\ndata: {piece}", ""]
+        done = {"status": found["status"], "error": None, "result": found["result"]}
+        lines += [f"event: done\ndata: {json.dumps(done)}", ""]
+        return httpx.Response(
+            200,
+            content=("\n".join(lines) + "\n").encode(),
+            headers={"content-type": "text/event-stream"},
+        )
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path.removeprefix("/agents").strip("/")
         if request.method == "GET" and path == "":
-            return httpx.Response(200, json={"agents": [{"name": n} for n in self.agents]})
+            listed = [{"name": n, **self.profiles.get(n, {})} for n in self.agents]
+            return httpx.Response(200, json={"agents": listed})
+        if request.method == "GET" and path.endswith("/avatar"):
+            self.avatar_calls += 1
+            name = httpx.URL("http://x/" + path.removesuffix("/avatar")).path[1:]
+            found = self.avatars.get(name)
+            if found is None:
+                return httpx.Response(404, json={"error": {"message": "no picture"}})
+            return httpx.Response(200, content=found[0], headers={"content-type": found[1]})
+        if request.method == "GET" and path.startswith("requests/") and path.endswith("/events"):
+            return self._stream(path.removeprefix("requests/").removesuffix("/events"))
+        if request.method == "POST" and path.startswith("runs/") and path.endswith("/answers"):
+            run = path.removeprefix("runs/").removesuffix("/answers")
+            body = json.loads(request.content)
+            self.answers.append((run, body.get("responses") or {}))
+            name = next(iter(self.agents))
+            answer = self.agents[name](json.dumps(body.get("responses")))
+            result = answer if isinstance(answer, dict) else {"output": answer}
+            return httpx.Response(200, json={"run": run, "status": "completed", **result})
         if request.method == "GET" and path.startswith("requests/"):
             found = self._done.get(path.removeprefix("requests/"))
             if found is None:
@@ -146,8 +217,9 @@ class FakeAgents:
             body = json.loads(request.content)
             self.prompts.append((name, body["prompt"], body.get("user")))
             answer = agent(body["prompt"])
-            result = answer if isinstance(answer, dict) else {"output": answer}
+            result = dict(answer) if isinstance(answer, dict) else {"output": answer}
             number = str(len(self.prompts))
+            self._steps[f"request-{number}"] = list(result.pop("steps", []))
             conversation = body.get("conversation") or f"conversation-{number}"
             self._done[f"request-{number}"] = {
                 "request": f"request-{number}",

@@ -73,11 +73,11 @@ CONTEXT = {
     "workspace": "",
 }
 
-# A workspace's panel is the agent's (plan 051, D368): said after page add
+# A workspace's panel is the agent window (plan 057): said after page add
 # when the app has none yet (UX S8).
 WORKSPACE_HINT = (
-    "next: a workspace has the agent beside the work: set [agent] panel = true (with"
-    " state = true) in app.toml, or fill {% block panel %} (UX S8)"
+    "next: a workspace has the agent window over the work once the app has a database"
+    ' (needs = ["database"] in app.toml), or fill {% block panel %} (UX S8)'
 )
 
 
@@ -269,7 +269,7 @@ def plan(
     # and the words are added (its template then extends the layout).
     from nexpatch_app import uxcheck
 
-    hint = WORKSPACE_HINT if layout == "workspace" and not (cfg.agent and cfg.agent.panel) else ""
+    hint = WORKSPACE_HINT if layout == "workspace" and not appconfig.window_on(cfg) else ""
     pattern = re.sub(r"\{[^}]*\}", "{}", path)
     existing = [r for r in uxcheck.app_routes(folder) if r.pattern == pattern]
     if existing:

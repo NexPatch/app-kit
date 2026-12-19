@@ -14,12 +14,11 @@
     as the word "step_<name>" when the app has one.
 
     The page is a workspace (nexpatch/layouts/workspace.html, plan 051 D366):
-    the job is its work; with [agent] panel = true the lead agent's panel
-    sits beside it, asked about "job:<id>" (the app's agent_about("job")).
-    An app may fill the blocks panel and panel_bar itself. -#}
+    the job is its work; with [agent] panel = true the agent window's
+    questions on it are about "job:<id>" (the app's agent_about("job"),
+    plan 057). An app may still fill the blocks panel and panel_bar itself. -#}
 {% extends "nexpatch/layouts/workspace.html" %}
 {% from "nexpatch/ui.html" import state_badge, step_badge with context %}
-{% from "nexpatch/agent.html" import agent_panel, agent_bar with context %}
 {%- set working = job.state in ("queued", "running") %}
 {%- set heading = job_title or say.job %}
 {% block title %}{{ heading }} · {{ app_title or app_name }}{% endblock %}
@@ -32,8 +31,7 @@
 {#- replaced_by: the address of the version that replaced this job
     (jobs.supersede): "Replaced" instead of "Cancelled", and a link to it. -#}
 {% block state %}{{ state_badge("replaced" if replaced_by and job.state == "cancelled" else job.state) }}{% endblock %}
-{% block panel %}{{ agent_panel(about | default("job:" ~ job.id), inside=True) }}{% endblock %}
-{% block panel_bar %}{{ agent_bar(about | default("job:" ~ job.id)) }}{% endblock %}
+{% block agent_about %}{{ about | default("job:" ~ job.id) }}{% endblock %}
 {% block work %}
   <p class="np-job-status muted small">{{ say.job_started_by.format(who=job.created_by | who, when=job.created_at | when) }}</p>
 
