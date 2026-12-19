@@ -9,6 +9,10 @@ for an agent, and never queue behind a long job. The heartbeat proves the loops 
 check ``jobs``), keeps the running jobs' ``beat_at`` fresh and updates
 ``app_jobs``.
 
+A step that raises ``Wait`` parks its job (``queue.park``): the loop is
+free for the next job, and when the time comes a loop claims the job again
+and goes on at that step; the steps already done are not run again.
+
 A failed job keeps two things apart: ``error`` (technical, for the log) and
 ``failure`` (a word a person reads, from ``Failure`` or ``StepResult``;
 none: the kit's general text).
@@ -26,7 +30,7 @@ from uuid import UUID
 from nexpatch_app import platform
 from nexpatch_app.jobs import queue
 from nexpatch_app.jobs.executors import Executor, KitExecutor, LocalExecutor, RemoteExecutor
-from nexpatch_app.jobs.steps import Failure, Kind
+from nexpatch_app.jobs.steps import Failure, Kind, Wait
 
 log = logging.getLogger("app.jobs")
 METRICS = platform.metrics.jobs()
@@ -41,6 +45,12 @@ def concurrency() -> int:
         return min(max(int(os.environ.get("JOBS_CONCURRENCY") or 1), 1), MAX_CONCURRENCY)
     except ValueError:
         return 1
+
+
+def _seconds_since(started) -> float:
+    if started is None:
+        return 0.0
+    return max(time.time() - started.timestamp(), 0.0)
 
 
 class Worker:
@@ -75,17 +85,17 @@ class Worker:
         return self._beat
 
     def run_one(self, kit: bool = False) -> queue.Job | None:
-        """Claim one job and run all its steps (blocking); None if none was
-        queued. ``kit=True``: one of the kit's own kinds."""
+        """Claim one job and run its steps (blocking) until it ends or a step
+        waits (``Wait``); None if none was queued or due. ``kit=True``: one of
+        the kit's own kinds."""
         from nexpatch_app import jobs
 
         job = queue.claim(kit=True) if kit else queue.claim()
         if job is None:
             return None
         self.running.add(job.id)
-        started = time.monotonic()
         state, error, failure = "done", None, None
-        current = None
+        current, resumed, parked = None, False, False
         try:
             kind = (jobs.kit_kinds() if kit else self.kinds).get(job.kind)
             if kind is None:
@@ -93,13 +103,18 @@ class Worker:
             if kind.files:
                 job.folder.mkdir(parents=True, exist_ok=True)
             for step in kind.steps:
+                current = next(s for s in job.steps if s["name"] == step.name)
+                if current.get("state") == "done":  # done before the job was parked
+                    continue
                 if queue.cancel_requested(job.id):
                     state = "cancelled"
                     queue.progress(job.id, job.steps, "cancelled by a person")
                     break
-                current = next(s for s in job.steps if s["name"] == step.name)
-                current.update(state="running", started=queue.now())
-                queue.progress(job.id, job.steps, f"{step.name}: started")
+                # A step that waited goes on: its start stays, its log has its first line.
+                resumed = current.get("state") == "waiting"
+                current.update(state="running", started=current.get("started") or queue.now())
+                if not resumed:
+                    queue.progress(job.id, job.steps, f"{step.name}: started")
                 result = self.executors[step.executor].run(job, step)
                 current.update(state="done" if result.ok else "failed", finished=queue.now())
                 queue.progress(job.id, job.steps, f"{step.name}: {result.log or 'done'}")
@@ -114,6 +129,11 @@ class Worker:
                     queue.progress(job.id, job.steps, "cancelled by a person")
                 else:
                     state = "needs_review" if kind.review else "done"
+        except Wait as e:  # the step waits for something outside: give the loop back
+            parked = True
+            current.update(state="waiting")
+            note = None if resumed else f"{current['name']}: {e.note or 'waits'}"
+            queue.park(job.id, job.steps, e.seconds, note)
         except Failure as e:  # the step said why, in words for people
             log.warning("job %s failed: %s", job.id, e.word)
             state, error, failure = "failed", (e.detail or e.word)[: queue.LOG_LINE_MAX], e.word
@@ -123,10 +143,12 @@ class Worker:
             state, error = "failed", f"{type(e).__name__}: {e}"[: queue.LOG_LINE_MAX]
             self._fail_step(job, current, error)
         finally:
-            queue.finish(job.id, state, error, failure)
             self.running.discard(job.id)
-            METRICS.observe(job.kind, state, time.monotonic() - started)
-            log.info("job %s (%s): %s", job.id, job.kind, state)
+            if not parked:
+                queue.finish(job.id, state, error, failure)
+                # From its first start: a parked job's time includes its waits.
+                METRICS.observe(job.kind, state, _seconds_since(job.started_at))
+                log.info("job %s (%s): %s", job.id, job.kind, state)
         return job
 
     @staticmethod

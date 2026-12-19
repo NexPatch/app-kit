@@ -16,13 +16,19 @@ KINDS = {
 }
 
 
-KIT_MIGRATIONS = ["0001_jobs_queue.sql", "0002_jobs_cancel.sql", "0003_jobs_agent_messages.sql"]
+KIT_MIGRATIONS = [
+    "0001_jobs_queue.sql",
+    "0002_jobs_cancel.sql",
+    "0003_jobs_agent_messages.sql",
+    "0004_jobs_wake.sql",
+]
 
 
 def drop_queue() -> None:
     """No jobs table, no agent thread and no record of the kit's queue migrations."""
     with platform.connect() as conn:
         conn.execute("DROP TABLE IF EXISTS kit_agent_messages")
+        conn.execute("DROP TABLE IF EXISTS app_rows")
         conn.execute("DROP TABLE IF EXISTS jobs CASCADE")
         if conn.execute("SELECT to_regclass('schema_migrations')").fetchone()[0]:
             conn.execute("DELETE FROM schema_migrations WHERE name LIKE '%%_jobs_%%'")
@@ -216,3 +222,127 @@ def test_attention_for_the_apps_state(queue_db):
     assert [j.id for j in needing] == [waiting, fresh_failure]
     assert queued not in [j.id for j in needing]
     assert len(jobs.queue.attention(24, 1)[1]) == 1
+
+
+# --- a step that waits (jobs.Wait) --------------------------------------------
+
+
+def waiting_kind(calls: dict, times: int = 1) -> dict:
+    """``draft`` once, then ``fetch`` waits ``times`` times before it is done."""
+
+    def draft(job, folder):
+        calls["draft"] = calls.get("draft", 0) + 1
+        return "wrote"
+
+    def fetch(job, folder):
+        calls["fetch"] = calls.get("fetch", 0) + 1
+        if calls["fetch"] <= times:
+            raise jobs.Wait(30, "render 1 of 1")
+        return "fetched"
+
+    steps = (jobs.Step("draft", run=draft), jobs.Step("fetch", run=fetch))
+    return {"offer": jobs.Kind("Offer", steps, review=True)}
+
+
+def wake(job_id) -> None:
+    with platform.connect() as conn:
+        conn.execute("UPDATE jobs SET wake_at = now() WHERE id = %s", (job_id,))
+
+
+def test_a_waiting_step_gives_its_worker_back_and_goes_on_later(queue_db):
+    calls: dict = {}
+    jobs.register(waiting_kind(calls, times=2))
+    job_id = jobs.create("offer", {"text": "hi"}, "anna")
+    worker = jobs.Worker()
+    assert worker.run_one().id == job_id
+    parked = jobs.get(job_id)
+    assert parked.state == "running" and parked.wake_at is not None
+    assert [s["state"] for s in parked.steps] == ["done", "waiting"]
+    assert worker.run_one() is None and not worker.running  # not due yet: the loop is free
+    started = parked.started_at
+    for _ in range(2):
+        wake(job_id)
+        assert worker.run_one().id == job_id
+    job = jobs.get(job_id)
+    assert job.state == "needs_review" and job.wake_at is None
+    assert calls == {"draft": 1, "fetch": 3}  # the step before is not run again
+    assert job.started_at == started and [s["state"] for s in job.steps] == ["done", "done"]
+    assert job.log.count("fetch: render 1 of 1") == 1  # the first wait only, no log per wake
+
+
+def test_a_parked_job_is_never_taken_for_cut_off(queue_db):
+    jobs.register(waiting_kind({}))
+    job_id = jobs.create("offer", {"text": "hi"}, "anna")
+    jobs.Worker().run_one()
+    with platform.connect() as conn:
+        conn.execute("UPDATE jobs SET beat_at = now() - interval '1 hour' WHERE id = %s", (job_id,))
+    jobs.queue.beat([])
+    assert jobs.get(job_id).state == "running"
+
+
+def test_a_parked_job_is_cancelled_at_once(queue_db):
+    jobs.register(waiting_kind({}))
+    job_id = jobs.create("offer", {"text": "hi"}, "anna")
+    jobs.Worker().run_one()
+    assert jobs.cancel(job_id) == "cancelled"
+    job = jobs.get(job_id)
+    assert job.state == "cancelled" and job.wake_at is None and job.finished_at is not None
+    wake(job_id)
+    assert jobs.Worker().run_one() is None
+
+
+# --- the app's transaction ---------------------------------------------------------
+
+
+def app_rows() -> None:
+    with platform.connect() as conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS app_rows (job_id uuid PRIMARY KEY)")
+
+
+def test_a_job_and_the_apps_row_commit_together(queue_db):
+    app_rows()
+    with platform.connect() as conn:
+        job_id = jobs.create("offer", {"text": "hi"}, "anna", conn=conn)
+        assert jobs.Worker().run_one() is None  # not committed: no worker sees it
+        conn.execute("INSERT INTO app_rows (job_id) VALUES (%s)", (job_id,))
+    assert jobs.Worker().run_one().id == job_id
+    with pytest.raises(RuntimeError), platform.connect() as conn:
+        lost = jobs.create("offer", {"text": "no"}, "anna", conn=conn)
+        raise RuntimeError("the app's insert failed")
+    assert jobs.get(lost) is None
+
+
+def test_approve_inside_the_apps_transaction(queue_db):
+    job_id = jobs.create("offer", {"text": "hi"}, "anna")
+    jobs.Worker().run_one()
+    with pytest.raises(RuntimeError), platform.connect() as conn:
+        assert jobs.approve(job_id, conn=conn)
+        raise RuntimeError("the app could not record who approved")
+    assert jobs.get(job_id).state == "needs_review"
+    with platform.connect() as conn:
+        assert jobs.approve(job_id, conn=conn)
+        assert not jobs.approve(job_id, conn=conn)  # a second approve changes nothing
+    assert jobs.get(job_id).state == "done"
+
+
+def test_recent_by_kind_is_not_crowded_out(queue_db):
+    note = jobs.Kind("Note", (jobs.Step("write", run=lambda j, f: "ok"),))
+    jobs.register({**KINDS, "note": note})
+    first = jobs.create("note", {}, "anna")
+    for _ in range(3):
+        jobs.create("offer", {"text": "x"}, "anna")
+    assert [j.id for j in jobs.recent(limit=2, kinds=["note"])] == [first]
+    assert jobs.recent(kinds=[]) == []
+    assert len(jobs.recent()) == 4
+
+
+def test_a_superseded_job_waits_for_nobody(queue_db):
+    waiting = jobs.create("offer", {"text": "a"}, "anna")
+    jobs.Worker().run_one()
+    with platform.connect() as conn:
+        assert jobs.supersede(waiting, conn=conn)
+        assert not jobs.supersede(waiting, conn=conn)  # once
+    assert jobs.get(waiting).state == "cancelled"
+    assert jobs.queue.attention(24, 20)[1] == []
+    queued = jobs.create("offer", {"text": "b"}, "anna")
+    assert not jobs.supersede(queued)  # still to run: a person cancels that instead
