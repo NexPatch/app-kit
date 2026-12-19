@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.23.0](https://github.com/NexPatch/app-kit/compare/v1.22.0...v1.23.0) (2026-12-19)
+
+
+### Neue Funktionen
+
+* **agent:** the agent window in AgenticOS's look, installed in every app (plan 057) ([#158](https://github.com/NexPatch/app-kit/issues/158)) ([008b59b](https://github.com/NexPatch/app-kit/commit/008b59b17c25df1d6cf0978514f867461ea65f5b))
+* **jobs:** dismiss a failed job so it waits for nobody ([#162](https://github.com/NexPatch/app-kit/issues/162)) ([bde4191](https://github.com/NexPatch/app-kit/commit/bde4191f3ea2847d24e06f4f1935d2b55515cfe8))
+* **jobs:** drain the old slot after a deploy instead of cutting its job off ([#163](https://github.com/NexPatch/app-kit/issues/163)) ([a74b9eb](https://github.com/NexPatch/app-kit/commit/a74b9eba884b7b76f42fb216b20e14a4c797fd6a))
+
 ## [1.22.0](https://github.com/NexPatch/app-kit/compare/v1.21.0...v1.22.0) (2026-12-19)
 
 
