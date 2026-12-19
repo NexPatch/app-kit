@@ -1,0 +1,130 @@
+/* Liquid glass (D403), on top of calm glass (D400). glass.js marks the
+   layer above the content (.np-glass): the top bar, text on pictures (the
+   band, poster captions) and the agent's launcher bend the light at their
+   rim; the agent's panel and window (.np-glass-light) get the light without
+   the bend. What makes glass read as glass:
+   - it is clear enough to see what it bends (less tint and blur than frost);
+   - its rim catches light: bright at the top left, faint at the bottom
+     right, a thin dark line under the bright one (the glass's thickness);
+   - light gathers inside it, and a soft highlight follows the pointer.
+   Words stay readable: under them the glass is tinted (guide rule 8).
+   Never the content itself, never glass on glass. Tokens only (D213). */
+
+:root {
+  --kit-glass-drop: 0 1px 2px color-mix(in srgb, var(--np-fg) 6%, transparent),
+    0 26px 60px -30px color-mix(in srgb, var(--np-fg) 30%, transparent);
+  --kit-glass-light: color-mix(in srgb, var(--np-page) 92%, transparent);
+  --kit-glass-shade: color-mix(in srgb, var(--np-fg) 14%, transparent);
+  --kit-glass-tint: color-mix(in srgb, var(--np-page) 58%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.light):not([data-theme="light"]) {
+    --kit-glass-drop: 0 1px 2px color-mix(in srgb, var(--np-page) 70%, transparent),
+      0 26px 60px -30px color-mix(in srgb, var(--np-page) 95%, transparent);
+    --kit-glass-light: color-mix(in srgb, var(--np-fg) 55%, transparent);
+    --kit-glass-shade: color-mix(in srgb, var(--np-page) 60%, transparent);
+    --kit-glass-tint: color-mix(in srgb, var(--np-page) 62%, transparent);
+  }
+}
+:root:is(.dark, [data-theme="dark"]) {
+  --kit-glass-drop: 0 1px 2px color-mix(in srgb, var(--np-page) 70%, transparent),
+    0 26px 60px -30px color-mix(in srgb, var(--np-page) 95%, transparent);
+  --kit-glass-light: color-mix(in srgb, var(--np-fg) 55%, transparent);
+  --kit-glass-shade: color-mix(in srgb, var(--np-page) 60%, transparent);
+  --kit-glass-tint: color-mix(in srgb, var(--np-page) 62%, transparent);
+}
+
+.np-glass {
+  isolation: isolate;
+  box-shadow:
+    inset 1px 1px 0 var(--kit-glass-light),
+    inset -1px -1px 0 color-mix(in srgb, var(--kit-glass-light) 35%, transparent),
+    inset 0 -1px 0 var(--kit-glass-shade),
+    inset 0 0 24px color-mix(in srgb, var(--kit-glass-light) 22%, transparent),
+    var(--kit-glass-drop);
+}
+/* A surface not positioned yet holds its light (sticky and fixed ones are). */
+.np-band-panel.np-glass,
+.np-media-glass.np-glass,
+.np-agent-launch.np-glass { position: relative; }
+/* Where the bend is not drawn (Safari, Firefox), and on large surfaces:
+   frosted glass with the same rim and light. */
+[data-np-glass="frost"] .np-glass,
+.np-glass-light {
+  -webkit-backdrop-filter: blur(22px) saturate(1.6) brightness(1.04);
+  backdrop-filter: blur(22px) saturate(1.6) brightness(1.04);
+}
+/* The rim's light: a gradient line, strongest at the top left. */
+.np-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  padding: 1.2px;
+  background: linear-gradient(
+    135deg,
+    var(--kit-glass-light) 0%,
+    color-mix(in srgb, var(--kit-glass-light) 20%, transparent) 30%,
+    transparent 55%,
+    color-mix(in srgb, var(--kit-glass-light) 30%, transparent) 100%
+  );
+  -webkit-mask: linear-gradient(currentColor 0 0) content-box, linear-gradient(currentColor 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(currentColor 0 0) content-box exclude, linear-gradient(currentColor 0 0);
+  pointer-events: none;
+}
+/* The light the pointer moves, and a resting sheen at the top. */
+.np-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(220px 160px at var(--kit-glass-x, 22%) var(--kit-glass-y, 0%), color-mix(in srgb, var(--kit-glass-light) 28%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--kit-glass-light) 14%, transparent), transparent 38%);
+  mix-blend-mode: soft-light;
+}
+.np-glass > * { position: relative; z-index: 2; }
+
+/* The bar: clearer, the page passes visibly under it. */
+.np-bar.np-glass { background: color-mix(in srgb, var(--np-page) 28%, transparent); }
+
+/* The band: its words on a lens over the artwork, tinted under the text
+   (the calm band's shade is not needed then). */
+.np-band:has(> .np-band-panel.np-glass)[data-np-band="picture"]::after { background: none; }
+.np-band-panel.np-glass {
+  padding: 22px 26px;
+  border-radius: var(--np-radius-surface, var(--np-radius));
+  background: color-mix(in srgb, var(--np-fg) 42%, transparent);
+}
+.np-band[data-np-band="picture"] .np-band-panel.np-glass :is(.np-band-title, .np-band-text) { color: var(--np-page); }
+@media (prefers-color-scheme: dark) {
+  :root:not(.light):not([data-theme="light"]) .np-band-panel.np-glass { background: color-mix(in srgb, var(--np-page) 46%, transparent); }
+  :root:not(.light):not([data-theme="light"]) .np-band[data-np-band="picture"] .np-band-panel.np-glass :is(.np-band-title, .np-band-text) { color: var(--np-fg); }
+}
+:root:is(.dark, [data-theme="dark"]) .np-band-panel.np-glass { background: color-mix(in srgb, var(--np-page) 46%, transparent); }
+:root:is(.dark, [data-theme="dark"]) .np-band[data-np-band="picture"] .np-band-panel.np-glass :is(.np-band-title, .np-band-text) { color: var(--np-fg); }
+
+/* Poster captions: a small lens on the picture. */
+.np-media-glass.np-glass {
+  margin: 0 4px 4px;
+  padding: 10px 12px;
+  border-radius: var(--np-radius-control, var(--np-radius));
+  background: var(--kit-glass-tint);
+}
+.np-media-picture:has(> .np-media-glass.np-glass)::after { background: none; }
+
+/* The agent's panel and window keep enough tint to read. */
+.np-glass-light { background: var(--kit-glass-tint); }
+
+@media (prefers-reduced-transparency: reduce) {
+  .np-glass, .np-glass-light {
+    background: var(--np-card);
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .np-glass::after { display: none; }
+}

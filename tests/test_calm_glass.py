@@ -84,9 +84,41 @@ def test_in_dark_the_depth_is_the_pages_never_a_light_halo():
     """The text colour is light in dark: as a shadow it would glow under the
     sheet. Dark sheets and menus take their depth from the page colour; the
     text colour only for the inner light edge."""
-    for name in ("app.css", "shell.css"):
+    for name in ("app.css", "shell.css", "glass.css"):
         css = (KIT / name).read_text()
         dark = css[css.index("@media (prefers-color-scheme: dark)") :]
         dark = dark[: dark.index("\n}\n")]
         outer = [t for t in re.split(r",\s*(?![^()]*\))", dark) if "inset" not in t and "px" in t]
         assert outer and not any("var(--np-fg)" in t for t in outer), (name, outer)
+
+
+# --- liquid glass (D403) -----------------------------------------------------------
+
+
+def test_every_page_loads_the_liquid_glass():
+    base = (design.TEMPLATES_DIR / "nexpatch" / "base.html").read_text()
+    assert '{{ kit.path }}/glass.css">' in base and '{{ kit.path }}/glass.js" defer>' in base
+    assert base.index("/look.css") < base.index("/glass.css")
+    assert design.css_problems((KIT / "glass.css").read_text(), "glass.css") == []
+
+
+def test_only_the_layer_above_the_content_bends():
+    js = (KIT / "glass.js").read_text()
+    bend = js[js.index("var BEND = [") : js.index("];", js.index("var BEND = ["))]
+    light = js[js.index("var LIGHT = [") : js.index("];", js.index("var LIGHT = ["))]
+    for part in (".np-bar", ".np-band-panel", ".np-media-glass", ".np-agent-launch"):
+        assert f'"{part}"' in bend
+    # Large surfaces that stay while the page scrolls get light, not the bend (60 fps).
+    for part in (".np-agent-on > .np-agent", ".np-panel", ".np-agent-window"):
+        assert f'"{part}"' in light and f'"{part}"' not in bend
+    assert ".card" not in bend  # never the content itself
+
+
+def test_liquid_glass_steps_back_when_asked():
+    js = (KIT / "glass.js").read_text()
+    assert 'matchMedia("(prefers-reduced-transparency: reduce)").matches) { return; }' in js
+    assert 'matchMedia("(prefers-reduced-motion: reduce)")' in js
+    css = (KIT / "glass.css").read_text()
+    assert "@media (prefers-reduced-transparency: reduce)" in css
+    # Where the bend is not drawn, frost with the same light.
+    assert '[data-np-glass="frost"] .np-glass' in css
