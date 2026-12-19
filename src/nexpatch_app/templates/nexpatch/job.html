@@ -29,7 +29,9 @@
   {% block job_head %}{% endblock %}
 {% endblock %}
 {% block heading %}{{ heading }}{% endblock %}
-{% block state %}{{ state_badge(job.state) }}{% endblock %}
+{#- replaced_by: the address of the version that replaced this job
+    (jobs.supersede): "Replaced" instead of "Cancelled", and a link to it. -#}
+{% block state %}{{ state_badge("replaced" if replaced_by and job.state == "cancelled" else job.state) }}{% endblock %}
 {% block panel %}{{ agent_panel(about | default("job:" ~ job.id), inside=True) }}{% endblock %}
 {% block panel_bar %}{{ agent_bar(about | default("job:" ~ job.id)) }}{% endblock %}
 {% block work %}
@@ -51,6 +53,8 @@
         <button type="submit" class="secondary" data-np-busy-label="{{ say.cancelling }}">{{ say.cancel_job }}</button>
       </form>
     {% endif %}
+  {% elif job.state == "cancelled" and replaced_by %}
+    <p class="muted">{{ say.job_replaced_text }} <a href="{{ replaced_by }}">{{ say.job_replaced_open }}</a></p>
   {% elif job.state == "cancelled" %}
     <p class="muted">{{ say.job_cancelled_text }}</p>
   {% elif job.state == "needs_review" %}

@@ -23,7 +23,7 @@
 {%- endmacro -%}
 
 {%- macro state_badge(state) -%}
-{%- set kind = {"queued": "working", "running": "working", "working": "working", "needs_review": "needs", "needs": "needs", "done": "done", "failed": "failed", "cancelled": "off"}.get(state, "working") -%}
+{%- set kind = {"queued": "working", "running": "working", "working": "working", "needs_review": "needs", "needs": "needs", "done": "done", "failed": "failed", "cancelled": "off", "replaced": "off"}.get(state, "working") -%}
 <span class="badge np-state np-state-{{ kind }}" data-state="{{ state }}">
   {%- if kind == "working" %}<span class="np-ring" aria-hidden="true"></span>{% endif -%}
   {{ say["state_" ~ state] }}</span>

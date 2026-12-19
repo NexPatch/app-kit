@@ -319,3 +319,14 @@ def test_a_steps_badge_says_done_in_the_kits_words(monkeypatch):
     assert "Waiting for a result" in listed
     status = html[html.index('role="status"') : html.index("</p>", html.index('role="status"'))]
     assert "Check the offer" in status  # the waiting step is what it does now
+
+
+def test_a_replaced_job_says_so_and_links_the_newer_version(monkeypatch):
+    """jobs.supersede ends a job "cancelled"; the page of the app that
+    started the newer version passes replaced_by and reads "Replaced"."""
+    html = page(monkeypatch, a_job(state="cancelled"), replaced_by="/jobs/new")
+    assert 'data-state="replaced">Replaced</span>' in html
+    assert '<a href="/jobs/new">Open the newer version</a>' in html
+    assert "Cancelled" not in html
+    plain = page(monkeypatch, a_job(state="cancelled"))
+    assert 'data-state="cancelled">Cancelled</span>' in plain

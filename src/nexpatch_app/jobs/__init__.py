@@ -32,7 +32,9 @@ The page: ``{% extends "nexpatch/job.html" %}`` (state, steps, failure in
 words with *Start again*, files, log; blocks ``result`` and ``decision``).
 Pass ``typical=jobs.typical(job.kind)`` for the time range and
 ``cancel_url`` for *Cancel* (a POST route calling ``jobs.cancel``); without
-them the page shows neither.
+them the page shows neither. A job ended by ``jobs.supersede`` reads "Replaced"
+with a link to the newer version when the page passes ``replaced_by`` (its
+address).
 
     from nexpatch_app import jobs
 
