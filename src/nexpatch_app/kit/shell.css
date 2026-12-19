@@ -12,6 +12,22 @@
    tokens.css or skin; the gutter grows with the screen. What is inside a
    page keeps its own measure (app.css): text, forms, tables and empty
    states never stretch across it. */
+:root {
+  /* A menu's depth (shell parts load without app.css, e.g. on home). Dark:
+     the page colour, never a light halo of the text colour. */
+  --kit-menu-shadow: 0 24px 60px -24px color-mix(in srgb, var(--np-fg) 30%, transparent),
+    0 1px 2px color-mix(in srgb, var(--np-fg) 8%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.light):not([data-theme="light"]) {
+    --kit-menu-shadow: 0 24px 60px -24px color-mix(in srgb, var(--np-page) 95%, transparent),
+      0 1px 2px color-mix(in srgb, var(--np-page) 80%, transparent), inset 0 1px 0 color-mix(in srgb, var(--np-fg) 9%, transparent);
+  }
+}
+:root:is(.dark, [data-theme="dark"]) {
+  --kit-menu-shadow: 0 24px 60px -24px color-mix(in srgb, var(--np-page) 95%, transparent),
+    0 1px 2px color-mix(in srgb, var(--np-page) 80%, transparent), inset 0 1px 0 color-mix(in srgb, var(--np-fg) 9%, transparent);
+}
 .np-bar {
   position: sticky;
   top: 0;
@@ -193,8 +209,7 @@
   background: var(--np-card);
   border: 0;
   border-radius: var(--np-radius-surface, var(--np-radius));
-  box-shadow: 0 24px 60px -24px color-mix(in srgb, var(--np-fg) 30%, transparent),
-    0 1px 2px color-mix(in srgb, var(--np-fg) 8%, transparent);
+  box-shadow: var(--kit-menu-shadow);
 }
 .np-apps-head {
   margin: 4px 12px 8px;
@@ -236,8 +251,7 @@
   background: var(--np-card);
   border: 0;
   border-radius: var(--np-radius-surface, var(--np-radius));
-  box-shadow: 0 24px 60px -24px color-mix(in srgb, var(--np-fg) 30%, transparent),
-    0 1px 2px color-mix(in srgb, var(--np-fg) 8%, transparent);
+  box-shadow: var(--kit-menu-shadow);
 }
 .np-menu-who { display: flex; flex-direction: column; gap: 2px; margin: 0 0 4px; padding: 10px 12px; border-bottom: 0.5px solid var(--np-sep); }
 .np-menu-who strong { font-size: 15px; font-weight: 600; }

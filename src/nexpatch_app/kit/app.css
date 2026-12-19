@@ -30,6 +30,23 @@
   --kit-gap: clamp(28px, 3vw, 48px);
   --kit-pad: clamp(20px, 2.2vw, 32px);
 }
+/* Dark: the light edge is the text colour, the depth the page colour (the
+   page under the glow is darker than the glow); the text colour there would
+   draw a light halo under every sheet. */
+@media (prefers-color-scheme: dark) {
+  :root:not(.light):not([data-theme="light"]) {
+    --kit-sheet:
+    inset 0 1px 0 color-mix(in srgb, var(--np-fg) 9%, transparent),
+    0 1px 2px color-mix(in srgb, var(--np-page) 70%, transparent),
+    0 24px 60px -28px color-mix(in srgb, var(--np-page) 92%, transparent);
+  }
+}
+:root:is(.dark, [data-theme="dark"]) {
+  --kit-sheet:
+  inset 0 1px 0 color-mix(in srgb, var(--np-fg) 9%, transparent),
+  0 1px 2px color-mix(in srgb, var(--np-page) 70%, transparent),
+  0 24px 60px -28px color-mix(in srgb, var(--np-page) 92%, transparent);
+}
 html {
   font-family: var(--np-font);
   font-weight: 400;

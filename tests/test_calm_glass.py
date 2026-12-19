@@ -78,3 +78,15 @@ def test_less_transparency_makes_sheets_solid():
     app = (KIT / "app.css").read_text()
     block = app[app.index("@media (prefers-reduced-transparency: reduce)") :]
     assert "background: var(--np-card);" in block[: block.index("}\n}")]
+
+
+def test_in_dark_the_depth_is_the_pages_never_a_light_halo():
+    """The text colour is light in dark: as a shadow it would glow under the
+    sheet. Dark sheets and menus take their depth from the page colour; the
+    text colour only for the inner light edge."""
+    for name in ("app.css", "shell.css"):
+        css = (KIT / name).read_text()
+        dark = css[css.index("@media (prefers-color-scheme: dark)") :]
+        dark = dark[: dark.index("\n}\n")]
+        outer = [t for t in re.split(r",\s*(?![^()]*\))", dark) if "inset" not in t and "px" in t]
+        assert outer and not any("var(--np-fg)" in t for t in outer), (name, outer)
