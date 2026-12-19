@@ -48,6 +48,9 @@
   {#- The agent panel's parts (nexpatch/agent.html, plan 051). #}
   <link rel="stylesheet" href="{{ kit.path }}/agent.css">
   <link rel="stylesheet" href="{{ kit.path }}/look.css">
+  {#- Liquid glass (D403): the layer above the content bends the light at
+      its rim where the browser draws it, frost elsewhere (glass.js). -#}
+  <link rel="stylesheet" href="{{ kit.path }}/glass.css">
   <link rel="icon" href="{{ kit.brand }}/icon.svg" type="image/svg+xml">
   {% block head %}{% endblock %}
 </head>
@@ -74,6 +77,7 @@
   {#- The kit's form behaviour (busy buttons, option rules, copy, focus on
       the error summary): /_kit/forms.js, on every page. -#}
   <script src="{{ kit.path }}/forms.js" defer></script>
+  <script src="{{ kit.path }}/glass.js" defer></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

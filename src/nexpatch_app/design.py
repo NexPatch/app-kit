@@ -25,6 +25,7 @@ and every page ``{% extends "nexpatch/base.html" %}`` with the blocks
 | ``/_kit/`` | ``app.css`` | the page: type, cards, forms, buttons, lists, only ``var(--np-*)`` |
 | ``/_kit/`` | ``layouts.css`` | the layouts ``gallery`` and ``workspace`` (plan 051, D366), same rule |
 | ``/_kit/`` | ``look.css``, ``look.js``, ``icons.svg``, ``hex.svg`` | the style guide's parts (plan 051, D365): icon tiles, the picture band, the hex motif, agent-state accents, media-first cards, the density (``nexpatch/look.html``, ``nexpatch_app.look``) |
+| ``/_kit/`` | ``glass.css``, ``glass.js`` | liquid glass (D403): the bar, text on pictures and the agent's launcher bend the light at their rim where the browser draws it (Chromium), frost elsewhere; the agent's panel and window get the light without the bend; loaded by ``base.html`` |
 | ``/_kit/`` | ``send.js`` | the send button of static apps (``nexpatch_app.send``) |
 
 **Skins.** Every page takes its whole look from the ``--np-*`` tokens, so a
