@@ -369,3 +369,18 @@ def test_a_dismissed_failure_waits_for_nobody(queue_db):
     assert jobs.get(failed).id in [j.id for j in jobs.recent()]  # still listed
     queued = jobs.create("offer", {"text": "b"}, "anna")
     assert not jobs.dismiss(queued, "Ben")  # only a failure is dismissed
+
+
+def test_a_draining_worker_claims_nothing_and_the_job_waits(queue_db, monkeypatch):
+    """infra#1396: the old slot after a switch leaves new jobs to the new one."""
+    import threading
+
+    from nexpatch_app.jobs import worker
+
+    monkeypatch.setattr(worker, "_DRAINING", threading.Event())
+    job_id = jobs.create("offer", {"text": "hi"}, "anna")
+    assert worker.drain() == 0
+    assert jobs.Worker().run_one() is None
+    assert jobs.get(job_id).state == "queued"
+    worker._DRAINING.clear()  # the new slot's process never drained
+    assert jobs.Worker().run_one().id == job_id

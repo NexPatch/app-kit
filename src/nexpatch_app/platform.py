@@ -6,7 +6,7 @@ Use these helpers instead of reading either directly.
 
 | Helper | Needs (app.toml) | Reads |
 |---|---|---|
-| ``setup(app)`` | – | adds ``/_app/health/live``, ``/_app/health/ready``, ``/_app/metrics``, ``/.well-known/nexpatch-app``, ``/_kit/``, ``/_brand/``, the security headers, the request metrics and JSON logs |
+| ``setup(app)`` | – | adds ``/_app/health/live``, ``/_app/health/ready``, ``/_app/metrics``, ``/_app/health/drain`` (with ``database``), ``/.well-known/nexpatch-app``, ``/_kit/``, ``/_brand/``, the security headers, the request metrics and JSON logs |
 | ``add_check(name, fn, critical=True)`` | – | one more readiness check (``heartbeat_check`` for a worker) |
 | ``metrics.counter/gauge/histogram(...)``, ``metrics.jobs()`` | – | the app's own ``app_*`` metrics; the jobs template's |
 | ``request_id()`` | – | the current request's ``X-Request-Id`` |
@@ -164,6 +164,7 @@ WELL_KNOWN = "/.well-known/nexpatch-app"
 LIVE_PATH = appconfig.LIVE_PATH
 READY_PATH = appconfig.READY_PATH
 METRICS_PATH = appconfig.METRICS_PATH
+DRAIN_PATH = appconfig.DRAIN_PATH
 # The need checks' limit (seconds); the model and agents ones are not critical.
 NEED_CHECK_TIMEOUT = 2.0
 # For tests: the transport the model and agents checks use.
@@ -270,6 +271,25 @@ def setup(
     if config.kind == "container" and config.health not in (LIVE_PATH, READY_PATH, METRICS_PATH):
         app.add_api_route(config.health, healthz, methods=["GET"], include_in_schema=False)
     app.add_api_route(WELL_KNOWN, well_known, methods=["GET"], include_in_schema=False)
+    if config.kind == "container" and "database" in config.needs:
+
+        async def drain_state(request: Request) -> JSONResponse:
+            """infra#1396: apphost, after a deploy's switch, POSTs to stop this
+            (old) slot taking jobs, then GETs until nothing runs before it stops
+            the container. Only apphost reaches it: /_app/health/ is never
+            public, and a request through the gate (with its user headers) is
+            refused here too."""
+            from nexpatch_app.jobs import worker as _worker
+
+            if request.headers.get("x-auth-request-user") or request.headers.get(
+                "x-auth-request-email"
+            ):
+                return JSONResponse({"detail": "not found"}, status_code=404)
+            if request.method == "POST":
+                _worker.drain()
+            return JSONResponse({"draining": _worker.draining(), "running": _worker.running()})
+
+        app.add_api_route(DRAIN_PATH, drain_state, methods=["GET", "POST"], include_in_schema=False)
     if config.contract >= 3 and config.kind == "container":
         _tools.mount(app, config)
         if config.views:

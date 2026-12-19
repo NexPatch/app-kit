@@ -66,6 +66,9 @@ TEMPLATE_NEEDS = {"jobs": ("database", "volume")}
 LIVE_PATH = "/_app/health/live"
 READY_PATH = "/_app/health/ready"
 METRICS_PATH = "/_app/metrics"
+# infra#1396: apphost asks the old slot to drain after a switch (internal:
+# apphost keeps /_app/health/ off the public routers).
+DRAIN_PATH = "/_app/health/drain"
 
 # Contract v3 (plan 037): owner and tier (D255), provided tools (D256), data (D258).
 TIERS = ("internal", "showcase")

@@ -23,7 +23,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import threading
 import time
+import weakref
 from collections.abc import Mapping
 from uuid import UUID
 
@@ -37,6 +39,30 @@ METRICS = platform.metrics.jobs()
 POLL_SECONDS = 2.0
 HEARTBEAT_SECONDS = 10.0
 MAX_CONCURRENCY = 4
+# infra#1396: after a deploy's switch apphost asks the old slot to drain
+# (``drain``): its loops claim no new job, the step running finishes, and the
+# heartbeat keeps it from being swept as cut off. The new slot takes the rest.
+_DRAINING = threading.Event()
+_WORKERS: weakref.WeakSet[Worker] = weakref.WeakSet()
+
+
+def drain() -> int:
+    """Claim no new job in this process from now on; the jobs still running."""
+    if not _DRAINING.is_set():
+        log.info("worker: draining, no new jobs are claimed")
+    _DRAINING.set()
+    return running()
+
+
+def draining() -> bool:
+    return _DRAINING.is_set()
+
+
+def running() -> int:
+    """The jobs running in this process, over all its workers."""
+    return sum(len(w.running) for w in list(_WORKERS))
+
+
 # The loops that run the kit's own kinds in this process: one is enough,
 # started by the app's Worker or, in an app without one, by the agent window
 # (nexpatch_app.panel, plan 057).
@@ -91,6 +117,7 @@ class Worker:
         self._beat: float | None = None
         self._loops: list[asyncio.Task] = []
         self._tasks: list[asyncio.Task] = []
+        _WORKERS.add(self)
 
     @property
     def kinds(self) -> Mapping[str, Kind]:
@@ -107,6 +134,8 @@ class Worker:
         the kit's own kinds."""
         from nexpatch_app import jobs
 
+        if _DRAINING.is_set():  # the old slot after a deploy: the new one claims
+            return None
         job = queue.claim(kit=True) if kit else queue.claim()
         if job is None:
             return None
