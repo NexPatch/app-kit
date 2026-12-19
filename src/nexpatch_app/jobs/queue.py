@@ -57,6 +57,8 @@ class Job:
     failure: str | None = None
     cancel_requested_at: datetime | None = None
     wake_at: datetime | None = None
+    dismissed_at: datetime | None = None
+    dismissed_by: str | None = None
 
     @classmethod
     def from_row(cls, row: dict) -> Job:
@@ -218,13 +220,14 @@ def attention(failed_within_hours: int, limit: int) -> tuple[dict[str, int], lis
     """For the app's state (infra plan 049, D346): the numbers of queued,
     running and waiting jobs and of those that failed within the hours given,
     and the jobs that need a person (waiting for review, failed within those
-    hours), oldest first, at most ``limit``."""
+    hours and not dismissed), oldest first, at most ``limit``."""
     kit = list(KIT_KINDS)
     with platform.connect() as conn:
         rows = conn.execute(
             "SELECT state, count(*) FROM jobs WHERE kind <> ALL(%s)"
             " AND (state IN ('queued', 'running', 'needs_review')"
-            "    OR (state = 'failed' AND finished_at > now() - make_interval(hours => %s)))"
+            "    OR (state = 'failed' AND dismissed_at IS NULL"
+            "        AND finished_at > now() - make_interval(hours => %s)))"
             " GROUP BY state",
             (kit, failed_within_hours),
         ).fetchall()
@@ -232,7 +235,8 @@ def attention(failed_within_hours: int, limit: int) -> tuple[dict[str, int], lis
             conn.cursor(row_factory=dict_row)
             .execute(
                 "SELECT * FROM jobs WHERE kind <> ALL(%s) AND (state = 'needs_review'"
-                "    OR (state = 'failed' AND finished_at > now() - make_interval(hours => %s)))"
+                "    OR (state = 'failed' AND dismissed_at IS NULL"
+                "        AND finished_at > now() - make_interval(hours => %s)))"
                 " ORDER BY created_at LIMIT %s",
                 (kit, failed_within_hours, limit),
             )
@@ -304,6 +308,22 @@ def supersede(job_id: UUID, conn=None) -> bool:
         return conn.execute(sql, (job_id,)).rowcount == 1
     with platform.connect() as own:
         return own.execute(sql, (job_id,)).rowcount == 1
+
+
+def dismiss(job_id: UUID, by: str, conn=None) -> bool:
+    """A person dismisses a failed job they will not start again: it stays
+    ``failed`` (its page and the lists still say so) but no longer waits for
+    anyone (``attention``: the agent's "Waits for you", the app's state).
+    ``by``: who (``user.display``). False: it did not fail, or someone
+    dismissed it already (a second click changes nothing, N5)."""
+    sql = (
+        "UPDATE jobs SET dismissed_at = now(), dismissed_by = %s"
+        " WHERE id = %s AND state = 'failed' AND dismissed_at IS NULL"
+    )
+    if conn is not None:
+        return conn.execute(sql, (by, job_id)).rowcount == 1
+    with platform.connect() as own:
+        return own.execute(sql, (by, job_id)).rowcount == 1
 
 
 def files(job: Job) -> list[str]:

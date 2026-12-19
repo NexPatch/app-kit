@@ -382,6 +382,10 @@ _RADIUS_OK = re.compile(
     r"^((var\(--(?:np-radius(?:-surface|-control)?|kit-(?:surface|control))"
     r"(?:,\s*var\(--np-radius\))?\)|0|0px|50%|inherit)\s*)+$"
 )
+# The kit's agent window (kit/agent.css, plan 057) draws AgenticOS's corners
+# (Tailwind's md, lg, xl, 2xl, full) from its own --kit-ao-r-* measures; only
+# the kit's own file may.
+_RADIUS_AGENT_OK = re.compile(r"^((var\(--kit-ao-r-(?:md|lg|xl|2xl|full)\)|0|50%)\s*)+$")
 BASE_TEMPLATE = "nexpatch/base.html"
 # Not the app's own CSS: dependencies, builds, caches and the tests' samples.
 SKIP_DIRS = {
@@ -401,8 +405,10 @@ SKIP_DIRS = {
 }
 
 
-def css_problems(css: str, where: str) -> list[str]:
-    """What breaks the style rules in one piece of an app's CSS."""
+def css_problems(css: str, where: str, *, agent_window: bool = False) -> list[str]:
+    """What breaks the style rules in one piece of an app's CSS.
+    ``agent_window``: the kit's own kit/agent.css, which may use AgenticOS's
+    corners (``--kit-ao-r-*``)."""
     text = _COMMENT_RE.sub("", css)
     problems = []
     found = COLOUR_RE.search(text)
@@ -424,7 +430,9 @@ def css_problems(css: str, where: str) -> list[str]:
     if _IMPORT_RE.search(text):
         problems.append(f"{where}: imports from elsewhere: only the app's own files")
     for value in _RADIUS_RE.findall(text):
-        if not _RADIUS_OK.match(value.strip()):
+        if not _RADIUS_OK.match(value.strip()) and not (
+            agent_window and _RADIUS_AGENT_OK.match(value.strip())
+        ):
             problems.append(
                 f"{where}: corner {value.strip()!r}: use var(--np-radius-surface) (sheets,"
                 " pictures), var(--np-radius-control) (buttons, fields) or var(--np-radius)"

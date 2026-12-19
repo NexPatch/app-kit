@@ -66,6 +66,9 @@ TEMPLATE_NEEDS = {"jobs": ("database", "volume")}
 LIVE_PATH = "/_app/health/live"
 READY_PATH = "/_app/health/ready"
 METRICS_PATH = "/_app/metrics"
+# infra#1396: apphost asks the old slot to drain after a switch (internal:
+# apphost keeps /_app/health/ off the public routers).
+DRAIN_PATH = "/_app/health/drain"
 
 # Contract v3 (plan 037): owner and tier (D255), provided tools (D256), data (D258).
 TIERS = ("internal", "showcase")
@@ -99,7 +102,14 @@ DATA_DELETE_PATH = "/_app/data/delete"
 # The agent's face (plan 049, D345-D349): optional keys of contract 3.
 # panel (plan 051, D368): the kit's agent panel on the app's own pages; it is
 # for people, so the image's label "agent" names only state and guide.
-AGENT_KEYS = ("state", "guide", "panel")
+# start (plan 057, D408): the agent window's tiles, [[agent.start]] with the
+# WORDS keys of a label and of what is asked (N4), and an optional icon.
+# window (plan 057): the agent window is on in every container app with a
+# database (the installation grants the agents); window = false turns it off;
+# panel = true, plan 051's name, changes nothing.
+AGENT_KEYS = ("state", "guide", "panel", "start", "window")
+AGENT_START_KEYS = ("label", "ask", "icon")
+AGENT_START_MAX = 4
 AGENT_LABEL_KEYS = ("state", "guide")
 GUIDE_RE = re.compile(r"^(?!/)(?!.*\.\.)[A-Za-z0-9._/-]+\.md$")
 # agent.md: the short part (before the first line that is exactly ---) is the
@@ -200,6 +210,18 @@ class Provided:
 
 
 @dataclass(frozen=True)
+class StartTile:
+    """A tile of the agent window's start (``[[agent.start]]``, plan 057,
+    D408): ``label`` and ``ask`` are keys of the app's ``WORDS`` (the tile's
+    words, what the agent is asked; ``{agent}`` and ``{page}`` are filled
+    in), ``icon`` a Lucide name of the kit, "" for the kit's choice."""
+
+    label: str
+    ask: str
+    icon: str = ""
+
+
+@dataclass(frozen=True)
 class AgentFace:
     """``[agent]`` (contract 3, plan 049): ``state`` serves ``/_app/state`` and
     the tool ``state``; ``guide`` is the path of agent.md (instructions and the
@@ -209,6 +231,8 @@ class AgentFace:
     state: bool = False
     guide: str = ""
     panel: bool = False
+    start: tuple[StartTile, ...] = ()
+    window: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -647,13 +671,56 @@ def _agent(table: object) -> AgentFace | None:
     panel = table.get("panel", False)
     if not isinstance(panel, bool):
         raise AppTomlError(f"agent.panel {panel!r}: true or false")
-    if not state and not guide and not panel:
+    start = _agent_start(table.get("start"))
+    window = table.get("window")
+    if window is not None and not isinstance(window, bool):
+        raise AppTomlError(f"agent.window {window!r}: true or false")
+    if not state and not guide and not panel and window is None and not start:
         raise AppTomlError(
             'agent: say what agents get: state = true (the tool `state`), guide = "agent.md"'
             " (the instructions and the tool `guide`), panel = true (the agent in the app's"
             " pages), or more of them"
         )
-    return AgentFace(state=state, guide=guide, panel=panel)
+    return AgentFace(state=state, guide=guide, panel=panel, start=start, window=window)
+
+
+def window_on(cfg: AppConfig) -> bool:
+    """Whether the app has the agent window (infra plan 057): every container
+    app with a database, unless ``[agent] window = false``. It shows once the
+    installation grants the app an agent (``NEXPATCH_AGENTS``)."""
+    if cfg.kind != "container" or "database" not in cfg.needs:
+        return False
+    return not (cfg.agent is not None and cfg.agent.window is False)
+
+
+def _agent_start(value: object) -> tuple[StartTile, ...]:
+    """``[[agent.start]]`` (plan 057, D408), optional: at most four tiles."""
+    if value is None:
+        return ()
+    if not isinstance(value, list):
+        raise AppTomlError("agent.start: an array of tables [[agent.start]]")
+    if len(value) > AGENT_START_MAX:
+        raise AppTomlError(f"agent.start: at most {AGENT_START_MAX} tiles")
+    tiles = []
+    for i, tile in enumerate(value):
+        where = f"agent.start[{i}]"
+        if not isinstance(tile, dict):
+            raise AppTomlError(f"{where}: a table with label, ask and optional icon")
+        unknown = sorted(set(tile) - set(AGENT_START_KEYS))
+        if unknown:
+            raise AppTomlError(f"{where}: unknown keys {unknown}; only {list(AGENT_START_KEYS)}")
+        for key in ("label", "ask"):
+            word = tile.get(key)
+            if not isinstance(word, str) or not WORD_KEY_RE.match(word):
+                raise AppTomlError(
+                    f"{where}.{key} {word!r}: the key of a word in the app's WORDS"
+                    " (a-z 0-9 _), such as 'start_post'"
+                )
+        icon = tile.get("icon", "")
+        if "icon" in tile and (not isinstance(icon, str) or not ICON_RE.match(icon)):
+            raise AppTomlError(f"{where}.icon {icon!r}: a Lucide icon's name, such as 'film'")
+        tiles.append(StartTile(label=tile["label"], ask=tile["ask"], icon=icon))
+    return tuple(tiles)
 
 
 def _look(table: object) -> Look | None:

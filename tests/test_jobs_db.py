@@ -21,6 +21,8 @@ KIT_MIGRATIONS = [
     "0002_jobs_cancel.sql",
     "0003_jobs_agent_messages.sql",
     "0004_jobs_wake.sql",
+    "0005_jobs_agent_conversations.sql",
+    "0006_jobs_dismissed.sql",
 ]
 
 
@@ -29,6 +31,7 @@ def drop_queue() -> None:
     with platform.connect() as conn:
         conn.execute("DROP TABLE IF EXISTS kit_agent_messages")
         conn.execute("DROP TABLE IF EXISTS app_rows")
+        conn.execute("DROP TABLE IF EXISTS kit_agent_conversations")
         conn.execute("DROP TABLE IF EXISTS jobs CASCADE")
         if conn.execute("SELECT to_regclass('schema_migrations')").fetchone()[0]:
             conn.execute("DELETE FROM schema_migrations WHERE name LIKE '%%_jobs_%%'")
@@ -346,3 +349,38 @@ def test_a_superseded_job_waits_for_nobody(queue_db):
     assert jobs.queue.attention(24, 20)[1] == []
     queued = jobs.create("offer", {"text": "b"}, "anna")
     assert not jobs.supersede(queued)  # still to run: a person cancels that instead
+
+
+def test_a_dismissed_failure_waits_for_nobody(queue_db):
+    """Fabian 2026-12-19: old failures kept the agent on "Needs you" with no way
+    to clear them. Dismissed, a failure stays failed but leaves the attention."""
+    failed = jobs.create("offer", {"text": "a"}, "anna")
+    with platform.connect() as conn:
+        conn.execute(
+            "UPDATE jobs SET state = 'failed', finished_at = now() WHERE id = %s", (failed,)
+        )
+    assert [j.id for j in jobs.queue.attention(24, 20)[1]] == [failed]
+    assert jobs.dismiss(failed, "Ben")
+    assert not jobs.dismiss(failed, "Anna")  # once; the first one stays
+    job = jobs.get(failed)
+    assert (job.state, job.dismissed_by) == ("failed", "Ben") and job.dismissed_at
+    counts, needing = jobs.queue.attention(24, 20)
+    assert needing == [] and "failed" not in counts
+    assert jobs.get(failed).id in [j.id for j in jobs.recent()]  # still listed
+    queued = jobs.create("offer", {"text": "b"}, "anna")
+    assert not jobs.dismiss(queued, "Ben")  # only a failure is dismissed
+
+
+def test_a_draining_worker_claims_nothing_and_the_job_waits(queue_db, monkeypatch):
+    """infra#1396: the old slot after a switch leaves new jobs to the new one."""
+    import threading
+
+    from nexpatch_app.jobs import worker
+
+    monkeypatch.setattr(worker, "_DRAINING", threading.Event())
+    job_id = jobs.create("offer", {"text": "hi"}, "anna")
+    assert worker.drain() == 0
+    assert jobs.Worker().run_one() is None
+    assert jobs.get(job_id).state == "queued"
+    worker._DRAINING.clear()  # the new slot's process never drained
+    assert jobs.Worker().run_one().id == job_id

@@ -330,7 +330,7 @@
       }
     },
     "agent": {
-      "description": "Contract 3, container only, optional (plan 049, D346, D348): what agents get besides the tools. state = true: the app answers GET /_app/state and the reserved tool state. guide: the path of agent.md; its short part (before the first line ---, at most 2,000 characters) is the MCP server's instructions, its long part (at most 50,000) the reserved tool guide. panel = true (plan 051, D368): the kit's agent panel on the app's overview and workspace pages; it needs state = true (check, UX S9).",
+      "description": "Contract 3, container only, optional (plan 049, D346, D348): what agents get besides the tools. state = true: the app answers GET /_app/state and the reserved tool state. guide: the path of agent.md; its short part (before the first line ---, at most 2,000 characters) is the MCP server's instructions, its long part (at most 50,000) the reserved tool guide. panel = true: plan 051's name, changes nothing (plan 057: the agent window is on in every container app with a database; window = false turns it off). start (plan 057): the window's start tiles.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -343,6 +343,37 @@
         },
         "panel": {
           "type": "boolean"
+        },
+        "window": {
+          "description": "Plan 057: false turns the agent window off; it is on in every container app with a database the installation grants agents.",
+          "type": "boolean"
+        },
+        "start": {
+          "description": "Plan 057, D408: the agent window's start tiles, at most 4. label and ask are keys of the app's WORDS (the tile's words and what the agent is asked; {agent} and {page} are filled in); icon is a Lucide name of the kit.",
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "ask"
+            ],
+            "properties": {
+              "label": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+              },
+              "ask": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+              },
+              "icon": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+              }
+            }
+          }
         }
       },
       "anyOf": [
@@ -370,6 +401,16 @@
               "const": true
             }
           }
+        },
+        {
+          "required": [
+            "window"
+          ]
+        },
+        {
+          "required": [
+            "start"
+          ]
         }
       ]
     },

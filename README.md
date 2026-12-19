@@ -311,7 +311,7 @@ view = "job"                      # the view the chat draws with the answer
 [agent]
 state = true                      # GET /_app/state and the tool `state`
 guide = "agent.md"                # short part (before a line ---): instructions; long part: tool `guide`
-panel = true                      # plan 051: the agent panel in the app's own pages (needs state)
+window = false                    # plan 057: turns the agent window off (it is on with a database)
 
 [[views]]
 name = "job"
@@ -364,52 +364,74 @@ and the links it opened; `answers` and `actions` drive it (a job's polling,
 a click). `nexpatch-app check` refuses an own view that loads from elsewhere
 or does not extend the base; `check --live` fetches each view.
 
-## The agent in the app (plan 051)
+## Your app's agent: nothing to install (plan 057)
 
-Plan 049 brings an app into the chat; the **agent panel** brings the agent
-into the app (D368): the app's lead agent on its pages, beside the work, with
-its face, name and role, what waits for you (first, F3), what it does right
-now, a box to ask it, and the thread of questions and answers. It interrupts
-nobody: no pop-ups, no pushes; the state colours of the style guide (working
-turns, needs you never moves).
+Every container app with a database has its agent, as AgenticOS draws its
+own assistant: a round launcher at the bottom right with the agent's face
+that opens a chat window with a header (*New conversation*, *⋯* with
+*Conversations*, *Close*), a welcome with ways to start, each person's own
+conversations (D406), answers as they are written with the tool steps as
+quiet rows (D407), a question card when the agent asks back, a failure
+notice with *Retry*, and a composer. The look, the sizes and the faces are
+ported from AgenticOS's frontend (`faces-NOTICE.txt`): the face is the blob
+AgenticOS draws from the agent's handle and colour (`nexpatch_app.faces`,
+equal to AgenticOS's own SVG, `tests/test_faces.py`), or its uploaded
+picture through the relay.
+
+**To have it:** the installation grants the app an agent in site.toml
+(`[[apps.app]] agents = ["Iris"]`, lead first); apphost passes it as
+`NEXPATCH_AGENTS`. The app needs `database` (its conversations) and, to ask
+the agent, `agents` (the relay). Nothing else: no app.toml key, no template,
+no worker (the window makes its tables and runs its jobs itself on its first
+request; an app with a `jobs.Worker` runs them there).
+
+**What an app may add**, all optional:
 
 ```toml
-[agent]
-state = true      # "waits for you" comes from the state (S9)
-panel = true      # the panel, and the routes /_kit/agent/
+[[agent.start]]             # up to 4 ways to start; then the kit's "What am I looking at?"
+label = "start_post"        # a key of the app's WORDS (de and en): the tile
+ask = "start_post_ask"      # a key of WORDS: what the agent is asked ({agent}, {page})
+icon = "image"              # a Lucide icon of the kit
 ```
 
-with `needs` including `agents` (the questions go through the relay) and
-`database` (the thread and the questions' jobs), and the kit's job worker
-running (`jobs.Worker()`, as a `jobs` app has; the questions run in a loop of
-their own, never behind a long job). Who the agents are is the
-installation's: apphost passes `NEXPATCH_AGENTS`, lead first ([CONTRACT.md,
-"The agent panel"](contract/CONTRACT.md#the-agent-panel)). The app's words
-say `{agent}`, never a name.
+- its own word `agent_lead_line` (the welcome's line on what the agent does)
+  and words `tool_<name>` for its tools' steps;
+- on an item's page `{% block agent_about %}post:{{ post.id }}{% endblock %}`
+  with `@platform.agent_about("post")`, so messages there are about it;
+- `ask_button(about, label)` on the work, which opens the window with the
+  message sent.
 
-**Where it shows.** A `workspace` page has it by default (pass `about`, the
-item on the page). Any other page puts its work beside it:
+`[agent] window = false` turns it off; `[agent] panel = true` (plan 051's
+name) changes nothing. "What waits for you" and "Now" show only in an app
+with a state or jobs. `nexpatch-app check` warns when agents are granted but
+the app has no database.
 
-```html
-{% extends "nexpatch/layouts/page.html" %}
-{% from "nexpatch/agent.html" import with_agent, ask_button with context %}
-{% block body %}
-  {% call with_agent() %}…the overview…{% endcall %}
-{% endblock %}
-```
+**Reuse in another app.** The window is the kit's: bump `nexpatch-app` (the
+kit-bump lane of plan 045 does it for every app) and grant the agent in
+site.toml; the app shows its agent at once, in the same look. Nothing is
+copied into the app, so a fix in the kit reaches every app with the next
+bump.
 
-Where the page is wide enough the panel is a column beside the work, sticky
-like the side bar; narrower, a bar at the bottom that opens it over the page
-(the browser's popover, as the workspace's). A briefing app's Today page
-(the kit's briefing engine) has it too.
+Without a script every form posts and `/_kit/agent` is the window as a page
+(also the one to open on a phone).
 
 | Part (`nexpatch/agent.html`) | What |
 |---|---|
-| `with_agent(about=None)` | a call block: the work, the panel beside it; without the panel only the work |
-| `agent_panel(about=None, inside=False)` | the panel alone; `inside=True`: only its content, for a panel the page has |
-| `agent_bar(about=None)` | the bar's face, name and state (the workspace's `panel_bar`) |
-| `ask_form(about=None, placeholder=None)` | the ask box alone |
-| `ask_button(about, label, text=None, action=None, busy=None)` | "Ask on the work": a button that hands the item to the agent. `label` is the app's words, verb + noun ("Ask {agent} for a video from this template"); `text` (default the label) is what the agent is asked; `action` posts to the app's own route instead (it gets `about`, `back` and `text`) |
+| `ask_button(about, label, text=None, action=None, busy=None)` | "Ask on the work": a button that hands the item to the agent: the window opens with the message sent, in a new conversation. `label` is the app's words, verb + noun ("Ask {agent} for a video from this template"); `text` (default the label) is what the agent is asked; `action` posts to the app's own route instead (it gets `about`, `back` and `text`) |
+| `ask_form(about=None, placeholder=None)` | a box on the page that starts a new conversation about the item |
+| `agent_face(agent, size)` | an agent's face, as AgenticOS draws it |
+| `with_agent(about=None, waits=True)`, `agent_panel(...)`, `agent_bar(...)` | plan 051's: `with_agent` draws only the work (its `about` goes to the window), the others nothing; `nexpatch-app check` says they can go (A6) |
+
+**The routes** (the person's own conversations only): `POST
+/_kit/agent/send`, `POST /_kit/agent/answer`, `POST /_kit/agent/cancel`,
+`GET /_kit/agent/conversations`, `GET /_kit/agent/c/<id>`, `GET
+/_kit/agent/m/<id>` and its stream `GET /_kit/agent/m/<id>/events`, `GET
+/_kit/agent` (the page), `GET /_kit/agent/face/<handle>` (an agent's
+picture, else its blob); `POST /_kit/agent/ask` and `GET /_kit/agent/thread`
+stay for plan 051's parts. A message is the kit's job `agent_ask`: it starts
+the run (`platform.start_agent`), follows its events (`platform.agent_events`,
+else a poll with `platform.agent_request`) and keeps the answer; the
+browser's stream only shows it, so a closed tab loses nothing.
 
 **Items.** `about` is `"<kind>:<id>"`; the app says what it is:
 
@@ -422,7 +444,7 @@ def post_about(post_id: str) -> platform.About | None:
     return platform.About(
         post.title,  # in the thread and the prompt
         context=post.brief,  # plain text after the person's words
-        conversation=post.conversation,  # continue the post's chat (D226); None: the kit's
+        conversation=post.conversation,  # plan 051's thread only: the window keeps each person's own
         href=f"/posts/{post_id}",
     )
 ```
@@ -619,7 +641,7 @@ test. Each page extends one of **seven layouts** (D312, and plan 051's
 | `gallery` | `nexpatch/layouts/gallery.html` | `heading`, `action`, `filters`, `cards` (one `<li>` per card), `empty` | as `list` |
 | `form` | `nexpatch/layouts/form.html` | `heading`, `intro`, `fields`, `submit` | `errors`, `form_action`, `submit_label`, `submit_busy`, `cancel_url` |
 | `detail` | `nexpatch/layouts/detail.html` | `heading`, `state`, `facts` (`<dt>`/`<dd>`), `actions`, `history` | `state` |
-| `workspace` | `nexpatch/layouts/workspace.html` | `heading`, `state`, `actions`, `work`, `panel` (the agent panel with `[agent] panel = true`, else empty), `panel_bar` | `state`, `about` (the item the agent panel's questions are about), `panel_label` |
+| `workspace` | `nexpatch/layouts/workspace.html` | `heading`, `state`, `actions`, `work`, `panel` (empty unless the app fills it), `panel_bar` | `state`, `about` (the item the agent window's messages are about), `panel_label` |
 | `job` | `nexpatch/layouts/job.html` (= `nexpatch/job.html`) | see "Jobs" | |
 
 **The width** (plan 051, D364) is the frame's, one for the top bar, the
@@ -668,11 +690,11 @@ makes the whole card its target), text, and `.np-actions` at the card's foot.
 ```
 
 **A workspace** is where a person and an agent work on one thing (a post, a
-draft, a job's stages): the work fills the page and the panel sits beside
-it, as long as the page and sticky while the work scrolls. With `[agent]
-panel = true` the kit's agent panel is in it (plan 051, D368; "The agent in
-the app" below), about the context's `about`; otherwise it is empty, or an
-app fills `{% block panel %}` itself. Where the
+draft, a job's stages): the work fills the page, and a panel the app fills
+itself (`{% block panel %}`) sits beside it, as long as the page and sticky
+while the work scrolls. The agent is the window over every page (plan 057,
+"The agent in the app" below); its messages are about the context's
+`about`. Where the
 workspace is narrower than 52rem (a phone, a tablet, a narrow window), the
 panel turns into a bar at the bottom of the page (`{% block panel_bar %}`)
 that opens it over the page, with the browser's popover: no script. Without
@@ -851,7 +873,8 @@ POST route calling `jobs.cancel`: the secondary button *Cancel job*). An app
 that made the table itself (the template's `0001_tables.sql`) keeps it:
 `jobs.migrate` only adds what is missing, and `0002_jobs_cancel.sql` adds the
 state `cancelled`; `0003_jobs_agent_messages.sql` adds the agent panel's
-thread. `jobs.Step(..., agent=True)` marks a step the app's lead agent does
+thread and `0005_jobs_agent_conversations.sql` the agent window's
+conversations (plan 057). `jobs.Step(..., agent=True)` marks a step the app's lead agent does
 (the agent panel's "now"). The kit's own kinds (`agent_ask`) share the table
 but stay out of `recent`, `counts` and the state, and a worker runs them in a
 loop of their own; `jobs.register` refuses their names.

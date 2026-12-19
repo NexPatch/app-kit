@@ -217,14 +217,14 @@ def test_the_job_page_names_who_started_it(monkeypatch):
     assert "Started by Anna," in html and "anna@nexpatch.ai" not in html
 
 
-def test_the_job_page_has_the_agent_beside_it(monkeypatch, panel_agents, tmp_path):
+def test_the_job_page_asks_the_window_about_the_job(monkeypatch, panel_agents, tmp_path):
     from tests.test_panel import APP_TOML
 
     (tmp_path / "app.toml").write_text(APP_TOML.replace("{panel}", "true"))
     monkeypatch.setenv("NEXPATCH_APP_TOML", str(tmp_path / "app.toml"))
     job = a_job(state="needs_review")
     html = page(monkeypatch, job)
-    assert '<div class="np-workspace" data-np-panel>' in html
+    assert '<div class="np-workspace">' in html and 'class="np-agent-window"' in html
     # Questions on the job's page are about the job, unless the app says otherwise.
     assert f'<input type="hidden" name="about" value="job:{job.id}">' in html
     other = page(monkeypatch, job, about="post:7")
@@ -256,6 +256,59 @@ def test_a_failed_job_says_why_in_words_and_starts_again(monkeypatch):
     assert "TypeError: boom" in html.split("<details>")[1]
     worded = page(monkeypatch, a_job(state="failed", failure="offer_too_long"), "de")
     assert "Das Angebot ist zu lang." in worded
+
+
+def test_a_failed_job_can_be_dismissed(monkeypatch):
+    """Fabian 2026-12-19: a failure nobody will start again kept the agent on
+    "Needs you". Dismiss sits beside Start again and says what it does."""
+    job = a_job(state="failed")
+    html = page(monkeypatch, job)
+    assert f'action="/_kit/jobs/{job.id}/dismiss" data-np-busy' in html
+    assert 'class="secondary" aria-describedby="np-job-dismiss-hint"' in html
+    assert "it stays failed here but no longer waits for anyone." in html
+    gone = a_job(
+        state="failed",
+        dismissed_at=datetime(2026, 12, 19, 16, 0, tzinfo=UTC),
+        dismissed_by="ben@nexpatch.ai",
+    )
+    html = page(monkeypatch, gone, "de")
+    assert "/dismiss" not in html and "Erneut starten" in html
+    assert "Ausgeblendet von Ben, 19.12.2026, 17:00: Es wartet auf niemanden mehr." in html
+
+
+def test_dismiss_is_a_route_of_every_app_with_a_database(monkeypatch):
+    from nexpatch_app import config as appconfig
+    from nexpatch_app import platform
+    from nexpatch_app.jobs import queue
+    from tests.test_config import CONTAINER_V2, PANEL_V3
+
+    job = a_job(state="failed")
+    calls = []
+    monkeypatch.setattr(queue, "get", lambda job_id: job if job_id == job.id else None)
+    monkeypatch.setattr(queue, "dismiss", lambda job_id, by: calls.append((job_id, by)) or True)
+
+    def client(config):
+        app = FastAPI()
+        platform.setup(app, config=appconfig.parse(config), log_json=False)
+        return TestClient(app)
+
+    with_db = client(PANEL_V3)
+    path = f"/_kit/jobs/{job.id}/dismiss"
+    signed_out = with_db.post(path, data={"job": "x"}, headers={"accept": "text/html"})
+    assert signed_out.status_code == 401 and "<h1>Please sign in</h1>" in signed_out.text
+    head = {"x-auth-request-user": "ben", "x-auth-request-email": "ben@nexpatch.ai"}
+    done = with_db.post(path, data={"job": "x"}, headers=head, follow_redirects=False)
+    assert done.status_code == 303 and done.headers["location"] == f"/jobs/{job.id}"
+    assert calls == [(job.id, "ben@nexpatch.ai")]  # as created_by: the page shows "Ben"
+    other = with_db.post(
+        f"/_kit/jobs/{uuid.uuid4()}/dismiss",
+        data={"job": "x"},
+        headers=head,
+        follow_redirects=False,
+    )
+    assert other.status_code == 404
+    without = client(CONTAINER_V2)  # no database
+    assert without.post(path, data={"job": "x"}, headers=head).status_code in (404, 405)
 
 
 def test_the_jobs_files_link_to_the_app(monkeypatch):

@@ -182,7 +182,10 @@ def test_the_kit_follows_the_style_guide():
     css = (design.KIT_DIR / "app.css").read_text()
     assert design.css_problems(css, "app.css") == []
     assert design.css_problems((design.KIT_DIR / "briefing.css").read_text(), "b") == []
-    assert design.css_problems((design.KIT_DIR / "agent.css").read_text(), "a") == []
+    # The agent window draws AgenticOS's corners from its own measures (plan 057).
+    agent_css = (design.KIT_DIR / "agent.css").read_text()
+    assert design.css_problems(agent_css, "a", agent_window=True) == []
+    assert any("corner 'var(--kit-ao-r-2xl)'" in p for p in design.css_problems(agent_css, "a"))
     assert "var(--np-font-heading" in css and "var(--np-font-mono" in css
     assert "text-transform: uppercase" in css
     assert "999px" not in css
