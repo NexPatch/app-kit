@@ -16,12 +16,32 @@ html {
 body { margin: 0; padding: 4px; }
 #np-view { display: flex; flex-direction: column; gap: 8px; }
 
+/* A pane of glass in the chat (2026-12-20, "more glass"), as the apps'
+   sheets: a clear tint over the chat, the rim lit at the top left with a
+   thin dark line under it, a soft drop. Without blur: the chat behind it
+   is plain, and the sandbox draws the view on its own layer. */
 .np-card {
-  background: var(--np-card);
-  border: 1px solid var(--np-line);
-  border-radius: var(--np-radius);
+  position: relative;
+  background: color-mix(in srgb, var(--np-card) 82%, transparent);
+  border: 0;
+  border-radius: var(--np-radius-surface, var(--np-radius));
   padding: 14px 16px;
+  box-shadow:
+    inset 1px 1px 0 color-mix(in srgb, var(--np-fg) 16%, transparent),
+    inset -1px -1px 0 color-mix(in srgb, var(--np-fg) 5%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--np-page) 50%, transparent),
+    inset 0 0 24px color-mix(in srgb, var(--np-fg) 4%, transparent),
+    0 12px 32px -20px color-mix(in srgb, var(--np-page) 90%, transparent);
 }
+.np-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--np-fg) 6%, transparent), transparent 40%);
+}
+.np-card > * { position: relative; }
 .np-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .np-h {
   font-family: var(--np-font-heading);

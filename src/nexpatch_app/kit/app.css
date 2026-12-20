@@ -60,13 +60,9 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  /* The glow the glass sits on, strong enough for the glass to blur
-     something (D400: about 30 %, the guide's 8 to 13 % read as white boxes
-     on white). */
-  background:
-    radial-gradient(55vmax 45vmax at 6% -4%, color-mix(in srgb, var(--np-glow-1) 34%, transparent), transparent 70%),
-    radial-gradient(48vmax 44vmax at 102% 22%, color-mix(in srgb, var(--np-glow-2) 30%, transparent), transparent 70%),
-    radial-gradient(56vmax 46vmax at 40% 108%, color-mix(in srgb, var(--np-glow-3) 28%, transparent), transparent 72%);
+  /* The glow the glass sits on: glass.css defines it once (--kit-page-glow),
+     for apps and platform pages alike. */
+  background: var(--kit-page-glow);
   background-attachment: fixed;
 }
 
@@ -219,7 +215,7 @@ code {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px 48px;
-  align-items: end;
+  align-items: start;
   margin: var(--kit-gap) 0 20px;
 }
 .np-page > .np-section-head:first-child { margin-top: 0; }
