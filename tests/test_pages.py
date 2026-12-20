@@ -83,7 +83,7 @@ def test_the_page_language_follows_a_change_after_import(monkeypatch):
 
     html = TestClient(app).get("/").text
     assert 'lang="de"' in html and "<h1>Angebote</h1>" in html
-    assert "Hauptmenü" in html or "Styleguide" in html  # the shell's words
+    assert "Hauptmenü" in html or "Markenpaket" in html  # the shell's words
 
 
 def test_the_apps_words_win_then_the_kits_then_the_shells(monkeypatch):

@@ -294,7 +294,7 @@ def test_the_shell_is_the_platforms(monkeypatch):
     order = [top.index(p) for p in (">Home<", ">Docs<", 'aria-current="page">Offers<')]
     assert order == sorted(order)
     foot = html[html.index('<footer class="np-foot">') :]
-    assert '<a href="/_brand/guide.html">Style guide</a>' in foot
+    assert '<a href="/_brand/guide.html">Brand kit</a>' in foot
     assert '<html lang="en"' in html
     assert "np-sidenav" not in html
 
@@ -302,7 +302,7 @@ def test_the_shell_is_the_platforms(monkeypatch):
 def test_the_shell_speaks_the_installations_language(monkeypatch):
     html = _render(monkeypatch, {"NEXPATCH_LANGUAGE": "de"})
     assert '<html lang="de"' in html
-    for word in (">Start<", ">Doku<", ">Styleguide<", 'aria-label="Hauptmenü"'):
+    for word in (">Start<", ">Doku<", ">Markenpaket<", 'aria-label="Hauptmenü"'):
         assert word in html
     assert design.WORDS["de"].keys() == design.WORDS["en"].keys()
 

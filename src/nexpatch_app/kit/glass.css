@@ -126,3 +126,39 @@
   }
   .np-glass::after { display: none; }
 }
+
+/* Frosted glass on every sheet (2026-12-20, "more glass"): glass.js marks a
+   page's cards, the side bar and a gallery's cards .np-glass-light, so they
+   get the rim's light, the light inside and the pointer's highlight above
+   the frost they already had. The tint stays under the words (rule 8). */
+.card.np-glass,
+.np-gallery > li.np-glass { position: relative; }
+.np-gallery > li.np-glass { background: var(--kit-glass-tint); }
+/* The side bar becomes a pane of glass beside the page: frost, the lit rim,
+   and the current page lit from inside like a bead in the glass. */
+.np-side.np-glass {
+  padding: 12px 8px 16px;
+  border-radius: var(--kit-surface, var(--np-radius));
+}
+.np-side.np-glass .np-sidenav a[aria-current] {
+  background: color-mix(in srgb, var(--np-fg) 10%, transparent);
+  box-shadow:
+    inset 1px 1px 0 color-mix(in srgb, var(--kit-glass-light) 70%, transparent),
+    inset 0 -1px 0 var(--kit-glass-shade);
+}
+/* On a phone the side bar is a row of tabs over the page: no pane. */
+@media (max-width: 860px) {
+  .np-side.np-glass {
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .np-side.np-glass::before,
+  .np-side.np-glass::after { display: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .np-gallery > li.np-glass,
+  .np-side.np-glass { background: var(--np-card); }
+}

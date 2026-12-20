@@ -149,7 +149,7 @@ def test_the_platform_renders_the_top_bar_with_no_person():
 
 def test_the_platform_renders_the_footer_and_the_sign_in_bar():
     foot = _macros("{{ s.foot(shell, {}) }}", shell=PLATFORM_SHELL)
-    assert '<a href="/_brand/guide.html">Styleguide</a>' in foot
+    assert '<a href="/_brand/guide.html">Markenpaket</a>' in foot
     assert ">Ihr Konto</a>" in foot and "np-foot-app" not in foot
     login = _macros("{{ s.login(shell, {}) }}", shell=PLATFORM_SHELL)
     assert '<header class="np-bar np-bar-login">' in login

@@ -25,9 +25,18 @@
     [".np-band-panel", { edge: 18, scale: 34, blur: 3 }],
     [".np-media-glass", { edge: 10, scale: 26, blur: 3 }]
   ];
-  /* Light without the bend: the agent's panel. (The agent window of plan 057
-   * looks like AgenticOS's own, opaque: no glass, D410.) */
-  var LIGHT = [".np-agent-on > .np-agent", ".np-panel"];
+  /* Light without the bend (frosted glass with the lit rim): the agent's
+   * panel, and since 2026-12-20 every sheet ("more glass"): a page's cards
+   * (not one inside another: never glass on glass), the side bar and the
+   * cards of a gallery. (The agent window of plan 057 looks like AgenticOS's
+   * own, opaque: no glass, D410.) */
+  var LIGHT = [
+    ".np-agent-on > .np-agent",
+    ".np-panel",
+    ".card:not(.card .card)",
+    ".np-side",
+    ".np-gallery > li"
+  ];
 
   var defs = document.createElementNS(NS, "svg");
   defs.setAttribute("aria-hidden", "true");
