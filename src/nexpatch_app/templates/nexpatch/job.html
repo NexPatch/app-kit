@@ -13,7 +13,8 @@
     jobs.cancel: the button "Cancel job" while it works). A failed job also
     gets *Dismiss* (POST /_kit/jobs/<id>/dismiss, jobs.dismiss: it stays
     failed but waits for nobody). A step's name shows
-    as the word "step_<name>" when the app has one.
+    as the word "step_<name>" when the app has one. job_details=False leaves
+    the steps and the log out (the agent window shows the work).
 
     The page is a workspace (nexpatch/layouts/workspace.html, plan 051 D366):
     the job is its work; with [agent] panel = true the agent window's
@@ -86,7 +87,9 @@
   {% block result %}{% endblock %}
   {% block decision %}{% endblock %}
 
-  {% if job.steps | length > 1 %}
+  {#- job_details=False: an app whose agent window shows the work leaves
+      the steps and the log out of the page. -#}
+  {% if job.steps | length > 1 and job_details | default(true) %}
     <h2>{{ say.job_steps }}</h2>
     <ol class="np-steps">
       {% for s in job.steps %}<li>{{ say["step_" ~ s.name] if ("step_" ~ s.name) in say else s.name }} {{ step_badge(s.state) }}</li>{% endfor %}
@@ -98,7 +101,7 @@
       {% for name in files %}<li><a href="{{ files_url or ('/jobs/' ~ job.id ~ '/files/') }}{{ name | urlencode }}">{{ name }}</a></li>{% endfor %}
     </ul>
   {% endif %}
-  {% if job.log or job.error %}
+  {% if (job.log or job.error) and job_details | default(true) %}
     <details><summary>{{ say.job_log }}</summary><pre>{{ job.log }}{% if job.error %}{{ job.error }}{% endif %}</pre></details>
   {% endif %}
 {% endblock %}

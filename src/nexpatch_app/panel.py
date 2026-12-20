@@ -1337,6 +1337,10 @@ class AskKit:
     send_path: str = SEND_PATH
 
 
+# How much of an item's note the window shows (a few paragraphs).
+NOTE_MAX = 4000
+
+
 @dataclass(frozen=True)
 class Tile:
     """A start tile of the window: its words, what it asks, its icon."""
@@ -1360,6 +1364,10 @@ class Window:
     page_title: str | None
     page_path: str | None
     kit: AskKit
+    # [agent] waits = false: no "Waits for you" in the window on any page.
+    show_waits: bool = True
+    # {% block agent_note %}: the lead agent's note on the page's item.
+    note: str = ""
 
     @property
     def state(self) -> str:
@@ -1453,7 +1461,7 @@ def install(templates: Jinja2Templates, app_words: Any = None) -> None:
 
     @pass_context
     def agent_window_data(
-        ctx: Any, about: str | None = None, page_title: str | None = None
+        ctx: Any, about: str | None = None, page_title: str | None = None, note: str | None = None
     ) -> Window | None:
         found = agents()
         if not on or not found:
@@ -1466,15 +1474,17 @@ def install(templates: Jinja2Templates, app_words: Any = None) -> None:
         cache = getattr(getattr(request, "state", None), "np_agent_windows", None)
         if cache is None and request is not None:
             cache = request.state.np_agent_windows = {}
-        key = (about, page_title)
+        key = (about, page_title, note)
         if cache is not None and key in cache:
             return cache[key]
-        made = _window(ctx, found, about, page_title)
+        made = _window(ctx, found, about, page_title, note)
         if cache is not None:
             cache[key] = made
         return made
 
-    def _window(ctx: Any, found: list[Agent], about: str | None, title: str | None) -> Window:
+    def _window(
+        ctx: Any, found: list[Agent], about: str | None, title: str | None, note: str | None
+    ) -> Window:
         back, problem = _request_back(ctx)
         lead = found[0]
         request = ctx.get("request")
@@ -1492,6 +1502,8 @@ def install(templates: Jinja2Templates, app_words: Any = None) -> None:
             page_title=page_title,
             page_path=page_path,
             kit=AskKit(lead=lead, on=on, back=back, problem=problem),
+            show_waits=not (cfg and cfg.agent and cfg.agent.waits is False),
+            note=(note or "").strip()[:NOTE_MAX],
         )
 
     def _has_state() -> bool:

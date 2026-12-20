@@ -1048,7 +1048,11 @@ def check_folder(folder: Path, site_apps: list[dict] | None = None) -> tuple[lis
         if cfg.provides:
             about += f", provides {list(cfg.tool_names)}"
         if cfg.has_agent_face:
-            face = [k for k in appconfig.AGENT_KEYS if cfg.agent and getattr(cfg.agent, k)]
+            face = [
+                k
+                for k in appconfig.AGENT_KEYS
+                if k != "waits" and cfg.agent and getattr(cfg.agent, k)
+            ]
             about += f", agent {face}, views {list(cfg.view_names)}"
         if cfg.look:
             about += f", look {cfg.look.label}"

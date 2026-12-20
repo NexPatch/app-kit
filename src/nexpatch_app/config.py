@@ -107,7 +107,7 @@ DATA_DELETE_PATH = "/_app/data/delete"
 # window (plan 057): the agent window is on in every container app with a
 # database (the installation grants the agents); window = false turns it off;
 # panel = true, plan 051's name, changes nothing.
-AGENT_KEYS = ("state", "guide", "panel", "start", "window")
+AGENT_KEYS = ("state", "guide", "panel", "start", "window", "waits")
 AGENT_START_KEYS = ("label", "ask", "icon")
 AGENT_START_MAX = 4
 AGENT_LABEL_KEYS = ("state", "guide")
@@ -233,6 +233,9 @@ class AgentFace:
     panel: bool = False
     start: tuple[StartTile, ...] = ()
     window: bool | None = None
+    # Studio 2026-12-20: false leaves "Waits for you" out of the window on
+    # every page (the app's own pages list what waits); the launcher's dot stays.
+    waits: bool = True
 
 
 @dataclass(frozen=True)
@@ -675,13 +678,16 @@ def _agent(table: object) -> AgentFace | None:
     window = table.get("window")
     if window is not None and not isinstance(window, bool):
         raise AppTomlError(f"agent.window {window!r}: true or false")
+    waits = table.get("waits", True)
+    if not isinstance(waits, bool):
+        raise AppTomlError(f"agent.waits {waits!r}: true or false")
     if not state and not guide and not panel and window is None and not start:
         raise AppTomlError(
             'agent: say what agents get: state = true (the tool `state`), guide = "agent.md"'
             " (the instructions and the tool `guide`), panel = true (the agent in the app's"
             " pages), or more of them"
         )
-    return AgentFace(state=state, guide=guide, panel=panel, start=start, window=window)
+    return AgentFace(state=state, guide=guide, panel=panel, start=start, window=window, waits=waits)
 
 
 def window_on(cfg: AppConfig) -> bool:

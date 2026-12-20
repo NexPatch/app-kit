@@ -398,11 +398,15 @@ icon = "image"              # a Lucide icon of the kit
   and words `tool_<name>` for its tools' steps;
 - on an item's page `{% block agent_about %}post:{{ post.id }}{% endblock %}`
   with `@platform.agent_about("post")`, so messages there are about it;
+- `{% block agent_note %}` on an item's page: plain text the window shows
+  under its header as the agent's note on the item;
 - `ask_button(about, label)` on the work, which opens the window with the
-  message sent.
+  message sent; `send=False` puts the words into the window's composer (a
+  new conversation about the item) for the person to finish there.
 
-`[agent] window = false` turns it off; `[agent] panel = true` (plan 051's
-name) changes nothing. "What waits for you" and "Now" show only in an app
+`[agent] window = false` turns it off; `[agent] waits = false` leaves "What
+waits for you" out of the window (the app's pages list it; the launcher's
+dot stays); `[agent] panel = true` (plan 051's name) changes nothing. "What waits for you" and "Now" show only in an app
 with a state or jobs. `nexpatch-app check` warns when agents are granted but
 the app has no database.
 
