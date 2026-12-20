@@ -28,6 +28,11 @@ sections = "Sections"
 style_guide = "Brand kit"
 # The footer's note of the app and its version: "Studio 0.6.0".
 app_version = "{title} {version}"
+# Pinned apps on the top bar (2026-12-20): the list's label and the pin
+# button in the Apps menu.
+pinned = "Pinned apps"
+pin = "Pin to the bar"
+unpin = "Unpin from the bar"
 
 [de]
 language_name = "Deutsch"
@@ -44,3 +49,6 @@ more = "Mehr"
 sections = "Bereiche"
 style_guide = "Markenpaket"
 app_version = "{title} {version}"
+pinned = "Angeheftete Apps"
+pin = "An die Leiste heften"
+unpin = "Von der Leiste lösen"

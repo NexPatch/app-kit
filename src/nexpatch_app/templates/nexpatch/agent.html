@@ -268,18 +268,29 @@
   <span class="np-agent-item-why">{{ item.why }}{% if item.since %} · {{ item.since | when }}{% endif %}</span></li>
 {%- endmacro -%}
 
+{%- macro _waits_here(w) -%}
+{{- 'yes' if w.show_waits and w.now.waiting and (request is not defined or request is none or request.state.np_agent_waits is not defined or request.state.np_agent_waits) else '' -}}
+{%- endmacro -%}
+
+{#- Under the name (2026-12-20): what the agent works on now, one line (the
+    first, "+N" for the rest), else its role. No disclosure, no counter. -#}
+{%- macro _status(w) -%}
+{%- set a = w.agent -%}
+{%- if w.now.working %}
+{%- set item = w.now.working[0] %}
+<p class="np-agent-status np-agent-status-working"><span class="np-ring" aria-hidden="true"></span><a href="{{ item.href }}">{{ item.before }}{% if item.title %}<em>{{ item.title }}</em>{% endif %}{{ item.after }}</a>{% if w.now.working | length > 1 %}<span class="np-agent-status-more">+{{ w.now.working | length - 1 }}</span>{% endif %}</p>
+{%- elif a.role | default('') %}
+<p class="np-agent-status">{{ a.role }}</p>
+{%- endif %}
+{%- endmacro -%}
+
+{#- What waits for you, in an app that has it and a page that does not list
+    it itself (with_agent(waits=False)): one quiet button under the header;
+    opened, the items, at most three and the rest behind "N more". -#}
 {%- macro _strip(w) -%}
-{#- A page that lists what waits itself (with_agent(waits=False)) leaves it
-    out here; the launcher's dot still says something waits. -#}
-{%- set waits_here = w.show_waits and (request is not defined or request is none or request.state.np_agent_waits is not defined or request.state.np_agent_waits) -%}
-{%- if (w.now.waiting and waits_here) or w.now.working %}
-<details class="np-agent-strip">
-  <summary>
-    {%- if w.now.waiting and waits_here %}<span class="np-agent-strip-needs">{{ say.agent_waits }} <span class="num">{{ w.now.waiting | length }}</span></span>{% endif %}
-    {%- if w.now.waiting and waits_here and w.now.working %} · {% endif %}
-    {%- if w.now.working %}<span class="np-agent-strip-working"><span class="np-ring" aria-hidden="true"></span>{{ say.agent_now }} <span class="num">{{ w.now.working | length }}</span></span>{% endif -%}
-  </summary>
-  {%- if w.now.waiting and waits_here %}
+{%- if _waits_here(w) %}
+<details class="np-agent-waits">
+  <summary><span class="np-agent-waits-dot" aria-hidden="true"></span>{{ say.agent_waits }} <span class="num">{{ w.now.waiting | length }}</span></summary>
   <ul class="np-agent-list">
     {%- for item in w.waits_shown %}{{ _waiting_item(item) }}{% endfor %}
   </ul>
@@ -288,15 +299,6 @@
     <summary>{{ say.agent_waits_more | replace("{n}", w.waits_more | length | string) }}</summary>
     <ul class="np-agent-list">{% for item in w.waits_more %}{{ _waiting_item(item) }}{% endfor %}</ul>
   </details>
-  {%- endif %}
-  {%- endif %}
-  {%- if w.now.working %}
-  <ul class="np-agent-list">
-    {%- for item in w.now.working %}
-    <li class="np-agent-item np-agent-item-working"><span class="np-ring" aria-hidden="true"></span>
-      <a href="{{ item.href }}">{{ item.before }}{% if item.title %}<em>{{ item.title }}</em>{% endif %}{{ item.after }}</a></li>
-    {%- endfor %}
-  </ul>
   {%- endif %}
 </details>
 {%- endif %}
@@ -308,19 +310,17 @@
 {%- macro _body(w, as_page=False, current=None, shown=(), listed=(), back=None) -%}
 {%- set a = w.agent -%}
 <div class="np-agent-head">
-  {{ agent_face(a, "sm") }}
-  <p class="np-agent-name">{{ a.name }}</p>
+  {{ agent_face(a, "sm", alive=(w.now.working | default([], true) | length > 0)) }}
+  <div class="np-agent-title">
+    <p class="np-agent-name">{{ a.name }}</p>
+    {{ _status(w) }}
+  </div>
   {%- if as_page %}
   <a class="np-agent-tool" href="/_kit/agent?new=1{% if back %}&amp;back={{ back | urlencode }}{% endif %}" title="{{ say.agent_new }}">{{ aicon("message-square-plus", say.agent_new) }}</a>
   {%- else %}
   <button type="button" class="np-agent-tool" data-np-agent-new title="{{ say.agent_new }}">{{ aicon("message-square-plus", say.agent_new) }}</button>
-  <details class="np-agent-menu">
-    <summary class="np-agent-tool" title="{{ say.agent_more }}">{{ aicon("ellipsis", say.agent_more) }}</summary>
-    <div class="np-agent-menu-list">
-      <button type="button" class="np-agent-menu-item" data-np-agent-history aria-controls="np-agent-history">{{ aicon("history") }}{{ say.agent_history }}</button>
-      <a class="np-agent-menu-item" href="/_kit/agent?back={{ w.kit.back | urlencode }}" data-np-agent-page>{{ aicon("arrow-up-right") }}{{ say.agent_open_page }}</a>
-    </div>
-  </details>
+  <button type="button" class="np-agent-tool" data-np-agent-history aria-controls="np-agent-history" title="{{ say.agent_history }}">{{ aicon("history", say.agent_history) }}</button>
+  <a class="np-agent-tool" href="/_kit/agent?back={{ w.kit.back | urlencode }}" data-np-agent-page title="{{ say.agent_open_page }}">{{ aicon("arrow-up-right", say.agent_open_page) }}</a>
   <button type="button" class="np-agent-tool" popovertarget="np-agent-window" popovertargetaction="hide" title="{{ say.agent_close_window }}">{{ aicon("x", say.agent_close_window) }}</button>
   {%- endif %}
 </div>

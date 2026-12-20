@@ -263,6 +263,7 @@ def install(templates: Jinja2Templates, menu: tuple[design.MenuEntry, ...]) -> N
             nav = build_nav(pages, groups, ctx.get("say"), path, user, ctx.get("request"))
         else:
             nav = []
+        request = ctx.get("request")
         return {
             "title": title,
             "name": name,
@@ -272,7 +273,16 @@ def install(templates: Jinja2Templates, menu: tuple[design.MenuEntry, ...]) -> N
             "user": user,
             "nav": nav,
             "later": False,
+            # Where a pin button returns to: this page, on the app's own address.
+            "back": _back(request),
         }
+
+    def _back(request) -> str:
+        base = os.environ.get("APP_BASE_URL", "").rstrip("/")
+        if request is None or not base.startswith("https://"):
+            return ""
+        query = f"?{request.url.query}" if request.url.query else ""
+        return f"{base}{request.url.path}{query}"
 
     @pass_context
     def page_title(ctx: Any) -> str:

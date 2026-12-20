@@ -292,12 +292,14 @@ def _render(monkeypatch, env: dict[str, str] | None = None, **context) -> str:
 
 def test_the_shell_is_the_platforms(monkeypatch):
     """The same top bar and footer as home, docs and people (D133): Home,
-    Docs, then the app as the current item; the footer has the style guide."""
+    then the app as the current item (shell_version 2: Docs is in the
+    footer only); the footer has the style guide."""
     html = _render(monkeypatch)
     top = html[html.index('<nav class="np-nav"') : html.index("</nav>")]
-    order = [top.index(p) for p in (">Home<", ">Docs<", 'aria-current="page">Offers<')]
-    assert order == sorted(order)
+    order = [top.index(p) for p in (">Home<", 'aria-current="page">Offers<')]
+    assert order == sorted(order) and ">Docs<" not in top
     foot = html[html.index('<footer class="np-foot">') :]
+    assert ">Docs<" in foot
     assert '<a href="/_brand/guide.html">Brand kit</a>' in foot
     assert '<html lang="en"' in html
     assert "np-sidenav" not in html
@@ -306,7 +308,7 @@ def test_the_shell_is_the_platforms(monkeypatch):
 def test_the_shell_speaks_the_installations_language(monkeypatch):
     html = _render(monkeypatch, {"NEXPATCH_LANGUAGE": "de"})
     assert '<html lang="de"' in html
-    for word in (">Start<", ">Doku<", ">Markenpaket<", 'aria-label="Hauptmenü"'):
+    for word in (">Start<", ">Doku<", ">Markenpaket<", 'aria-label="Hauptmenü"'):  # Doku: footer
         assert word in html
     assert design.WORDS["de"].keys() == design.WORDS["en"].keys()
 

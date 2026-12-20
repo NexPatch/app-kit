@@ -141,8 +141,9 @@ def test_the_platform_renders_the_top_bar_with_no_person():
     assert '<header class="np-bar">' in html
     assert 'alt="Example &lt;Co&gt;"' in html
     assert '<a class="np-home" href="https://home.example.org/">Start</a>' in html
-    # Nobody is known: no Apps menu, Docs instead; the empty place for the person.
-    assert "np-apps" not in html and ">Doku</a>" in html
+    # Nobody is known: no Apps menu, no pins (shell_version 2: Docs is in the
+    # footer only); the empty place for the person.
+    assert "np-apps" not in html and "np-pins" not in html and ">Doku</a>" not in html
     assert '<div class="np-me">\n    </div>' in html
     assert "np-app" not in html.replace("np-apps", "")
 
@@ -162,8 +163,11 @@ def test_home_fills_the_person_and_the_menu_later():
     """later: everything drawn, hidden, each entry with its groups (D309)."""
     html = _macros("{{ s.top(shell, {'later': true}) }}", shell=PLATFORM_SHELL)
     assert '<details class="np-apps" hidden data-np-later>' in html
-    assert '<li data-np-groups=""><a href="https://chat.example.org/">Chat</a></li>' in html
-    assert '<li data-np-groups="admins" hidden><a href' in html
+    assert (
+        '<li data-np-pin="chat" data-np-groups=""><a href="https://chat.example.org/">Chat</a>'
+        in html
+    )
+    assert 'data-np-groups="admins" hidden><a href' in html
     assert '<details class="np-menu" hidden data-np-later>' in html
     assert '<a class="np-menu-out"' not in html  # no sign_out given
 
@@ -354,7 +358,7 @@ def front(tmp_path, monkeypatch):
 def test_a_front_end_mounts_inside_the_frame(front):
     for path in ("/ui", "/ui/", "/ui/projects/3"):
         html = front.get(path).text
-        assert '<header class="np-bar">' in html, path
+        assert '<header class="np-bar"' in html, path
         head = html[: html.index("</head>")]
         assert '<script type="module" crossorigin src="/ui/assets/main.js"></script>' in head
         main = html[html.index("<main") : html.index("</main>")]
@@ -366,7 +370,7 @@ def test_a_front_end_mounts_inside_the_frame(front):
 
 def test_an_exported_page_gets_the_shell(front):
     html = front.get("/ui/about.html").text
-    assert '<header class="np-bar">' in html and "<p id='about'>About</p>" in html
+    assert '<header class="np-bar"' in html and "<p id='about'>About</p>" in html
 
 
 def test_a_front_end_never_serves_outside_its_folder(front):

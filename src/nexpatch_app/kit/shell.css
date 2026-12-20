@@ -162,9 +162,56 @@
   }
 }
 
-/* The app's own name in the top bar: the current item after Home and Docs,
-   as on the platform's pages (shell.css marks aria-current). */
-.np-nav .np-app { color: var(--np-fg); }
+/* Where you are (shell_version 2): the app's name as a label after the
+   pins, a quiet chip with a hairline before it; an app that is pinned is
+   marked among the pins instead. */
+.np-nav .np-app {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  color: var(--np-fg);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--np-fg) 8%, transparent);
+}
+.np-nav .np-app[hidden] { display: none; }
+/* The pinned apps: links like Home, the current one lit like the label. */
+.np-pins { display: flex; align-items: center; gap: 4px; margin: 0; padding: 0 0 0 12px; list-style: none; border-left: 0.5px solid var(--np-sep); }
+.np-pins:empty { display: none; }
+.np-pins[hidden] { display: none; }
+.np-pins a { display: inline-block; padding: 4px 10px; border-radius: 999px; }
+.np-pins a:hover { background: color-mix(in srgb, var(--np-fg) 5%, transparent); }
+.np-pins a[aria-current] { color: var(--np-fg); font-weight: 600; background: color-mix(in srgb, var(--np-fg) 8%, transparent); }
+/* A pin button beside each entry of the Apps menu. */
+.np-apps-panel li { display: flex; align-items: center; gap: 4px; }
+.np-apps-panel li > a { flex: 1; }
+.np-pin-form { margin: 0; }
+.np-pin {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--np-radius-control, var(--np-radius));
+  background: transparent;
+  color: var(--np-muted);
+  cursor: pointer;
+  opacity: 0.55;
+}
+.np-apps-panel li:hover .np-pin,
+.np-pin:focus-visible,
+.np-pin[aria-pressed="true"] { opacity: 1; }
+.np-pin:hover { background: var(--np-tile); color: var(--np-fg); }
+.np-pin[aria-pressed="true"] { color: var(--np-accent); }
+.np-pin-icon { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.np-pin[aria-pressed="true"] .np-pin-icon { fill: currentColor; }
+.np-pin:focus-visible { outline: 2px solid var(--np-accent); outline-offset: 1px; }
+@media (max-width: 860px) {
+  /* A phone keeps Apps and where you are; the pins are in the Apps menu. */
+  .np-pins { display: none; }
+}
 .np-who { color: var(--np-muted); font-size: 14px; }
 
 /* The Apps menu after Home: every tool the person may open, in home's
@@ -290,6 +337,46 @@ main.np-with-side {
 .np-sub { margin: 2px 0 8px 12px !important; border-left: 0.5px solid var(--np-sep); }
 .np-sub a { font-size: 0.88em; padding: 3px 10px; color: var(--np-muted); }
 .np-sub a[aria-current] { color: var(--np-fg); font-weight: 500; }
+/* The rail (2026-12-20): a side bar whose pages all have icons shows only
+   them, and opens over the page, labels and all, while the pointer or the
+   focus is in it; the page keeps the width. Slow to open, quick to close,
+   so passing over it does nothing. */
+@media (min-width: 861px) {
+  .np-layout:has(> .np-side[data-np-rail]) { grid-template-columns: 60px minmax(0, 1fr); gap: 32px; }
+  .np-side[data-np-rail] {
+    z-index: 40;
+    width: 60px;
+    box-sizing: border-box;
+    overflow-x: hidden;
+    transition: width 0.16s ease, box-shadow 0.16s ease;
+  }
+  .np-side[data-np-rail]:hover,
+  .np-side[data-np-rail]:focus-within {
+    width: 232px;
+    box-shadow: var(--kit-menu-shadow);
+    transition-delay: 0.12s;
+  }
+  .np-side[data-np-rail] .np-sidenav a { white-space: nowrap; overflow: hidden; }
+  /* Closed, a link is its icon: the label takes no room (the icon is in px). */
+  .np-side[data-np-rail]:not(:hover):not(:focus-within) .np-sidenav a { font-size: 0; gap: 0; }
+  .np-side[data-np-rail]:not(:hover):not(:focus-within) .np-group,
+  .np-side[data-np-rail]:not(:hover):not(:focus-within) .np-sub { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .np-side[data-np-rail] { transition: none; }
+}
+
+/* The lead agent docked (2026-12-20, revises D405 on wide screens): open,
+   the window is a full-height panel on the right and the page makes room,
+   so nothing is covered. Narrower screens keep the floating window. */
+@media (min-width: 1280px) {
+  body:has(.np-agent-window:popover-open) > main,
+  body:has(.np-agent-window:popover-open) > .np-foot {
+    margin-right: var(--kit-dock);
+  }
+  body:has(.np-agent-window:popover-open) > main.np-with-side { max-width: none; }
+}
+
 @media (max-width: 860px) {
   .np-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .np-side { position: static; max-height: none; overflow: visible; padding: 0; border-bottom: 0.5px solid var(--np-sep); }

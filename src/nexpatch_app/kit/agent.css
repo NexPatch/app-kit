@@ -200,6 +200,19 @@ body:has(.np-agent-window:popover-open) .np-agent-launch { display: none; }
     border-radius: var(--kit-ao-r-2xl);
   }
 }
+/* Docked on a wide screen (2026-12-20): a full-height panel at the right
+   under the top bar; the page makes room (shell.css, --kit-dock). */
+@media (min-width: 1280px) {
+  .np-agent-window:popover-open {
+    inset: 52px 0 0 auto;
+    width: var(--kit-dock);
+    height: calc(100dvh - 52px);
+    border: 0;
+    border-left: 1px solid var(--kit-ao-border);
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
 .np-agent-page {
   height: min(44rem, calc(100dvh - 12rem));
   margin-top: 0.75rem;
@@ -208,25 +221,78 @@ body:has(.np-agent-window:popover-open) .np-agent-launch { display: none; }
 }
 .np-agent-back-to-app { margin: 0; }
 
-/* The header: the small face, the name, then new conversation, ⋯ and ×. */
+/* The header (2026-12-20): the face, the name with one status line under
+   it (what the agent works on now, else its role), then new conversation,
+   history, open as a page and ×. */
 .np-agent-head {
   position: relative;
   display: flex;
   align-items: center;
   gap: 0.125rem;
-  padding: 0.5rem 0.75rem;
+  padding: 0.625rem 0.5rem 0.625rem 0.875rem;
   border-bottom: 1px solid var(--kit-ao-border);
 }
-.np-agent-head > .np-agent-face { margin-right: 0.375rem; }
+.np-agent-head > .np-agent-face { flex: none; width: 2rem; height: 2rem; margin-right: 0.625rem; }
+.np-agent-title { flex: 1; min-width: 0; display: grid; gap: 0.0625rem; }
 .np-agent-name {
-  flex: 1;
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: 600;
+  line-height: 1.3;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.np-agent-status {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  margin: 0;
+  color: var(--kit-ao-muted-fg);
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+.np-agent-status a {
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.np-agent-status a:hover { color: var(--kit-ao-fg); text-decoration: underline; }
+.np-agent-status em { font-style: normal; font-weight: 600; color: var(--kit-ao-fg); }
+.np-agent-status-working { color: var(--np-state-working); }
+.np-agent-status .np-ring { flex: none; margin: 0; }
+.np-agent-status-more { flex: none; padding: 0 0.375rem; border-radius: var(--kit-ao-r-full); background: var(--kit-ao-muted); color: var(--kit-ao-muted-fg); font-variant-numeric: tabular-nums; }
+/* What waits for you: one quiet button under the header, its list opened. */
+.np-agent-waits {
+  max-height: 12rem;
+  overflow: auto;
+  padding: 0.5rem 0.875rem;
+  font-size: 0.75rem;
+  border-bottom: 1px solid var(--kit-ao-border);
+}
+.np-agent-waits > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.125rem 0.625rem;
+  border-radius: var(--kit-ao-r-full);
+  background: color-mix(in srgb, var(--np-state-needs) 14%, transparent);
+  color: var(--np-state-needs);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+.np-agent-waits > summary::-webkit-details-marker { display: none; }
+.np-agent-waits-dot { width: 0.375rem; height: 0.375rem; border-radius: var(--kit-ao-r-full); background: currentColor; }
+.np-agent-waits[open] > summary { margin-bottom: 0.375rem; }
+/* A pointer needs less than a finger: smaller tools from a tablet up. */
+@media (min-width: 768px) and (pointer: fine) {
+  .np-agent-head .np-agent-tool { width: 2.25rem; height: 2.25rem; }
 }
 .np-agent-tool {
   display: inline-flex;
@@ -282,16 +348,6 @@ body:has(.np-agent-window:popover-open) .np-agent-launch { display: none; }
 }
 .np-agent-menu-item:hover { color: var(--kit-ao-fg); background: var(--kit-ao-muted); }
 
-/* What waits and what runs, in an app that has them: one quiet line. */
-.np-agent-strip {
-  max-height: 12rem;
-  overflow: auto;
-  padding: 0.375rem 1rem;
-  color: var(--kit-ao-muted-fg);
-  font-size: 0.75rem;
-  border-bottom: 1px solid var(--kit-ao-border);
-}
-.np-agent-strip > summary { cursor: pointer; font-weight: 500; }
 /* The agent's note on the page's item ({% block agent_note %}). */
 .np-agent-note {
   max-height: 10rem;
@@ -303,9 +359,6 @@ body:has(.np-agent-window:popover-open) .np-agent-launch { display: none; }
 }
 .np-agent-note > summary { cursor: pointer; font-weight: 500; }
 .np-agent-note-text { margin: 0.25rem 0 0; white-space: pre-wrap; }
-.np-agent-strip[open] > summary { margin-bottom: 0.25rem; }
-.np-agent-strip-needs { color: var(--np-state-needs); }
-.np-agent-strip-working { color: var(--np-state-working); }
 .np-agent-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.125rem; }
 .np-agent-item { position: relative; display: grid; padding: 0.125rem 0 0.125rem 0.875rem; }
 .np-agent-item::before {

@@ -182,6 +182,21 @@ SECURITY_HEADERS = {
 }
 
 
+def page_headers() -> dict[str, str]:
+    """SECURITY_HEADERS, and where the installation keeps a person's pinned
+    apps (design.pins_origin()): the top bar reads them there and its pin
+    buttons post there (2026-12-20); nothing else leaves the app."""
+    from nexpatch_app.design import pins_origin
+
+    origin = pins_origin()
+    if not origin:
+        return SECURITY_HEADERS
+    csp = SECURITY_HEADERS["Content-Security-Policy"]
+    csp = csp.replace("default-src 'self';", f"default-src 'self'; connect-src 'self' {origin};")
+    csp = csp.replace("form-action 'self';", f"form-action 'self' {origin};")
+    return SECURITY_HEADERS | {"Content-Security-Policy": csp}
+
+
 class PlatformError(RuntimeError):
     """Something the platform should give the app is missing."""
 
@@ -314,7 +329,7 @@ def setup(
         @app.middleware("http")
         async def _security_headers(request: Request, call_next):
             response = await call_next(request)
-            for key, value in SECURITY_HEADERS.items():
+            for key, value in page_headers().items():
                 response.headers.setdefault(key, value)
             return response
 
