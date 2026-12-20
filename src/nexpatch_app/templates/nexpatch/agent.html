@@ -399,7 +399,7 @@
 <section class="np-agent-window" id="np-agent-window" popover="manual" role="dialog" aria-label="{{ name }}" data-np-agent data-np-state="{{ w.state }}"{{ _words(w) }}>
   {{ _body(w) }}
 </section>
-<script src="{{ kit.path }}/agent.js" defer></script>
+<script src="{{ kit.path }}/agent.js{{ kit.v }}" defer></script>
 {%- endif -%}
 {%- endmacro -%}
 
@@ -410,7 +410,7 @@
 <section class="np-agent-window np-agent-page" aria-label="{{ w.agent.name }}" data-np-agent data-np-state="{{ w.state }}"{{ _words(w) }}>
   {{ _body(w, as_page=True, current=current, shown=shown, listed=listed, back=back) }}
 </section>
-<script src="{{ kit.path }}/agent.js" defer></script>
+<script src="{{ kit.path }}/agent.js{{ kit.v }}" defer></script>
 {%- endif -%}
 {%- endmacro -%}
 

@@ -178,7 +178,8 @@
 .np-nav .np-app[hidden] { display: none; }
 /* The pinned apps: links like Home, the current one lit like the label. */
 .np-pins { display: flex; align-items: center; gap: 4px; margin: 0; padding: 0 0 0 12px; list-style: none; border-left: 0.5px solid var(--np-sep); }
-.np-pins:empty { display: none; }
+.np-pins:empty,
+.np-pins:not(:has(li)) { display: none; }
 .np-pins[hidden] { display: none; }
 .np-pins a { display: inline-block; padding: 4px 10px; border-radius: 999px; }
 .np-pins a:hover { background: color-mix(in srgb, var(--np-fg) 5%, transparent); }

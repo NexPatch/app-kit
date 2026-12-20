@@ -97,7 +97,10 @@ def test_in_dark_the_depth_is_the_pages_never_a_light_halo():
 
 def test_every_page_loads_the_liquid_glass():
     base = (design.TEMPLATES_DIR / "nexpatch" / "base.html").read_text()
-    assert '{{ kit.path }}/glass.css">' in base and '{{ kit.path }}/glass.js" defer>' in base
+    assert (
+        '{{ kit.path }}/glass.css{{ kit.v }}">' in base
+        and '{{ kit.path }}/glass.js{{ kit.v }}" defer>' in base
+    )
     assert base.index("/look.css") < base.index("/glass.css")
     assert design.css_problems((KIT / "glass.css").read_text(), "glass.css") == []
 

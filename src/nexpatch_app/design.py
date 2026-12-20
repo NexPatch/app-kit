@@ -207,6 +207,12 @@ SIGN_OUT_PATH = "/oauth2/sign_out"
 BRAND_NAME_ENV = "NEXPATCH_BRAND_NAME"
 
 
+def _kit_version() -> str:
+    from nexpatch_app import __version__
+
+    return __version__
+
+
 def language() -> str:
     """The installation's language (site.toml [brand] language, apphost sets it)."""
     value = os.environ.get(LANGUAGE_ENV, "").strip().lower()
@@ -308,6 +314,9 @@ def templates(directory: Path | str, app_words=None) -> Jinja2Templates:
         shell=shell(),
         skin=skin(),
         shell_version=SHELL_VERSION,
+        # The kit's CSS and scripts carry its version in their address
+        # ("?v=1.26.1"): a new kit is never shown with a browser's old copy.
+        v=f"?v={_kit_version()}",
         icons=look.ICONS,
         app_density=look.app_density(),
     )
