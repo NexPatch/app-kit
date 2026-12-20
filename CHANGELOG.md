@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.24.0](https://github.com/NexPatch/app-kit/compare/v1.23.0...v1.24.0) (2026-12-20)
+
+
+### Neue Funktionen
+
+* **agent:** only the window talks: a note, a starter and waits = false ([#168](https://github.com/NexPatch/app-kit/issues/168)) ([483ce62](https://github.com/NexPatch/app-kit/commit/483ce62d113beba30d104ab802bea36451bacb88))
+
 ## [1.23.0](https://github.com/NexPatch/app-kit/compare/v1.22.0...v1.23.0) (2026-12-19)
 
 
