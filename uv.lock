@@ -479,7 +479,7 @@ wheels = [
 
 [[package]]
 name = "nexpatch-app"
-version = "1.24.0"
+version = "1.25.0"
 source = { editable = "." }
 
 [package.optional-dependencies]
