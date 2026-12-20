@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.26.0](https://github.com/NexPatch/app-kit/compare/v1.25.0...v1.26.0) (2026-12-20)
+
+
+### Neue Funktionen
+
+* **shell:** one top bar with pinned apps, a rail side bar, the agent docked, a filter bar ([#175](https://github.com/NexPatch/app-kit/issues/175)) ([61ef9a2](https://github.com/NexPatch/app-kit/commit/61ef9a278204c1b1364f0afeecb4e1ac53f105c3))
+
 ## [1.25.0](https://github.com/NexPatch/app-kit/compare/v1.24.0...v1.25.0) (2026-12-20)
 
 
