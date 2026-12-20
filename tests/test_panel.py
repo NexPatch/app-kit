@@ -13,7 +13,7 @@ import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
-from nexpatch_app import cli, design, jobs, pages, panel, platform
+from nexpatch_app import __version__, cli, design, jobs, pages, panel, platform
 from nexpatch_app import config as appconfig
 from nexpatch_app.testing import PANEL_AGENTS, assert_words_complete
 from tests.test_config import AGENT_V3, PANEL_V3
@@ -226,7 +226,7 @@ def test_the_kit_kind_is_its_own():
 def test_the_window_floats_over_every_page(monkeypatch, panel_agents):
     """Plan 057: AgenticOS's launcher and window, drawn by base.html."""
     html = _page(monkeypatch, about="job:7", headers={"x-auth-request-user": "anna.berg"})
-    assert '<link rel="stylesheet" href="/_kit/agent.css">' in html
+    assert f'<link rel="stylesheet" href="/_kit/agent.css?v={__version__}">' in html
     # with_agent draws only the work now: no column beside it.
     assert "np-agent-split" not in html and "<aside" not in html
     assert re.search(
@@ -266,7 +266,7 @@ def test_the_window_floats_over_every_page(monkeypatch, panel_agents):
     assert "Only you and Iris see this conversation." in window
     for icon in ("message-square-plus", "history", "arrow-up-right", "x", "arrow-up"):
         assert f"/_kit/agent-icons.svg#{icon}" in window, icon
-    assert '<script src="/_kit/agent.js" defer></script>' in html
+    assert f'<script src="/_kit/agent.js?v={__version__}" defer></script>' in html
     # The kit's tile asks about the page.
     assert "What am I looking at?" in window
     assert "Explain in plain words what I see here" in window

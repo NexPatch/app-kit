@@ -49,7 +49,7 @@
       return li;
     });
     list.replaceChildren.apply(list, items);
-    list.hidden = false;
+    list.hidden = items.length === 0;
     if (label) label.hidden = shown.indexOf(current) !== -1;
     bar.querySelectorAll(".np-apps li[data-np-pin]").forEach(function (li) {
       var on = pins.indexOf(li.getAttribute("data-np-pin")) !== -1;

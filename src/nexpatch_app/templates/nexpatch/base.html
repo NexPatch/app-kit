@@ -43,16 +43,16 @@
   <link rel="stylesheet" href="{{ kit.brand }}/tokens.css">
   <link rel="stylesheet" href="{{ kit.brand }}/fonts.css">
   {% if kit.skin %}<link rel="stylesheet" href="{{ kit.brand }}/skins/{{ kit.skin }}.css">{% endif %}
-  <link rel="stylesheet" href="{{ kit.path }}/shell.css">
-  <link rel="stylesheet" href="{{ kit.path }}/app.css">
+  <link rel="stylesheet" href="{{ kit.path }}/shell.css{{ kit.v }}">
+  <link rel="stylesheet" href="{{ kit.path }}/app.css{{ kit.v }}">
   {#- The layouts gallery and workspace (plan 051, D366). #}
-  <link rel="stylesheet" href="{{ kit.path }}/layouts.css">
+  <link rel="stylesheet" href="{{ kit.path }}/layouts.css{{ kit.v }}">
   {#- The agent panel's parts (nexpatch/agent.html, plan 051). #}
-  <link rel="stylesheet" href="{{ kit.path }}/agent.css">
-  <link rel="stylesheet" href="{{ kit.path }}/look.css">
+  <link rel="stylesheet" href="{{ kit.path }}/agent.css{{ kit.v }}">
+  <link rel="stylesheet" href="{{ kit.path }}/look.css{{ kit.v }}">
   {#- Liquid glass (D403): the layer above the content bends the light at
       its rim where the browser draws it, frost elsewhere (glass.js). -#}
-  <link rel="stylesheet" href="{{ kit.path }}/glass.css">
+  <link rel="stylesheet" href="{{ kit.path }}/glass.css{{ kit.v }}">
   <link rel="icon" href="{{ kit.brand }}/icon.svg" type="image/svg+xml">
   {% block head %}{% endblock %}
 </head>
@@ -86,10 +86,10 @@
   {% if not np_agent_page | default(false) %}{{ agent_window(self.agent_about() | trim or none, self.title() | striptags | trim, self.agent_note() | trim) }}{% endif %}
   {#- The kit's form behaviour (busy buttons, option rules, copy, focus on
       the error summary): /_kit/forms.js, on every page. -#}
-  <script src="{{ kit.path }}/forms.js" defer></script>
+  <script src="{{ kit.path }}/forms.js{{ kit.v }}" defer></script>
   {#- The person's pinned apps on the top bar (shell_version 2). #}
-  {% if shell.pins_url %}<script src="{{ kit.path }}/pins.js" defer></script>{% endif %}
-  <script src="{{ kit.path }}/glass.js" defer></script>
+  {% if shell.pins_url %}<script src="{{ kit.path }}/pins.js{{ kit.v }}" defer></script>{% endif %}
+  <script src="{{ kit.path }}/glass.js{{ kit.v }}" defer></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

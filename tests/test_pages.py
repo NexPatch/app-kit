@@ -11,8 +11,8 @@ import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
+from nexpatch_app import __version__, design, pages, platform
 from nexpatch_app import config as appconfig
-from nexpatch_app import design, pages, platform
 from nexpatch_app.testing import assert_words_complete
 from tests.test_config import CONTAINER
 
@@ -150,7 +150,9 @@ def test_a_decision_names_the_effect_and_has_one_button(monkeypatch):
 
 
 def test_every_page_loads_the_form_script(monkeypatch):
-    assert '<script src="/_kit/forms.js" defer></script>' in page(monkeypatch, "en")
+    assert f'<script src="/_kit/forms.js?v={__version__}" defer></script>' in page(
+        monkeypatch, "en"
+    )
     script = (ROOT / "src/nexpatch_app/kit/forms.js").read_text()
     for hook in ("data-np-busy", "data-np-only-with", "data-np-copy", "data-np-focus", "pageshow"):
         assert hook in script

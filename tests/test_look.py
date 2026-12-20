@@ -10,8 +10,8 @@ import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
+from nexpatch_app import __version__, design, look, pages, platform
 from nexpatch_app import config as appconfig
-from nexpatch_app import design, look, pages, platform
 from tests.test_config import CONTAINER, CONTAINER_V3, LOOK_V3
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -133,7 +133,7 @@ def test_new_writes_the_look_back():
 
 def test_every_page_loads_the_look_after_the_kits_css(monkeypatch):
     html = page(monkeypatch)
-    assert html.index("/_kit/app.css") < html.index('href="/_kit/look.css"')
+    assert html.index("/_kit/app.css") < html.index(f'href="/_kit/look.css?v={__version__}"')
     assert 'data-np-density="comfortable"' in html
     assert 'data-np-density="compact"' in page(monkeypatch, nexpatch_look={"density": "compact"})
 
