@@ -149,7 +149,7 @@ def test_the_platform_renders_the_top_bar_with_no_person():
 
 def test_the_platform_renders_the_footer_and_the_sign_in_bar():
     foot = _macros("{{ s.foot(shell, {}) }}", shell=PLATFORM_SHELL)
-    assert '<a href="/_brand/guide.html">Styleguide</a>' in foot
+    assert '<a href="/_brand/guide.html">Markenpaket</a>' in foot
     assert ">Ihr Konto</a>" in foot and "np-foot-app" not in foot
     login = _macros("{{ s.login(shell, {}) }}", shell=PLATFORM_SHELL)
     assert '<header class="np-bar np-bar-login">' in login
@@ -754,11 +754,15 @@ def test_text_keeps_a_measure_and_a_form_its_width():
 def test_the_glow_is_strong_enough_for_the_glass():
     """D400: about 30 %, so the glass blurs something (the guide's 13, 10 and
     8 % read as white boxes on white)."""
+    # Defined once in glass.css, for apps and platform pages (2026-12-20).
+    glass = (design.KIT_DIR / "glass.css").read_text()
+    glow = glass[glass.index("--kit-page-glow:") :]
+    glow = glow[: glow.index(";")]
+    strengths = re.findall(r"var\(--np-glow-(\d)\) (\d+)%", glow)
+    assert strengths == [("1", "34"), ("2", "30"), ("3", "28")]
     body = (design.KIT_DIR / "app.css").read_text()
     body = body[body.index("body {") :]
-    body = body[: body.index("}")]
-    strengths = re.findall(r"var\(--np-glow-(\d)\) (\d+)%", body)
-    assert strengths == [("1", "34"), ("2", "30"), ("3", "28")]
+    assert "background: var(--kit-page-glow);" in body[: body.index("}")]
 
 
 def test_a_section_head_as_the_guide_draws_it():

@@ -22,8 +22,10 @@ sign_out = "Sign out"
 more = "More"
 # The side bar's label (an app's own pages).
 sections = "Sections"
-# The footer's link to the style guide (/_brand/guide.html, plan 035).
-style_guide = "Style guide"
+# The footer's link to the brand kit and style guide, one page (2026-12-20:
+# Studio's Brand page where the installation has Studio, else
+# /_brand/guide.html; the shell's `guide`).
+style_guide = "Brand kit"
 # The footer's note of the app and its version: "Studio 0.6.0".
 app_version = "{title} {version}"
 
@@ -40,5 +42,5 @@ your_account = "Ihr Konto"
 sign_out = "Abmelden"
 more = "Mehr"
 sections = "Bereiche"
-style_guide = "Styleguide"
+style_guide = "Markenpaket"
 app_version = "{title} {version}"

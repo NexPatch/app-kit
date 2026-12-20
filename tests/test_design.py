@@ -62,13 +62,17 @@ LAYOUT_TOKENS = {"--np-frame", "--np-gutter"}
 
 def test_the_kit_uses_only_brand_tokens():
     css = ""
-    for name in ("app.css", "shell.css", "view.css", "agent.css", "look.css"):
+    for name in ("app.css", "shell.css", "view.css", "agent.css", "look.css", "glass.css"):
         css += (design.KIT_DIR / name).read_text()
     used = set(re.findall(r"var\((--[a-z0-9-]+)", css))
     defined = set(re.findall(r"(--np-[a-z0-9-]+):", (design.BRAND_DIR / "tokens.css").read_text()))
     # The kit's own helpers (look.css: --kit-tone, ...) are set in the kit's
     # CSS itself and never look like a brand token.
     own = {v for v in re.findall(r"(--[a-z0-9-]+)\s*:", css) if v.startswith("--kit-")}
+    # ... and those glass.js sets (the pointer's light).
+    own |= set(
+        re.findall(r'setProperty\("(--kit-[a-z0-9-]+)"', (design.KIT_DIR / "glass.js").read_text())
+    )
     assert used - own - LAYOUT_TOKENS <= defined, used - own - LAYOUT_TOKENS - defined
     for token in LAYOUT_TOKENS:
         uses = re.findall(rf"var\({token}(,?)", css)
@@ -294,7 +298,7 @@ def test_the_shell_is_the_platforms(monkeypatch):
     order = [top.index(p) for p in (">Home<", ">Docs<", 'aria-current="page">Offers<')]
     assert order == sorted(order)
     foot = html[html.index('<footer class="np-foot">') :]
-    assert '<a href="/_brand/guide.html">Style guide</a>' in foot
+    assert '<a href="/_brand/guide.html">Brand kit</a>' in foot
     assert '<html lang="en"' in html
     assert "np-sidenav" not in html
 
@@ -302,7 +306,7 @@ def test_the_shell_is_the_platforms(monkeypatch):
 def test_the_shell_speaks_the_installations_language(monkeypatch):
     html = _render(monkeypatch, {"NEXPATCH_LANGUAGE": "de"})
     assert '<html lang="de"' in html
-    for word in (">Start<", ">Doku<", ">Styleguide<", 'aria-label="Hauptmenü"'):
+    for word in (">Start<", ">Doku<", ">Markenpaket<", 'aria-label="Hauptmenü"'):
         assert word in html
     assert design.WORDS["de"].keys() == design.WORDS["en"].keys()
 
