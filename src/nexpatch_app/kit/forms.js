@@ -15,6 +15,10 @@
  *                                                  so in a short status line
  *   <div data-np-focus>                          gets the focus on load (the
  *                                                  error summary)
+ *   <form data-np-filters>                       a list's filter bar: a new
+ *                                                  choice applies at once; the
+ *                                                  search on Enter (its button
+ *                                                  only for readers then)
  *
  * Errors never vanish: only the "Copied" line fades; problems stay on the page.
  */
@@ -112,4 +116,14 @@
   // F4: the error summary takes the focus, so it is read first.
   var focus = document.querySelector("[data-np-focus]");
   if (focus) { focus.focus(); }
+
+  // The filter bar (ui.html filter_bar): a choice applies at once.
+  document.querySelectorAll("form[data-np-filters]").forEach(function (form) {
+    form.setAttribute("data-np-live", "");
+    form.addEventListener("change", function (event) {
+      if (event.target.matches("select")) {
+        if (form.requestSubmit) { form.requestSubmit(); } else { form.submit(); }
+      }
+    });
+  });
 })();

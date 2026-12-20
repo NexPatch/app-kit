@@ -109,6 +109,8 @@ class MenuEntry:
     href: str
     name: str = ""
     groups: tuple[str, ...] = ()
+    # On the top bar for everyone until a person picks their own (2026-12-20).
+    pinned: bool = False
 
 
 def apps_menu() -> tuple[MenuEntry, ...]:
@@ -137,9 +139,30 @@ def apps_menu() -> tuple[MenuEntry, ...]:
                 href,
                 name,
                 tuple(g for g in groups if isinstance(g, str) and g),
+                raw.get("pinned") is True,
             )
         )
     return tuple(out)
+
+
+PINS_ENV = "NEXPATCH_PINS_URL"
+
+
+def pins_url() -> str:
+    """Where a person's pinned apps are kept (apphost's /_me/pins, synced per
+    person, 2026-12-20), from NEXPATCH_PINS_URL; "" when the installation
+    keeps none (the bar shows its own pins, without pin buttons)."""
+    value = os.environ.get(PINS_ENV, "").strip()
+    return value if value.startswith("https://") else ""
+
+
+def pins_origin() -> str:
+    """The scheme and host of pins_url(), for the pages' CSP; "" without one."""
+    url = pins_url()
+    if not url:
+        return ""
+    host = url.split("//", 1)[1].split("/", 1)[0]
+    return f"https://{host}"
 
 
 def menu_for(menu, user) -> list[tuple[str, list[MenuEntry]]]:
@@ -176,7 +199,7 @@ WORDS = _shell_words()
 # nexpatch/shell.html's shell_version (a test compares them): a change to the
 # shell's markup that a page around it must follow. A new one never takes the
 # kit's low-risk lane (D314).
-SHELL_VERSION = 1
+SHELL_VERSION = 2
 SHELL_TEMPLATE = "nexpatch/shell.html"
 # The gate's sign-out on every app host; it ends the Keycloak session too
 # (infra stacks/apps, --backend-logout-url).
@@ -216,6 +239,7 @@ def shell_context(menu: tuple[MenuEntry, ...] | None = None) -> dict[str, object
         "language": language(),
         "words": words(),
         "menu": [asdict(e) for e in (apps_menu() if menu is None else menu)],
+        "pins_url": pins_url(),
         "languages": [],
     }
 

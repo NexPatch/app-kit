@@ -15,7 +15,8 @@
 
     The frame is the platform's shell (infra plan 045, D309), drawn from
     nexpatch/shell.html as on home, docs and people: the top bar (the logo,
-    Home, the Apps menu, this app as the current item, the person's menu),
+    Home, the Apps menu, the person's pinned apps, this app as a label, the
+    person's menu),
     the side bar of the app's pages and the footer with the app's version,
     in the installation's language (NEXPATCH_LANGUAGE).
 
@@ -86,6 +87,8 @@
   {#- The kit's form behaviour (busy buttons, option rules, copy, focus on
       the error summary): /_kit/forms.js, on every page. -#}
   <script src="{{ kit.path }}/forms.js" defer></script>
+  {#- The person's pinned apps on the top bar (shell_version 2). #}
+  {% if shell.pins_url %}<script src="{{ kit.path }}/pins.js" defer></script>{% endif %}
   <script src="{{ kit.path }}/glass.js" defer></script>
   {% block scripts %}{% endblock %}
 </body>

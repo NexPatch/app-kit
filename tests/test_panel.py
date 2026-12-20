@@ -264,7 +264,7 @@ def test_the_window_floats_over_every_page(monkeypatch, panel_agents):
     assert 'action="/_kit/agent/send" class="np-agent-composer"' in window
     assert 'placeholder="Write to Iris"' in window
     assert "Only you and Iris see this conversation." in window
-    for icon in ("message-square-plus", "ellipsis", "history", "x", "arrow-up"):
+    for icon in ("message-square-plus", "history", "arrow-up-right", "x", "arrow-up"):
         assert f"/_kit/agent-icons.svg#{icon}" in window, icon
     assert '<script src="/_kit/agent.js" defer></script>' in html
     # The kit's tile asks about the page.
@@ -602,3 +602,13 @@ def test_agent_waits_in_app_toml():
     assert off.agent.waits is False
     with pytest.raises(appconfig.AppTomlError, match="agent.waits"):
         appconfig.parse(PANEL_V3 | {"agent": PANEL_V3["agent"] | {"waits": "no"}})
+
+
+def test_the_window_says_in_one_line_what_the_agent_does(monkeypatch, panel_agents):
+    html = _page(monkeypatch, about="job:7", headers={"x-auth-request-user": "anna.berg"})
+    head = html[html.index('class="np-agent-head"') : html.index('class="np-agent-body"')]
+    assert '<p class="np-agent-name">Iris</p>' in head
+    # Idle: the agent's role under its name; no "Now" counter, no disclosure.
+    assert re.search(r'<p class="np-agent-status">[^<]+</p>', head)
+    assert "np-agent-strip" not in html and "Now" not in head
+    assert "data-np-agent-history" in head and "np-agent-menu" not in head

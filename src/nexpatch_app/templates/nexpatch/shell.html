@@ -27,12 +27,19 @@
       language     the words' language, "de" or "en"
       words        the shell's words in that language (shell-words.toml)
       menu         the Apps menu: a list of {section: apps|custom|admin,
-                   title, href, name, groups}; groups empty = everyone
+                   title, href, name, groups, pinned}; groups empty =
+                   everyone; pinned: on the bar for everyone until a person
+                   picks their own pins
+      pins_url     where a person's pins are kept and changed (apphost's
+                   /_me/pins, synced per person, 2026-12-20); "" draws the
+                   installation's pins only, without pin buttons
       languages    the sign-in bar's: a list of {code, name, href, current}
 
     page, the page's part:
       title, name, version, href   the app (an app's title is the current
                    item in the top bar; empty on a platform page)
+      current      the bar's current item when it is not an app: "home"
+      back         the page's own address, where a pin button returns to
       nav          the side bar: a list of {label, items}; an item is
                    {label, href, current, children, list_id, data, external,
                    icon}; icon is a Lucide icon's name or "" (plan 051), for
@@ -45,30 +52,42 @@
     shell_version below counts changes to the markup that a page around the
     shell must follow (a class or a slot it uses): a new one goes through a
     person (D314), never the kit's low-risk lane. -#}
-{%- set shell_version = 1 -%}
+{%- set shell_version = 2 -%}
 
-{#- The top bar: the logo back to home, Home, the Apps menu (or Docs when
-    the installation gives no menu), the app as the current item, then the
-    person's initials and menu. -#}
+{#- The top bar (shell_version 2, 2026-12-20), the same on home and in
+    every app: the logo and Home, the Apps menu, the person's pinned apps,
+    then the app you are in as a label, and the person's initials. Docs is
+    in the footer. A pin's key is the entry's app name, else the first part
+    of its address's host ("chat" for chat.nexpatch.ai); /_kit/pins.js
+    (home: /_brand/pins.js) puts the person's own pins on the bar and turns
+    each pin button into a toggle without a reload. -#}
+{%- macro _pin_key(e) -%}{{ e.name if e.name | default('') else (e.href.split('//')[-1].split('.')[0].split('/')[0]) }}{%- endmacro -%}
+{%- macro _pin_icon() -%}<svg class="np-pin-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>{%- endmacro -%}
 {%- macro top(shell, page) -%}
 {%- set w = shell.words | default({}) -%}
 {%- set brand = shell.brand | default('/_brand', true) -%}
 {%- set user = page.user | default(none) -%}
 {%- set later = page.later | default(false) -%}
 {%- set menu = shell.menu | default([], true) -%}
+{%- set pins_url = shell.pins_url | default('') if (user or later) else '' -%}
 {%- set mine = (user.groups | default([], true)) if user else [] -%}
-{%- set ns = namespace(sections=[]) -%}
+{%- set current = page.name | default('', true) or page.current | default('', true) -%}
+{%- set ns = namespace(sections=[], pinned=[], current_pinned=false) -%}
 {%- for section, word in [('apps', 'apps'), ('custom', 'custom_apps'), ('admin', 'admin')] -%}
   {%- set entries = namespace(items=[]) -%}
   {%- for e in menu if e.section == section -%}
     {%- set groups = e.groups | default([], true) -%}
     {%- if later or not groups or (groups | select('in', mine) | list) -%}
       {%- set entries.items = entries.items + [e] -%}
+      {%- if e.pinned | default(false) -%}
+        {%- set ns.pinned = ns.pinned + [e] -%}
+        {%- if current and _pin_key(e) == current -%}{%- set ns.current_pinned = true -%}{%- endif -%}
+      {%- endif -%}
     {%- endif -%}
   {%- endfor -%}
   {%- if entries.items -%}{%- set ns.sections = ns.sections + [(word, entries.items)] -%}{%- endif -%}
 {%- endfor -%}
-<header class="np-bar">
+<header class="np-bar"{% if pins_url %} data-np-pins-url="{{ pins_url }}"{% endif %}{% if current %} data-np-current="{{ current }}"{% endif %}>
   <div class="np-wrap">
     <a class="np-brand" href="{{ shell.home | default('/', true) }}">
       <img class="np-logo-light" src="{{ shell.logo | default(brand ~ '/logo.svg', true) }}" alt="{{ shell.brand_name | default('NexPatch', true) }}">
@@ -76,11 +95,11 @@
     </a>
     <nav class="np-nav" aria-label="{{ w.main | default('Main') }}">
       {%- if shell.home | default('') %}
-      <a class="np-home" href="{{ shell.home }}">{{ w.home | default('Home') }}</a>
+      <a class="np-home" href="{{ shell.home }}"{% if current == 'home' %} aria-current="page"{% endif %}>{{ w.home | default('Home') }}</a>
       {%- endif %}
       {%- if ns.sections and (user or later) %}
       {#- Every tool the person may open, in home's sections (a <details>,
-          no script, as the person's menu). -#}
+          no script, as the person's menu); each with its pin button. -#}
       <details class="np-apps"{% if later %} hidden data-np-later{% endif %}>
         <summary>{{ w.apps | default('Apps') }}</summary>
         <div class="np-apps-panel">
@@ -90,18 +109,38 @@
             <ul>
               {%- for e in entries %}
               {%- set groups = e.groups | default([], true) %}
-              <li{% if later %} data-np-groups="{{ groups | join(' ') }}"{% if groups %} hidden{% endif %}{% endif %}><a href="{{ e.href }}"{% if e.name | default('') and e.name == page.name | default('') %} aria-current="page"{% endif %}>{{ e.title }}</a></li>
+              {%- set key = _pin_key(e) %}
+              {%- set on = e.pinned | default(false) %}
+              <li data-np-pin="{{ key }}"{% if later %} data-np-groups="{{ groups | join(' ') }}"{% if groups %} hidden{% endif %}{% endif %}><a href="{{ e.href }}"{% if key == current %} aria-current="page"{% endif %}>{{ e.title }}</a>
+                {%- if pins_url %}
+                <form method="post" action="{{ pins_url }}" class="np-pin-form">
+                  <input type="hidden" name="app" value="{{ key }}">
+                  <input type="hidden" name="pinned" value="{{ '0' if on else '1' }}">
+                  <input type="hidden" name="return" value="{{ page.back | default('', true) }}">
+                  <button type="submit" class="np-pin" aria-pressed="{{ 'true' if on else 'false' }}" title="{{ (w.unpin if on else w.pin) | default('Pin to the bar') }}" aria-label="{{ (w.unpin if on else w.pin) | default('Pin to the bar') }}: {{ e.title }}" data-np-pin-on="{{ w.unpin | default('Unpin') }}" data-np-pin-off="{{ w.pin | default('Pin to the bar') }}">{{ _pin_icon() }}</button>
+                </form>
+                {%- endif %}
+              </li>
               {%- endfor %}
             </ul>
           </div>
           {%- endfor %}
         </div>
       </details>
-      {%- elif shell.docs | default('') %}
-      <a href="{{ shell.docs }}">{{ w.docs | default('Docs') }}</a>
+      {%- endif %}
+      {#- The pinned apps: the installation's until the person's own come
+          (pins.js); the one you are in is marked, not repeated. -#}
+      {%- if user or later %}
+      <ul class="np-pins" aria-label="{{ w.pinned | default('Pinned') }}">
+        {%- for e in ns.pinned %}
+        {%- set key = _pin_key(e) %}
+        <li data-np-pin="{{ key }}"{% if later and e.groups | default([], true) %} data-np-groups="{{ e.groups | join(' ') }}" hidden{% endif %}><a href="{{ e.href }}"{% if key == current %} aria-current="page"{% endif %}>{{ e.title }}</a></li>
+        {%- endfor %}
+      </ul>
       {%- endif %}
       {%- if page.title | default('') %}
-      <a class="np-app" href="{{ page.href | default('/', true) }}" aria-current="page">{{ page.title }}</a>
+      {#- Where you are: the app's name as a label, unless it is pinned. -#}
+      <a class="np-app" href="{{ page.href | default('/', true) }}" aria-current="page"{% if ns.current_pinned %} hidden{% endif %}>{{ page.title }}</a>
       {%- endif %}
     </nav>
     <div class="np-me">
@@ -146,11 +185,15 @@
 {%- endmacro -%}
 
 {#- The app's own pages: one side bar in every app (a row of tabs on
-    phones), groups one level deep. Nothing when page.nav is empty. -#}
+    phones), groups one level deep. Nothing when page.nav is empty. When
+    every page has its icon, the side bar is a rail of icons that opens
+    over the page while the pointer or the focus is in it (2026-12-20). -#}
 {%- macro side(shell, page) -%}
 {%- set nav = page.nav | default([], true) -%}
 {%- if nav -%}
-<aside class="np-side">
+{%- set rail = namespace(ok=shell.icons | default('') != '') -%}
+{%- for group in nav -%}{%- for item in group['items'] if not item.icon | default('') -%}{%- set rail.ok = false -%}{%- endfor -%}{%- endfor -%}
+<aside class="np-side"{% if rail.ok %} data-np-rail{% endif %}>
   <nav class="np-sidenav" aria-label="{{ (shell.words | default({})).sections | default('Sections') }}">
     {%- for group in nav %}
     {%- if group.label | default('') %}
