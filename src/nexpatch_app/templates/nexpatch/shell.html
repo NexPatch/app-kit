@@ -130,8 +130,8 @@
       {%- endif %}
       {#- The pinned apps: the installation's until the person's own come
           (pins.js); the one you are in is marked, not repeated. -#}
-      {%- if user or later %}
-      <ul class="np-pins" aria-label="{{ w.pinned | default('Pinned') }}">
+      {%- if (user or later) and (ns.pinned or pins_url) %}
+      <ul class="np-pins"{% if not ns.pinned %} hidden{% endif %} aria-label="{{ w.pinned | default('Pinned') }}">
         {%- for e in ns.pinned %}
         {%- set key = _pin_key(e) %}
         <li data-np-pin="{{ key }}"{% if later and e.groups | default([], true) %} data-np-groups="{{ e.groups | join(' ') }}" hidden{% endif %}><a href="{{ e.href }}"{% if key == current %} aria-current="page"{% endif %}>{{ e.title }}</a></li>
