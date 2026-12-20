@@ -62,6 +62,46 @@
 </div>
 {%- endmacro -%}
 
+{#- A list's filters in one row (2026-12-20): a search field, then each
+    filter as a compact pill with its name and choice, applied as soon as
+    a choice changes (/_kit/forms.js; without a script, Enter or the
+    button), and "Clear" once something is set. GET, so a filtered list
+    has its own address.
+
+      {{ filter_bar("/materials", query, [
+           ("kind", say.kind, [("video", say.kind_video), ...]),
+           ("language", say.language, [("de", say.language_de), ...]),
+         ]) }}
+
+    query: the current values by name ("text" is the search); an option is
+    (value, label); the first choice of every filter is "All". -#}
+{%- macro filter_bar(action, query, filters=(), search=True, search_label=None) -%}
+{%- set q = query or {} -%}
+{%- set ns = namespace(on=(q.text | default('', true)) != '') -%}
+{%- for name, label, options in filters %}{% if q[name] | default('', true) %}{% set ns.on = true %}{% endif %}{% endfor -%}
+<form method="get" action="{{ action }}" class="np-filter-bar" role="search" data-np-filters>
+  {%- if search %}
+  <label class="np-filter-search">
+    <span class="np-sr">{{ search_label or say.search }}</span>
+    <svg class="np-icon" aria-hidden="true" focusable="false"><use href="{{ kit.path }}/icons.svg#search"></use></svg>
+    <input type="search" name="text" value="{{ q.text | default('', true) }}" maxlength="100" placeholder="{{ search_label or say.search }}">
+  </label>
+  {%- endif %}
+  {%- for name, label, options in filters %}
+  {%- set value = q[name] | default('', true) %}
+  <label class="np-filter{% if value %} np-filter-on{% endif %}">
+    <span class="np-filter-name">{{ label }}</span>
+    <select name="{{ name }}">
+      <option value="">{{ say.all }}</option>
+      {%- for v, l in options %}<option value="{{ v }}"{% if value == v %} selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select>
+  </label>
+  {%- endfor %}
+  <button type="submit" class="secondary np-filter-apply">{{ say.filter }}</button>
+  {%- if ns.on %}<a class="np-filter-clear" href="{{ action }}">{{ say.clear_filters }}</a>{% endif %}
+</form>
+{%- endmacro -%}
+
 {#- A form field with its label, hint and error; the value stays after an
     error. kind: text, email, number, date, textarea. -#}
 {%- macro field(name, label, value="", hint="", error="", kind="text", required=True, maxlength=None, rows=3, placeholder="") -%}
