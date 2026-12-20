@@ -271,7 +271,7 @@
 {%- macro _strip(w) -%}
 {#- A page that lists what waits itself (with_agent(waits=False)) leaves it
     out here; the launcher's dot still says something waits. -#}
-{%- set waits_here = request is not defined or request is none or request.state.np_agent_waits is not defined or request.state.np_agent_waits -%}
+{%- set waits_here = w.show_waits and (request is not defined or request is none or request.state.np_agent_waits is not defined or request.state.np_agent_waits) -%}
 {%- if (w.now.waiting and waits_here) or w.now.working %}
 <details class="np-agent-strip">
   <summary>
@@ -325,6 +325,12 @@
   {%- endif %}
 </div>
 {{ _strip(w) }}
+{%- if w.note %}
+<details class="np-agent-note" open>
+  <summary>{{ say.agent_note | replace("{agent}", a.name) }}</summary>
+  <p class="np-agent-note-text">{{ w.note }}</p>
+</details>
+{%- endif %}
 <div class="np-agent-body" data-np-agent-body>
   <nav class="np-agent-history" id="np-agent-history" aria-label="{{ say.agent_history }}"{% if not as_page %} hidden{% endif %}>
     <div class="np-agent-history-head">
@@ -381,8 +387,8 @@
     round button with the agent's face, and its window at the bottom right
     (the whole screen on a phone). A manual popover: it stays open while the
     person works on the page; the launcher, × and Escape close it. -#}
-{%- macro agent_window(about=None, page_title=None) -%}
-{%- set w = agent_window_data(about, page_title) -%}
+{%- macro agent_window(about=None, page_title=None, note=None) -%}
+{%- set w = agent_window_data(about, page_title, note) -%}
 {%- if w -%}
 {%- set name = w.agent.name -%}
 <button type="button" class="np-agent-launch" popovertarget="np-agent-window" data-np-state="{{ w.state }}" title="{{ say.agent_launch | replace('{agent}', name) }}">
@@ -433,12 +439,14 @@
 
 {#- "Ask on the work": one button that hands the item to the agent, with the
     app's words (verb + noun, UX N4). It opens the window with the message
-    sent, in a new conversation. -#}
-{%- macro ask_button(about, label, text=None, action=None, busy=None) -%}
+    sent, in a new conversation; send=False fills the window's composer
+    instead (a new conversation about the item), for the person to finish
+    the sentence and send it there. -#}
+{%- macro ask_button(about, label, text=None, action=None, busy=None, send=True) -%}
 {%- set k = agent_kit() -%}
 {%- if k.lead and (action or k.on) -%}
 {%- set name = k.lead.name -%}
-<form method="post" action="{{ action or k.ask_path }}" class="np-agent-ask-button"{% if not action %} data-np-agent-send data-np-agent-fresh{% endif %} data-np-busy>
+<form method="post" action="{{ action or k.ask_path }}" class="np-agent-ask-button"{% if not action %}{% if send %} data-np-agent-send data-np-agent-fresh{% else %} data-np-agent-prefill{% endif %}{% endif %}{% if send %} data-np-busy{% endif %}>
   <input type="hidden" name="about" value="{{ about }}">
   <input type="hidden" name="back" value="{{ k.back }}">
   {%- if text or not action %}

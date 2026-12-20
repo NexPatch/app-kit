@@ -4,6 +4,7 @@ items' hook, the prompt, the macros and the routes' answers to a person.
 With a database: test_panel_db.py."""
 
 import asyncio
+import dataclasses
 import json
 import re
 from pathlib import Path
@@ -537,3 +538,67 @@ def test_a_page_that_lists_what_waits_leaves_it_out_of_the_panel(monkeypatch, pa
     html = _page(monkeypatch, about="job:7", waits=False)
     assert ">Post 1</a>" not in html and "Waits for you" not in html
     assert 'data-np-state="needs"' in html and 'class="np-agent-launch-dot"' in html
+
+
+# --- only the window talks (Studio 2026-12-20) ------------------------------------------
+
+
+def _note_page(monkeypatch) -> str:
+    monkeypatch.setenv("NEXPATCH_LANGUAGE", "en")
+    templates = design.templates(ROOT / "tests" / "pages", app_words=WORDS)
+    app = FastAPI()
+
+    @app.get("/jobs/7")
+    def job(request: Request):
+        return pages.render(
+            templates,
+            request,
+            "agent_note_page.html",
+            note_text="Bruno checked the <b>headline</b>.",
+        )
+
+    return TestClient(app).get("/jobs/7").text
+
+
+def test_an_items_note_shows_in_the_window_as_text(monkeypatch, panel_agents):
+    html = _note_page(monkeypatch)
+    window = html[html.index('id="np-agent-window"') :]
+    assert "<summary>Note from Iris</summary>" in window
+    assert "Bruno checked the &lt;b&gt;headline&lt;/b&gt;." in window
+    assert "np-agent-note" not in _page(monkeypatch)  # no note, no fold
+
+
+def test_a_button_that_fills_the_window_instead_of_sending(monkeypatch, panel_agents):
+    html = _note_page(monkeypatch)
+    button = html[html.index('class="np-agent-ask-button"') :]
+    button = button[: button.index("</form>")]
+    assert button.startswith('class="np-agent-ask-button" data-np-agent-prefill>')
+    assert "data-np-agent-send" not in button and " data-np-busy>" not in button
+    assert '<input type="hidden" name="about" value="template:flock">' in button
+
+
+def test_waits_false_leaves_what_waits_out_of_the_window_everywhere(monkeypatch, panel_agents):
+    from nexpatch_app import frame
+
+    waiting = [panel.Waiting("Post 1", "waits for review", "/jobs/1", None, "needs")]
+    real = panel.agent_now
+    monkeypatch.setattr(
+        panel, "agent_now", lambda **kw: panel.AgentNow(real(**kw).agent, [], waiting)
+    )
+    assert ">Post 1</a>" in _page(monkeypatch, about="job:7")
+    cfg = frame._app_config()
+    off = dataclasses.replace(cfg, agent=dataclasses.replace(cfg.agent, waits=False))
+    monkeypatch.setattr(frame, "_app_config", lambda: off)
+    html = _page(monkeypatch, about="job:7")
+    assert ">Post 1</a>" not in html and "Waits for you" not in html
+    assert 'class="np-agent-launch-dot"' in html  # the dot still says it
+
+
+def test_agent_waits_in_app_toml():
+    from tests.test_config import PANEL_V3
+
+    assert appconfig.parse(PANEL_V3).agent.waits is True
+    off = appconfig.parse(PANEL_V3 | {"agent": PANEL_V3["agent"] | {"waits": False}})
+    assert off.agent.waits is False
+    with pytest.raises(appconfig.AppTomlError, match="agent.waits"):
+        appconfig.parse(PANEL_V3 | {"agent": PANEL_V3["agent"] | {"waits": "no"}})

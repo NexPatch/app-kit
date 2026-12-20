@@ -345,10 +345,44 @@
         form.submit();  // the server answers with a page (no script needed)
       });
   }
+  // ask_button(send=False): a new conversation about the button's item, its
+  // words in the composer for the person to finish and send.
+  function prefill(form) {
+    var text = form.querySelector("[name=text]");
+    var about = form.querySelector("[name=about]");
+    toggleHistory(false);
+    loaded = true;  // no earlier conversation loads over this one
+    fresh();
+    open();
+    var composer = win.querySelector("[data-np-agent-composer]");
+    if (composer && about) {
+      var field = composer.querySelector("[name=about]");
+      if (!field) {
+        field = document.createElement("input");
+        field.type = "hidden";
+        field.name = "about";
+        composer.appendChild(field);
+      }
+      field.value = about.value;
+    }
+    if (input) {
+      input.value = text ? text.value : "";
+      setTimeout(function () {
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+      }, 0);
+    }
+  }
   // In the capture phase, before /_kit/forms.js turns the button busy for a
   // page load that does not come.
   window.addEventListener("submit", function (event) {
     var form = event.target;
+    if (form.hasAttribute && form.hasAttribute("data-np-agent-prefill") && !isPage) {
+      event.preventDefault();
+      event.stopPropagation();
+      prefill(form);
+      return;
+    }
     if (!form.hasAttribute || !form.hasAttribute("data-np-agent-send")) { return; }
     if (isPage && form.closest("[data-np-agent]") === null) { return; }
     event.preventDefault();

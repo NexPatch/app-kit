@@ -79,9 +79,10 @@
       right and the floating chat window, on every page of an app with
       [agent] panel = true. A page names the item it shows in
       {% block agent_about %}post:42{% endblock %}; questions asked there
-      are about it. The window as a page (/_kit/agent) draws no launcher. -#}
-  {% if false %}{% block agent_about %}{% endblock %}{% endif %}
-  {% if not np_agent_page | default(false) %}{{ agent_window(self.agent_about() | trim or none, self.title() | striptags | trim) }}{% endif %}
+      are about it. {% block agent_note %} (plain text) shows in the window
+      as the agent's note on that item. The window as a page (/_kit/agent) draws no launcher. -#}
+  {% if false %}{% block agent_about %}{% endblock %}{% block agent_note %}{% endblock %}{% endif %}
+  {% if not np_agent_page | default(false) %}{{ agent_window(self.agent_about() | trim or none, self.title() | striptags | trim, self.agent_note() | trim) }}{% endif %}
   {#- The kit's form behaviour (busy buttons, option rules, copy, focus on
       the error summary): /_kit/forms.js, on every page. -#}
   <script src="{{ kit.path }}/forms.js" defer></script>

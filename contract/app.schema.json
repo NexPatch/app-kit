@@ -348,6 +348,10 @@
           "description": "Plan 057: false turns the agent window off; it is on in every container app with a database the installation grants agents.",
           "type": "boolean"
         },
+        "waits": {
+          "description": "Plan 057: false leaves \"Waits for you\" out of the agent window on every page, for an app whose own pages list what waits; the launcher's dot stays.",
+          "type": "boolean"
+        },
         "start": {
           "description": "Plan 057, D408: the agent window's start tiles, at most 4. label and ask are keys of the app's WORDS (the tile's words and what the agent is asked; {agent} and {page} are filled in); icon is a Lucide name of the kit.",
           "type": "array",

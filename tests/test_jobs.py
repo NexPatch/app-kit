@@ -388,3 +388,13 @@ def test_a_replaced_job_says_so_and_links_the_newer_version(monkeypatch):
     assert "Cancelled" not in html
     plain = page(monkeypatch, a_job(state="cancelled"))
     assert 'data-state="cancelled">Cancelled</span>' in plain
+
+
+def test_job_details_false_leaves_steps_and_log_to_the_window(monkeypatch):
+    job = a_job(state="needs_review")
+    job.steps[:] = [dict(s) for s in STEPS]
+    job.log = "draft: started"
+    shown = page(monkeypatch, job)
+    assert "np-steps" in shown and "draft: started" in shown
+    hidden = page(monkeypatch, job, job_details=False)
+    assert "np-steps" not in hidden and "draft: started" not in hidden
