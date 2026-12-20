@@ -316,7 +316,8 @@ jobs:
           for path in "${paths[@]}"; do
             page=$(curl -fsS -H 'Accept: text/html' -H 'X-Auth-Request-User: canary' \
               -H 'X-Auth-Request-Email: canary@example.invalid' "http://127.0.0.1:$PORT$path")
-            for part in '<header class="np-bar">' '<footer class="np-foot">'; do
+            # The bar's opening tag only: shell_version 2 adds attributes to it.
+            for part in '<header class="np-bar"' '<footer class="np-foot">'; do
               if ! grep -qF "$part" <<<"$page"; then
                 echo "::error::$path does not show the platform's frame ($part)"
                 exit 1
