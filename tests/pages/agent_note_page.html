@@ -1,0 +1,8 @@
+{% extends "nexpatch/base.html" %}
+{% from "nexpatch/agent.html" import ask_button with context %}
+{% block agent_about %}job:7{% endblock %}
+{% block agent_note %}{{ note_text }}{% endblock %}
+{% block content %}
+  <h1>The work</h1>
+  {{ ask_button("template:flock", say.ask_video, text=say.ask_video_text, send=False) }}
+{% endblock %}

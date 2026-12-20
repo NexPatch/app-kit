@@ -58,6 +58,7 @@ view = "offers"                       # optional (plan 049): the view the chat d
 state = true                          # GET /_app/state and the tool `state`
 guide = "agent.md"                    # instructions and the tool `guide`
 window = false                        # optional (plan 057): the agent window is on with a database
+waits = false                         # optional: no "Waits for you" in the window (the app's pages list it)
 
 [[agent.start]]                       # optional, at most 4 (plan 057): the window's start tiles
 label = "start_post"                  # keys of the app's WORDS
@@ -794,6 +795,16 @@ elsewhere and its form's `data-app` is the app's id. Contract 3's `tier`,
 then the steps above.
 
 ## Changelog
+
+### Only the window talks (Studio 2026-12-20, additive)
+
+- `[agent] waits = false` (optional): the window leaves out "Waits for you"
+  on every page; the launcher's dot still says something waits.
+- `ask_button(..., send=False)`: a page's button fills the window's composer
+  (a new conversation about the item) instead of sending, so the person
+  finishes the sentence in the window.
+- `{% block agent_note %}` on an item's page: plain text the window shows
+  under its header as the lead agent's note on that item.
 
 ### The agent window (plan 057, D405–D410, additive)
 
