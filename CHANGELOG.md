@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.26.1](https://github.com/NexPatch/app-kit/compare/v1.26.0...v1.26.1) (2026-12-20)
+
+
+### Fehlerbehebungen
+
+* **shell:** the kit's CSS and scripts carry its version, an empty pins list takes no room ([#181](https://github.com/NexPatch/app-kit/issues/181)) ([0f4aa0c](https://github.com/NexPatch/app-kit/commit/0f4aa0ce9b20fa26402d86fd6ca9a890b4bd657d))
+
 ## [1.26.0](https://github.com/NexPatch/app-kit/compare/v1.25.0...v1.26.0) (2026-12-20)
 
 
