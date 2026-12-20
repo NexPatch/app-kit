@@ -21,15 +21,20 @@
 }
 .np-glow { background: var(--kit-page-glow), var(--np-page); background-attachment: fixed; }
 
+/* Light: white glass on a light page has no edge of its own (its lit rim is
+   white too), so a thin dark hairline and a firmer drop draw it. Dark keeps
+   the light rim alone (the hairline is clear there). */
 :root {
-  --kit-glass-drop: 0 1px 2px color-mix(in srgb, var(--np-fg) 6%, transparent),
-    0 26px 60px -30px color-mix(in srgb, var(--np-fg) 30%, transparent);
+  --kit-glass-drop: 0 1px 3px color-mix(in srgb, var(--np-fg) 10%, transparent),
+    0 22px 48px -26px color-mix(in srgb, var(--np-fg) 34%, transparent);
   --kit-glass-light: color-mix(in srgb, var(--np-page) 92%, transparent);
   --kit-glass-shade: color-mix(in srgb, var(--np-fg) 14%, transparent);
-  --kit-glass-tint: color-mix(in srgb, var(--np-page) 58%, transparent);
+  --kit-glass-tint: color-mix(in srgb, var(--np-page) 66%, transparent);
+  --kit-glass-edge: color-mix(in srgb, var(--np-fg) 11%, transparent);
 }
 @media (prefers-color-scheme: dark) {
   :root:not(.light):not([data-theme="light"]) {
+    --kit-glass-edge: transparent;
     --kit-glass-drop: 0 1px 2px color-mix(in srgb, var(--np-page) 70%, transparent),
       0 26px 60px -30px color-mix(in srgb, var(--np-page) 95%, transparent);
     --kit-glass-light: color-mix(in srgb, var(--np-fg) 55%, transparent);
@@ -38,6 +43,7 @@
   }
 }
 :root:is(.dark, [data-theme="dark"]) {
+  --kit-glass-edge: transparent;
   --kit-glass-drop: 0 1px 2px color-mix(in srgb, var(--np-page) 70%, transparent),
     0 26px 60px -30px color-mix(in srgb, var(--np-page) 95%, transparent);
   --kit-glass-light: color-mix(in srgb, var(--np-fg) 55%, transparent);
@@ -48,6 +54,7 @@
 .np-glass {
   isolation: isolate;
   box-shadow:
+    0 0 0 1px var(--kit-glass-edge),
     inset 1px 1px 0 var(--kit-glass-light),
     inset -1px -1px 0 color-mix(in srgb, var(--kit-glass-light) 35%, transparent),
     inset 0 -1px 0 var(--kit-glass-shade),
