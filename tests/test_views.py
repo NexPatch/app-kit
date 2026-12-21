@@ -365,12 +365,16 @@ def test_check_refuses_an_own_view_that_loads_from_elsewhere(tmp_path):
 def _serve(monkeypatch, app):
     client = TestClient(app, raise_server_exceptions=False)
 
-    def request(method, url, body=None):
-        response = client.request(method, url.removeprefix("http://app.test:8000"), content=body)
+    def request(method, url, body=None, headers=None):
+        response = client.request(
+            method, url.removeprefix("http://app.test:8000"), content=body, headers=headers
+        )
         return response.status_code, response.headers.get("content-type", ""), response.content
 
     monkeypatch.setattr(cli, "_live_get", lambda url: request("GET", url))
-    monkeypatch.setattr(cli, "_live_post", lambda url, body: request("POST", url, body))
+    monkeypatch.setattr(
+        cli, "_live_post", lambda url, body, headers=None: request("POST", url, body, headers)
+    )
 
 
 def _with_tools():

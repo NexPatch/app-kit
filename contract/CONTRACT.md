@@ -22,7 +22,7 @@ N is released (D253). A breaking change raises N and is a decision in a plan.
 Contents: [app.toml](#apptoml) · [The image's labels](#the-images-labels) ·
 [The /_app/ endpoints](#the-_app-endpoints) · [Sign-in headers](#sign-in-headers) ·
 [Logs](#logs) · [Brand tokens](#brand-tokens) · [Needs and grants](#needs-and-grants) ·
-[Provided tools](#provided-tools) · [The agent's face](#the-agents-face) ·
+[Provided tools](#provided-tools) · [The agent's face](#the-agents-face) · [Roles](#roles) ·
 [Data rules](#data-rules) ·
 [Owner, tier and review](#owner-tier-and-review) · [Static apps](#static-apps) ·
 [Checks](#checks) · [Migrate](#migrate) · [Changelog](#changelog)
@@ -59,6 +59,7 @@ state = true                          # GET /_app/state and the tool `state`
 guide = "agent.md"                    # instructions and the tool `guide`
 window = false                        # optional (plan 057): the agent window is on with a database
 waits = false                         # optional: no "Waits for you" in the window (the app's pages list it)
+role = "reader"                       # with [[role]] (plan 059): who may use the window
 
 [[agent.start]]                       # optional, at most 4 (plan 057): the window's start tiles
 label = "start_post"                  # keys of the app's WORDS
@@ -71,6 +72,12 @@ layout = "table"                      # card, table, state, job or media; or tem
 [look]                                # container only, optional (plan 051)
 artwork = "bioai-flock"               # a key of the installation's [[brand.artwork]]
 density = "compact"                   # or "comfortable" (the default)
+
+[[role]]                              # container only, optional, at most 6 (plan 059)
+id = "reader"
+title = { de = "Liest", en = "Reads" }
+description = { de = "Sieht Angebote", en = "Sees offers" }
+tools = ["list_offers"]               # every [[provides]] tool is named by a role
 
 [data]
 personal = false
@@ -106,6 +113,7 @@ icon = "file-text"                    # optional (plan 051): a Lucide icon for t
 | `[[provides]]` | 3 | container | see [Provided tools](#provided-tools); `effect`, `job` and `view` (optional): [The agent's face](#the-agents-face) |
 | `[agent]`, `[[views]]` | 3 (optional) | container | see [The agent's face](#the-agents-face) |
 | `[look]` | 3 (optional) | container | see [The look](#the-look) |
+| `[[role]]` | 3 (optional) | container | see [Roles](#roles) |
 | `[data]` | 3 (required) | all | see [Data rules](#data-rules) |
 | `[[pages]]`, `[nav]` | 3 (optional) | container | see [Pages and navigation](#pages-and-navigation) |
 | `audience`, `recipient`, `fields` | all | static | see [Static apps](#static-apps) |
@@ -134,6 +142,7 @@ arguments.
 | `agent` | 3, with an agent's face | `state` and `guide`, those `[agent]` sets, comma-separated in that order; empty for none |
 | `views` | 3, with an agent's face | the names of `[[views]]`, comma-separated in app.toml's order; empty for none |
 | `look` | 3, with `[look]` | `artwork=<key>` and `density=<density>`, those `[look]` sets, comma-separated in that order (`artwork=bioai-flock,density=compact`) |
+| `roles` | 3, with `[[role]]` | the role ids, comma-separated in app.toml's order |
 | `kit` | all, from app-kit 1.14 | the nexpatch-app version the image runs (`nexpatch-app labels --kit`; app.yml adds it, not the Dockerfile) |
 | `warnings` | all, from app-kit 1.14 | the number of `nexpatch-app check` warnings at the build (app.yml) |
 
@@ -142,7 +151,9 @@ arguments.
 that gets one adds `APP_AGENT APP_VIEWS` to both `ARG` lines and the two
 labels. apphost reads a missing one as none. `look` (plan 051) is carried
 only by an app with `[look]`, the same way: such an app adds `APP_LOOK` to
-both `ARG` lines and the label `ai.nexpatch.app.look="$APP_LOOK"`.
+both `ARG` lines and the label `ai.nexpatch.app.look="$APP_LOOK"`. `roles`
+(plan 059) is carried only by an app with `[[role]]`: `APP_ROLES` and
+`ai.nexpatch.app.roles="$APP_ROLES"`.
 
 `kit` and `warnings` (plan 045, D315) are not app.toml's: they let apphost's
 `/_status/` show how far each app's kit is behind and how many warnings it
@@ -169,6 +180,7 @@ the request metrics.
 | `GET`, `POST /_app/health/drain` | 2, 3 with `database`, from the kit of infra#1396 | `{"draining": <bool>, "running": <n>}`. `POST`: this process's workers claim no new job; the jobs running finish and keep their heartbeat. apphost posts it to the old slot after a deploy's switch and stops that container when `running` is 0 (or after its limit); a kit from before answers 404 and is stopped at once. 404 for a request through the gate |
 | `GET /_app/tools` | 3 | `{"contract": 3, "app": "<id>", "tools": [{"name", "description", "input_schema", "output_schema"}]}`; an empty list when the app provides nothing. From the kit of plan 049 a tool may also carry `effect`, `view`, `visibility` and `reserved` ([The agent's face](#the-agents-face)) |
 | `POST /_app/tools/<name>` | 3, per provided tool | see [Provided tools](#provided-tools) |
+| `GET /_app/roles` | 3, with `[[role]]` (plan 059) | `{"contract": 3, "app": "<id>", "roles": [{"id", "title": {"de", "en"}, "description": {"de", "en"}, "includes": [], "tools": [], "people_only": false}]}`; 404 for an app without roles |
 | `GET /_app/agent` | 3, from the kit of plan 049 | `{"contract": 3, "app": "<id>", "instructions": "<agent.md's short part, or empty>", "guide": <bool>, "state": <bool>, "views": ["<name>", ...]}`; a kit from before answers 404 (no agent's face) |
 | `GET /_app/state` | 3, `[agent] state = true` | the app's state ([The agent's face](#the-agents-face)); 404 without `[agent] state` |
 | `GET /_app/views` | 3, with `[[views]]` | `{"views": [{"name", "layout"}]}` (`layout` is `"template"` for an app's own) |
@@ -206,11 +218,12 @@ of these names.
 |---|---|---|
 | `X-Auth-Request-User`, `-Email`, `-Groups` | the gate in front of the app (Traefik removes what the browser sent) | every request from a person; absent on public paths |
 | `X-NexPatch-Caller` | the relay | `POST /_app/tools/<name>`: the calling app's id, or `agent:<name>` |
+| `X-NexPatch-Roles` | the relay (it removes one a caller sent) | `POST /_app/tools/<name>` from an agent: its role ids in this app, comma-separated, includes expanded ([Roles](#roles)) |
 | `X-Forwarded-User`, `X-Forwarded-Email` | the relay, passed on from the caller | `POST /_app/tools/<name>`: the person the call is for, if any |
 | `X-Request-Id` | taken or made by the app, sent back | every request |
 
 An app trusts these headers behind apphost only. `platform.current_user`
-reads the first row, `platform.ToolCall` the next two.
+reads the first row, `platform.ToolCall` the next three.
 
 ## Logs
 
@@ -218,6 +231,7 @@ JSON lines on stdout: `{"ts", "level", "logger", "msg", "request_id"}`. One
 access line per counted request: method, the route's pattern, status,
 duration; never paths with values, query strings or bodies. A tool call logs
 its name, the caller, the status and the time, never its input or output.
+An access decision ([Roles](#roles)) adds its own keys to the line.
 
 ## Brand tokens
 
@@ -712,6 +726,90 @@ shared thread.
 `nexpatch-app check` warns when an app needs `agents` but not `database`
 (the window needs the database), and A6.
 
+## Roles
+
+Contract 3, container apps, optional (NexPatch/infra plan 059, D425–D433).
+The app **declares** its roles and what each may do; the installation
+**grants** them to groups and agents in site.toml (`[[apps.app.access]]`). An
+app without `[[role]]` behaves as if this section did not exist (D433).
+
+| Key | Rule |
+|---|---|
+| `id` | `^[a-z][a-z0-9-]{1,31}$`, unique, at most 6 roles |
+| `title`, `description` | tables with `de` and `en`, each one line of up to 60 and 200 characters |
+| `includes` | roles of this app whose rights it has too; no circle |
+| `tools` | names of `[[provides]]`, or the kit's `job_cancel` |
+| `people_only` | `true`: no agent ever gets it (default `false`). A role that includes such a role is `people_only` itself |
+
+With roles, every `[[provides]]` tool is named by at least one role, else
+app.toml is refused. The kit's `state`, `guide` and `job_status` are open to a
+caller with any role; `job_cancel` needs a role that names it.
+
+**Who has a role**: apphost passes the grant as `NEXPATCH_ACCESS`, one line of
+JSON:
+
+```json
+{"people": "log", "agents": "enforce",
+ "access": [{"role": "maker", "groups": ["staff"], "agents": ["Iris"], "alone": false}]}
+```
+
+- `people` and `agents` are each `enforce` (refuse) or `log`: log what would
+  be refused and let it through.
+- **Missing or broken** (not JSON, another mode, a role twice, a wrong type):
+  nobody has a role and both enforce; the app starts and logs it. A role in it
+  that app.toml does not have stops the start.
+- A person's roles come from their groups (`X-Auth-Request-Groups`), an
+  agent's from `X-NexPatch-Roles`.
+
+**Tool calls**: the relay refuses first; the app refuses again (403
+`{"error"}`) a tool that none of the caller's roles names. Another app (a
+caller that is an app id) carries no roles: its grant `uses` is the tool
+itself. Any other caller needs a role, also one that is not named. A role for
+people only never counts for an agent, whatever the header says. An unknown
+tool (404) and a body that is not JSON (400) are answered before the roles
+are looked at.
+
+**What a job made** (`job_status`, open to every role): `result` is null for
+an agent none of whose roles names a tool that starts such jobs (`job` in
+`[[provides]]`; for a kind no tool names, a role that names `job_cancel`).
+State, steps and failure are told to all. A hook that knows its `viewer`
+(`@platform.job_result def f(job, viewer)`) is asked in every case, and what
+it returns is told, without the file names. `log` mode keeps nothing back.
+`@platform.state` and `@platform.state_extra` may take `viewer` too: the
+`ToolCall`, the signed-in `User` whose window it is, or none for
+`GET /_app/state` (apphost asks, nobody is signed in).
+
+**The kit's own pages and routes** for people:
+
+| What | Who, in an app with roles |
+|---|---|
+| Cancel, Start again and Dismiss on the job page (the buttons), `POST /_kit/jobs/<id>/dismiss` | a role that names `job_cancel`; without such a role nobody |
+| The agent window: launcher, `ask_button`, `ask_form` and every route under `/_kit/agent` (but the faces) | `[agent] role`, a role of the app; without it nobody |
+| An agent's face, `/_kit/`, `/_brand/` | as without roles |
+
+The window is closed without a declared role because the agent works with its
+own roles: a person who may ask it could do through it what they may not do
+themselves. `check` warns when nobody may use the window or act on a job. The
+app's own routes behind Cancel and Start again (`cancel_url`, `retry_url`)
+need the app's own `require_role`.
+
+**`check --live`** calls the tools of an app with roles as an agent with the
+first role that is not `people_only`, and once without a role: that must be
+403. With agents on `log` it is let through, which the check only notes; it is
+an error when `NEXPATCH_ACCESS` is set for the check too, with the value the
+app has, and says `enforce`.
+
+**The log line** of a refusal, or of what `log` let through, has these keys;
+`who` is the username or `agent:<name>`, never an address, and `path` the
+route's pattern:
+
+```json
+{"event": "access", "decision": "would_refuse", "who": "anna", "role": "approver", "path": "/posts/{id}/approve"}
+```
+
+`decision` is `refused` or `would_refuse`; a tool call and a job action have
+`tool` in place of `role`. The Python names are in the README, "Roles".
+
 ## Data rules
 
 Contract 3 (D258): `[data]` is required.
@@ -795,6 +893,19 @@ elsewhere and its form's `data-app` is the app's id. Contract 3's `tier`,
 then the steps above.
 
 ## Changelog
+
+### Roles (plan 059, D425–D433, additive)
+
+- [Roles](#roles): optional `[[role]]` in contract 3, the label `roles`,
+  `GET /_app/roles`, `NEXPATCH_ACCESS` and `X-NexPatch-Roles`; the app
+  refuses an agent a tool none of its roles names. No new contract: an app
+  without roles is as before.
+- `[agent] role` (optional): who may use the agent window in an app with
+  roles; the kit's job actions need a role that names `job_cancel`.
+- The hooks `@platform.state`, `state_extra` and `job_result` may take
+  `viewer`; `job_status` keeps a job's result from an agent that may not
+  start such jobs.
+- app.yml's pictures of an app with roles are taken with every role.
 
 ### Only the window talks (Studio 2026-12-20, additive)
 

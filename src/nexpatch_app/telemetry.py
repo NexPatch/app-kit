@@ -465,7 +465,9 @@ class TelemetryMiddleware:
 
 class JsonFormatter(logging.Formatter):
     """One JSON object per line: ts (RFC 3339, UTC), level, logger, msg,
-    request_id (inside a request), exc (with an exception)."""
+    request_id (inside a request), the record's ``fields`` (a dict given as
+    ``extra={"fields": ...}``: the access decisions of plan 059), exc (with an
+    exception)."""
 
     def format(self, record: logging.LogRecord) -> str:
         ts = datetime.datetime.fromtimestamp(record.created, datetime.UTC)
@@ -478,6 +480,9 @@ class JsonFormatter(logging.Formatter):
         rid = _request_id.get()
         if rid:
             line["request_id"] = rid
+        fields = getattr(record, "fields", None)
+        if isinstance(fields, dict):
+            line |= {k: v for k, v in fields.items() if k not in line}
         if record.exc_info:
             line["exc"] = self.formatException(record.exc_info)
         return json.dumps(line, ensure_ascii=False)

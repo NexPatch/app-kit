@@ -24,6 +24,7 @@ import re
 import secrets
 import sys
 import tomllib
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -107,7 +108,10 @@ DATA_DELETE_PATH = "/_app/data/delete"
 # window (plan 057): the agent window is on in every container app with a
 # database (the installation grants the agents); window = false turns it off;
 # panel = true, plan 051's name, changes nothing.
-AGENT_KEYS = ("state", "guide", "panel", "start", "window", "waits")
+# role (plan 059): the role a person needs to use the window, in an app with
+# [[role]]; without it nobody gets the window there (the agent works with her
+# own roles, so asking her can do more than the person may).
+AGENT_KEYS = ("state", "guide", "panel", "start", "window", "waits", "role")
 AGENT_START_KEYS = ("label", "ask", "icon")
 AGENT_START_MAX = 4
 AGENT_LABEL_KEYS = ("state", "guide")
@@ -133,6 +137,18 @@ STATE_PATH = "/_app/state"
 AGENT_PATH = "/_app/agent"
 VIEWS_PATH = "/_app/views"
 VIEW_MIME = "text/html;profile=mcp-app"
+
+# The app's roles (plan 059, D427): [[role]], optional in contract 3, container
+# apps. app.toml says what a role may do; the installation's site.toml says who
+# has it (NEXPATCH_ACCESS). A role names tools of [[provides]], or the kit's
+# job_cancel; the kit's other tools are open to every caller with any role.
+ROLE_KEYS = ("id", "title", "description", "includes", "tools", "people_only")
+ROLE_REQUIRED = ("id", "title", "description")
+ROLE_ID_RE = re.compile(r"^[a-z][a-z0-9-]{1,31}$")
+ROLES_MAX = 6
+ROLE_LANGUAGES = ("de", "en")
+ROLE_KIT_TOOLS = ("job_cancel",)
+ROLES_PATH = "/_app/roles"
 
 AUDIENCES = ("members", "public")
 RECIPIENT_RE = re.compile(
@@ -168,8 +184,10 @@ NAV_KEYS = ("groups",)
 
 COMMON_KEYS = ("contract", "id", "name", "kind", "owner", "title", "description", "design")
 V2_KEYS = ("template",)
-V3_KEYS = ("tier", "review_by", "provides", "data", "pages", "nav", "agent", "views", "look")
-CONTAINER_KEYS = ("port", "health", "needs", "provides", "pages", "nav", "agent", "views", "look")
+# Contract 3's keys only a container app has.
+V3_CONTAINER_KEYS = ("provides", "pages", "nav", "agent", "views", "look", "role")
+V3_KEYS = ("tier", "review_by", "data", *V3_CONTAINER_KEYS)
+CONTAINER_KEYS = ("port", "health", "needs", *V3_CONTAINER_KEYS)
 STATIC_KEYS = ("audience", "recipient", "fields")
 KEYS = frozenset(COMMON_KEYS + V2_KEYS + V3_KEYS + CONTAINER_KEYS + STATIC_KEYS)
 
@@ -189,6 +207,9 @@ LABEL_KEYS_AGENT = ("agent", "views")
 # that order: "artwork=bioai-flock,density=compact"), so apphost can pass
 # NEXPATCH_LOOK.
 LABEL_KEYS_LOOK = ("look",)
+# Plan 059: only an app with [[role]] carries "roles" (the role ids,
+# comma-separated, in app.toml's order).
+LABEL_KEYS_ROLES = ("roles",)
 
 
 class AppTomlError(ValueError):
@@ -236,6 +257,8 @@ class AgentFace:
     # Studio 2026-12-20: false leaves "Waits for you" out of the window on
     # every page (the app's own pages list what waits); the launcher's dot stays.
     waits: bool = True
+    # plan 059: the role that may use the window ("" = not said)
+    role: str = ""
 
 
 @dataclass(frozen=True)
@@ -295,6 +318,29 @@ class Page:
 
 
 @dataclass(frozen=True)
+class RoleText:
+    """A role's title or description, in both of the platform's languages."""
+
+    de: str
+    en: str
+
+
+@dataclass(frozen=True)
+class Role:
+    """One ``[[role]]`` entry (contract 3, plan 059, D427): what a person or an
+    agent with this role may do. ``includes`` are roles whose rights it has
+    too, ``tools`` the provided tools it may call, ``people_only`` True: no
+    agent ever gets it. Who has it is the installation's (site.toml)."""
+
+    id: str
+    title: RoleText
+    description: RoleText
+    includes: tuple[str, ...] = ()
+    tools: tuple[str, ...] = ()
+    people_only: bool = False
+
+
+@dataclass(frozen=True)
 class DataRules:
     """``[data]`` (contract 3, D258): what the app keeps and where shared data comes from."""
 
@@ -338,6 +384,8 @@ class AppConfig:
     views: tuple[View, ...] = ()
     # contract v3, optional (plan 051): the look
     look: Look | None = None
+    # contract v3, optional (plan 059): the app's roles
+    roles: tuple[Role, ...] = ()
 
     @property
     def personal(self) -> bool:
@@ -362,6 +410,45 @@ class AppConfig:
     def provided(self, name: str) -> Provided | None:
         """The ``[[provides]]`` entry of a tool, or None."""
         return next((p for p in self.provides if p.name == name), None)
+
+    @property
+    def role_ids(self) -> tuple[str, ...]:
+        """The ids in ``[[role]]``, in order."""
+        return tuple(r.id for r in self.roles)
+
+    def role(self, role_id: str) -> Role | None:
+        """The ``[[role]]`` entry with this id, or None."""
+        return next((r for r in self.roles if r.id == role_id), None)
+
+    def expand_roles(self, ids: Iterable[str]) -> frozenset[str]:
+        """These roles and every role they include, directly or not. An id
+        app.toml does not have is left out."""
+        found: set[str] = set()
+        waiting = list(ids)
+        while waiting:
+            role = self.role(waiting.pop())
+            if role is not None and role.id not in found:
+                found.add(role.id)
+                waiting += role.includes
+        return frozenset(found)
+
+    def describe_roles(self) -> dict[str, object]:
+        """What ``GET /_app/roles`` answers (plan 059)."""
+        return {
+            "contract": 3,
+            "app": self.id,
+            "roles": [
+                {
+                    "id": r.id,
+                    "title": {"de": r.title.de, "en": r.title.en},
+                    "description": {"de": r.description.de, "en": r.description.en},
+                    "includes": list(r.includes),
+                    "tools": list(r.tools),
+                    "people_only": r.people_only,
+                }
+                for r in self.roles
+            ],
+        }
 
     @property
     def jobs_offered(self) -> bool:
@@ -390,6 +477,7 @@ class AppConfig:
             ),
             "views": ",".join(self.view_names),
             "look": self.look.label if self.look else "",
+            "roles": ",".join(self.role_ids),
         }
 
     @property
@@ -397,11 +485,14 @@ class AppConfig:
         """The label keys of this app's contract (v2 adds ``template``, v3 adds
         ``tier``, ``review_by``, ``personal`` and ``provides``; an app with an
         agent's face also ``agent`` and ``views``, plan 049; an app with
-        ``[look]`` also ``look``, plan 051)."""
+        ``[look]`` also ``look``, plan 051; an app with ``[[role]]`` also
+        ``roles``, plan 059)."""
         keys = {1: LABEL_KEYS, 2: LABEL_KEYS_V2}.get(self.contract, LABEL_KEYS_V3)
         if self.has_agent_face:
             keys = (*keys, *LABEL_KEYS_AGENT)
-        return (*keys, *LABEL_KEYS_LOOK) if self.look else keys
+        if self.look:
+            keys = (*keys, *LABEL_KEYS_LOOK)
+        return (*keys, *LABEL_KEYS_ROLES) if self.roles else keys
 
     def labels(self) -> dict[str, str]:
         """The image's labels ``ai.nexpatch.app.*`` (container apps only)."""
@@ -637,7 +728,17 @@ def _v3(data: dict, contract: int, kind: str) -> dict:
         raise AppTomlError(
             '[[pages]] and [nav]: only for kind = "container" (a static app is one page)'
         )
+    if kind != "container" and "role" in data:
+        raise AppTomlError(
+            '[[role]]: only for kind = "container" (plan 059; a static app is one page)'
+        )
     pages, nav_groups = _pages(data.get("pages"), data.get("nav"))
+    roles = _roles(data.get("role"), names)
+    agent = _agent(data.get("agent"))
+    if agent is not None and agent.role and agent.role not in [r.id for r in roles]:
+        raise AppTomlError(
+            f"agent.role {agent.role!r}: not a [[role]] of this app {[r.id for r in roles]}"
+        )
     return {
         "tier": tier,
         "review_by": review_by,
@@ -645,10 +746,107 @@ def _v3(data: dict, contract: int, kind: str) -> dict:
         "data": rules,
         "pages": pages,
         "nav_groups": nav_groups,
-        "agent": _agent(data.get("agent")),
+        "agent": agent,
         "views": views,
         "look": _look(data.get("look")),
+        "roles": roles,
     }
+
+
+def _roles(entries: object, tool_names: list[str]) -> tuple[Role, ...]:
+    """``[[role]]`` (plan 059, D427), optional: what each role may do."""
+    if entries is None:
+        return ()
+    if not isinstance(entries, list) or not all(isinstance(r, dict) for r in entries):
+        raise AppTomlError("role: [[role]] tables, each with id, title and description")
+    if len(entries) > ROLES_MAX:
+        raise AppTomlError(f"role: at most {ROLES_MAX} roles, not {len(entries)}")
+    roles = []
+    for entry in entries:
+        unknown = sorted(set(entry) - set(ROLE_KEYS))
+        if unknown:
+            raise AppTomlError(
+                f"role: unknown keys {unknown}; only {list(ROLE_KEYS)} (who has a role is "
+                "in the installation's site.toml)"
+            )
+        role_id = entry.get("id")
+        if not isinstance(role_id, str) or not ROLE_ID_RE.fullmatch(role_id):
+            raise AppTomlError(
+                f"role: id {role_id!r}: 2 to 32 of a-z 0-9 -, starting with a letter"
+            )
+        people_only = entry.get("people_only", False)
+        if not isinstance(people_only, bool):
+            raise AppTomlError(f"role {role_id}: people_only {people_only!r}: true or false")
+        roles.append(
+            Role(
+                id=role_id,
+                title=_role_text(entry.get("title"), f"role {role_id}: title", TITLE_MAX),
+                description=_role_text(
+                    entry.get("description"), f"role {role_id}: description", DESCRIPTION_MAX
+                ),
+                includes=_role_names(entry.get("includes", []), f"role {role_id}: includes"),
+                tools=_role_names(entry.get("tools", []), f"role {role_id}: tools"),
+                people_only=people_only,
+            )
+        )
+    ids = [r.id for r in roles]
+    doubles = sorted({i for i in ids if ids.count(i) > 1})
+    if doubles:
+        raise AppTomlError(f"role: {doubles} named more than once")
+    by_id = {r.id: r for r in roles}
+    for role in roles:
+        wrong = [i for i in role.includes if i not in by_id]
+        if wrong:
+            raise AppTomlError(f"role {role.id}: includes {wrong}: not roles of this app {ids}")
+        wrong = [t for t in role.tools if t not in tool_names and t not in ROLE_KIT_TOOLS]
+        if wrong:
+            raise AppTomlError(
+                f"role {role.id}: tools {wrong}: neither in [[provides]] {tool_names} nor "
+                f"{list(ROLE_KIT_TOOLS)} (the kit's other tools are open to every role)"
+            )
+    _no_role_cycle(by_id)
+    for role in roles:
+        only = [i for i in role.includes if by_id[i].people_only]
+        if only and not role.people_only:
+            raise AppTomlError(
+                f"role {role.id}: includes {only}, which is for people only: set "
+                "people_only = true here too"
+            )
+    if roles:
+        named = {t for r in roles for t in r.tools}
+        orphans = [t for t in tool_names if t not in named]
+        if orphans:
+            raise AppTomlError(
+                f"provides: {orphans} named by no [[role]]: nobody could call them; add each to "
+                "the tools of a role"
+            )
+    return tuple(roles)
+
+
+def _role_text(value: object, what: str, limit: int) -> RoleText:
+    if not isinstance(value, dict) or set(value) != set(ROLE_LANGUAGES):
+        raise AppTomlError(f'{what} {value!r}: a table {{ de = "...", en = "..." }}')
+    return RoleText(**{la: _one_line(value[la], f"{what}.{la}", limit) for la in ROLE_LANGUAGES})
+
+
+def _role_names(value: object, what: str) -> tuple[str, ...]:
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise AppTomlError(f"{what} {value!r}: a list of names")
+    if len(set(value)) != len(value):
+        raise AppTomlError(f"{what} {value}: each one once")
+    return tuple(value)
+
+
+def _no_role_cycle(by_id: dict[str, Role]) -> None:
+    def walk(role_id: str, path: tuple[str, ...]) -> None:
+        if role_id in path:
+            circle = " -> ".join((*path[path.index(role_id) :], role_id))
+            raise AppTomlError(f"role: includes go in a circle: {circle}")
+        for included in by_id[role_id].includes:
+            walk(included, (*path, role_id))
+
+    for role_id in by_id:
+        walk(role_id, ())
 
 
 def _agent(table: object) -> AgentFace | None:
@@ -681,13 +879,24 @@ def _agent(table: object) -> AgentFace | None:
     waits = table.get("waits", True)
     if not isinstance(waits, bool):
         raise AppTomlError(f"agent.waits {waits!r}: true or false")
-    if not state and not guide and not panel and window is None and not start:
+    role = table.get("role", "")
+    if "role" in table and (not isinstance(role, str) or not ROLE_ID_RE.fullmatch(role)):
+        raise AppTomlError(f"agent.role {role!r}: the id of a [[role]], such as 'maker'")
+    if not state and not guide and not panel and window is None and not start and not role:
         raise AppTomlError(
             'agent: say what agents get: state = true (the tool `state`), guide = "agent.md"'
             " (the instructions and the tool `guide`), panel = true (the agent in the app's"
             " pages), or more of them"
         )
-    return AgentFace(state=state, guide=guide, panel=panel, start=start, window=window, waits=waits)
+    return AgentFace(
+        state=state,
+        guide=guide,
+        panel=panel,
+        start=start,
+        window=window,
+        waits=waits,
+        role=role,
+    )
 
 
 def window_on(cfg: AppConfig) -> bool:
@@ -962,11 +1171,8 @@ def _container(data: dict, contract: int = 1, template: str = "") -> dict:
 
 
 def _static(data: dict) -> dict:
-    wrong = [
-        k
-        for k in CONTAINER_KEYS
-        if k in data and k not in ("provides", "pages", "nav", "agent", "views", "look")
-    ]
+    # V3_CONTAINER_KEYS are refused before, each with its own reason (_v3).
+    wrong = [k for k in CONTAINER_KEYS if k in data and k not in V3_CONTAINER_KEYS]
     if wrong:
         raise AppTomlError(f'{wrong}: only for kind = "container"')
 
