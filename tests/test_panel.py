@@ -300,10 +300,10 @@ def test_plan_051s_macros_draw_nothing_beside_the_work(monkeypatch, panel_agents
 
 def test_ask_buttons_say_the_apps_words_with_the_agents_name(monkeypatch, panel_agents):
     html = _page(monkeypatch, language="de")
-    kit_ask, own = re.findall(
+    kit_ask, own, prefill = re.findall(
         r'<form method="post" action="([^"]+)" class="np-agent-ask-button"', html
     )
-    assert (kit_ask, own) == ("/_kit/agent/ask", "/jobs/7/changes")
+    assert (kit_ask, own, prefill) == ("/_kit/agent/ask", "/jobs/7/changes", "/_kit/agent/ask")
     # The kit's ask opens the window in a new conversation; the app's own does not.
     assert (
         'class="np-agent-ask-button" data-np-agent-send data-np-agent-fresh data-np-busy>' in html
@@ -314,6 +314,21 @@ def test_ask_buttons_say_the_apps_words_with_the_agents_name(monkeypatch, panel_
     )
     assert "Iris um Änderungen bitten</button>" in html
     assert "Nur Sie und Iris sehen diese Unterhaltung." in html
+
+
+def test_an_ask_button_names_its_item_for_the_composers_chip(monkeypatch, panel_agents):
+    """subject and picture travel on the form (escaped): the window shows
+    over the composer which item the person asks about (2026-12-21)."""
+    html = _page(monkeypatch)
+    assert (
+        'data-np-agent-prefill data-np-agent-subject="Quote &lt;1:1&gt;"'
+        ' data-np-agent-picture="/static/quote.png">' in html
+    )
+    # The chip waits hidden in the composer, with a way to take it away.
+    assert '<p class="np-agent-chip" data-np-agent-chip hidden>' in html
+    assert 'title="Not about this" data-np-agent-chip-clear>' in html
+    # A button without them carries neither.
+    assert html.count("data-np-agent-subject=") == 1
 
 
 def test_a_problem_of_the_last_ask_shows_in_the_window(monkeypatch, panel_agents):

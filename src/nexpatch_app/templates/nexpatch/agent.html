@@ -368,6 +368,11 @@
   <p class="np-agent-problem" role="alert">{{ say["agent_ask_error_" ~ w.kit.problem] | replace("{agent}", a.name) }}</p>
   {%- endif %}
   <p class="np-agent-problem" role="alert" data-np-agent-error hidden></p>
+  <p class="np-agent-chip" data-np-agent-chip hidden>
+    <img alt="" data-np-agent-chip-picture hidden>
+    <span class="np-agent-chip-text"><span class="np-agent-chip-label">{{ say.agent_about_chip }}</span> <strong data-np-agent-chip-subject></strong></span>
+    <button type="button" class="np-agent-tool" title="{{ say.agent_about_clear }}" data-np-agent-chip-clear>{{ aicon("x", say.agent_about_clear) }}</button>
+  </p>
   <div class="np-agent-box">
     <label class="np-agent-sr" for="np-agent-text{{ '-page' if as_page }}">{{ say.agent_message_label | replace("{agent}", a.name) }}</label>
     <textarea id="np-agent-text{{ '-page' if as_page }}" name="text" rows="1" maxlength="2000" required placeholder="{{ say.agent_write_to | replace('{agent}', a.name) }}" aria-describedby="np-agent-hint{{ '-page' if as_page }}" data-np-agent-input></textarea>
@@ -441,12 +446,15 @@
     app's words (verb + noun, UX N4). It opens the window with the message
     sent, in a new conversation; send=False fills the window's composer
     instead (a new conversation about the item), for the person to finish
-    the sentence and send it there. -#}
-{%- macro ask_button(about, label, text=None, action=None, busy=None, send=True) -%}
+    the sentence and send it there. subject (the item's name) and picture
+    (an address of the app's own) show over the composer which item it is,
+    and the card the button is on stays marked while the window is open
+    (2026-12-21: on a gallery of look-alike cards it was not clear which). -#}
+{%- macro ask_button(about, label, text=None, action=None, busy=None, send=True, subject=None, picture=None) -%}
 {%- set k = agent_kit() -%}
 {%- if k.lead and (action or k.on) -%}
 {%- set name = k.lead.name -%}
-<form method="post" action="{{ action or k.ask_path }}" class="np-agent-ask-button"{% if not action %}{% if send %} data-np-agent-send data-np-agent-fresh{% else %} data-np-agent-prefill{% endif %}{% endif %}{% if send %} data-np-busy{% endif %}>
+<form method="post" action="{{ action or k.ask_path }}" class="np-agent-ask-button"{% if not action %}{% if send %} data-np-agent-send data-np-agent-fresh{% else %} data-np-agent-prefill{% endif %}{% endif %}{% if send %} data-np-busy{% endif %}{% if subject %} data-np-agent-subject="{{ subject }}"{% endif %}{% if picture %} data-np-agent-picture="{{ picture }}"{% endif %}>
   <input type="hidden" name="about" value="{{ about }}">
   <input type="hidden" name="back" value="{{ k.back }}">
   {%- if text or not action %}
