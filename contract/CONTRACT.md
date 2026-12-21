@@ -59,6 +59,7 @@ state = true                          # GET /_app/state and the tool `state`
 guide = "agent.md"                    # instructions and the tool `guide`
 window = false                        # optional (plan 057): the agent window is on with a database
 waits = false                         # optional: no "Waits for you" in the window (the app's pages list it)
+role = "reader"                       # with [[role]] (plan 059): who may use the window
 
 [[agent.start]]                       # optional, at most 4 (plan 057): the window's start tiles
 label = "start_post"                  # keys of the app's WORDS
@@ -768,6 +769,30 @@ people only never counts for an agent, whatever the header says. An unknown
 tool (404) and a body that is not JSON (400) are answered before the roles
 are looked at.
 
+**What a job made** (`job_status`, open to every role): `result` is null for
+an agent none of whose roles names a tool that starts such jobs (`job` in
+`[[provides]]`; for a kind no tool names, a role that names `job_cancel`).
+State, steps and failure are told to all. A hook that knows its `viewer`
+(`@platform.job_result def f(job, viewer)`) is asked in every case, and what
+it returns is told, without the file names. `log` mode keeps nothing back.
+`@platform.state` and `@platform.state_extra` may take `viewer` too: the
+`ToolCall`, the signed-in `User` whose window it is, or none for
+`GET /_app/state` (apphost asks, nobody is signed in).
+
+**The kit's own pages and routes** for people:
+
+| What | Who, in an app with roles |
+|---|---|
+| Cancel, Start again and Dismiss on the job page (the buttons), `POST /_kit/jobs/<id>/dismiss` | a role that names `job_cancel`; without such a role nobody |
+| The agent window: launcher, `ask_button`, `ask_form` and every route under `/_kit/agent` (but the faces) | `[agent] role`, a role of the app; without it nobody |
+| An agent's face, `/_kit/`, `/_brand/` | as without roles |
+
+The window is closed without a declared role because the agent works with its
+own roles: a person who may ask it could do through it what they may not do
+themselves. `check` warns when nobody may use the window or act on a job. The
+app's own routes behind Cancel and Start again (`cancel_url`, `retry_url`)
+need the app's own `require_role`.
+
 **The log line** of a refusal, or of what `log` let through, has these keys;
 `who` is the username or `agent:<name>`, never an address, and `path` the
 route's pattern:
@@ -776,10 +801,8 @@ route's pattern:
 {"event": "access", "decision": "would_refuse", "who": "anna", "role": "approver", "path": "/posts/{id}/approve"}
 ```
 
-`decision` is `refused` or `would_refuse`; a tool call has `tool` in place of
-`role`. In Python: `platform.roles_of(user)`,
-`platform.require_role("approver")`, `platform.may(user, "approver")` and
-`ToolCall.roles` (README, "Roles").
+`decision` is `refused` or `would_refuse`; a tool call and a job action have
+`tool` in place of `role`. The Python names are in the README, "Roles".
 
 ## Data rules
 
@@ -871,6 +894,12 @@ then the steps above.
   `GET /_app/roles`, `NEXPATCH_ACCESS` and `X-NexPatch-Roles`; the app
   refuses an agent a tool none of its roles names. No new contract: an app
   without roles is as before.
+- `[agent] role` (optional): who may use the agent window in an app with
+  roles; the kit's job actions need a role that names `job_cancel`.
+- The hooks `@platform.state`, `state_extra` and `job_result` may take
+  `viewer`; `job_status` keeps a job's result from an agent that may not
+  start such jobs.
+- app.yml's pictures of an app with roles are taken with every role.
 
 ### Only the window talks (Studio 2026-12-20, additive)
 

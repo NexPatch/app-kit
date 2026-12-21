@@ -226,6 +226,11 @@ jobs:
               "needs": app.get("needs", []),
               "paths": paths or ["/"],
               "title": app.get("title", app.get("name", "")),
+              # Plan 059: the signed-in person (group staff) has every role of
+              # an app with [[role]]; "" for an app without.
+              "access": json.dumps({"people": "enforce", "agents": "enforce", "access": [
+                  {"role": r["id"], "groups": ["staff"], "agents": [], "alone": False} for r in app["role"]
+              ]}) if app.get("role") else "",
           }))
           PY
           needs=$(python3 -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["needs"]))' "$work/pages.json")
@@ -249,6 +254,8 @@ jobs:
           if [[ " $needs " == *" agents "* ]]; then
             args+=(-e AGENTS_URL=http://127.0.0.1:9/agents -e AGENTS_API_KEY_FILE=/run/apphost/relay_key)
           fi
+          access=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["access"])' "$work/pages.json")
+          if [ -n "$access" ]; then args+=(-e "NEXPATCH_ACCESS=$access"); fi
           # The job runs in the runner's container on the host's Docker: its
           # folders are not the host's, so the files go into a volume.
           docker volume create "$run-secrets" >/dev/null

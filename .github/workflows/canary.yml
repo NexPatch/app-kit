@@ -279,6 +279,17 @@ jobs:
           if [ -n "$NEED_AGENTS" ]; then
             args+=(-e AGENTS_URL=http://127.0.0.1:9/agents -e AGENTS_API_KEY_FILE=/run/apphost/relay_key)
           fi
+          # Plan 059: an app with [[role]] gets who has them, as from apphost.
+          access=$(python3 - "$APP/app.toml" <<'PY'
+          import json, sys, tomllib
+          roles = tomllib.load(open(sys.argv[1], "rb")).get("role", [])
+          if roles:
+              print(json.dumps({"people": "enforce", "agents": "enforce", "access": [
+                  {"role": r["id"], "groups": ["staff"], "agents": [], "alone": False} for r in roles
+              ]}))
+          PY
+          )
+          if [ -n "$access" ]; then args+=(-e "NEXPATCH_ACCESS=$access"); fi
           chmod 644 "$secrets"/*
           docker run -d --name app --network host --read-only --tmpfs /tmp \
             --cap-drop ALL --security-opt no-new-privileges \

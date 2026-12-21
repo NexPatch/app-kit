@@ -281,6 +281,8 @@ def _agent_tables(cfg: appconfig.AppConfig) -> list[str]:
             lines.append("panel = true")
         if cfg.agent.window is not None:
             lines.append(f"window = {'true' if cfg.agent.window else 'false'}")
+        if cfg.agent.role:
+            lines.append(f"role = {_toml_string(cfg.agent.role)}")
         for tile in cfg.agent.start:
             lines += ["", "[[agent.start]]", f"label = {_toml_string(tile.label)}"]
             lines.append(f"ask = {_toml_string(tile.ask)}")
@@ -875,6 +877,24 @@ def check_agent(folder: Path, cfg: appconfig.AppConfig) -> tuple[list[str], list
     return problems, warnings
 
 
+def role_warnings(cfg: appconfig.AppConfig) -> list[str]:
+    """What nobody may do in an app with roles because no role says so (plan 059)."""
+    if not cfg.roles:
+        return []
+    found = []
+    if appconfig.window_on(cfg) and "agents" in cfg.needs and not (cfg.agent and cfg.agent.role):
+        found.append(
+            "warning: the app has roles, but [agent] role names none for the agent window: "
+            'nobody gets it. Say who may ask the agent (role = "<id>"), or window = false'
+        )
+    if cfg.template == "jobs" and not any("job_cancel" in r.tools for r in cfg.roles):
+        found.append(
+            "warning: no [[role]] names the tool job_cancel: nobody may cancel, restart or "
+            "dismiss a job on its page"
+        )
+    return found
+
+
 def panel_warnings(cfg: appconfig.AppConfig) -> list[str]:
     """What the agent panel (``[agent] panel = true``, plan 051, D368) needs
     beyond the state (rule S9): the relay its questions go through, the
@@ -1035,7 +1055,7 @@ def check_folder(folder: Path, site_apps: list[dict] | None = None) -> tuple[lis
     if cfg.contract >= 3:
         problems += styled
     dated, warnings = check_dates(cfg)
-    warnings = [*warnings, *agent_warnings]
+    warnings = [*warnings, *agent_warnings, *role_warnings(cfg)]
     if cfg.contract < 3:
         warnings = [
             *warnings,

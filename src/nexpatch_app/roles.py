@@ -151,6 +151,66 @@ def of_groups(config: appconfig.AppConfig, groups: Iterable[str]) -> frozenset[s
     return config.expand_roles(given)
 
 
+def held_by(config: appconfig.AppConfig, role: str) -> tuple[str, ...]:
+    """The groups that have this role, also through a role that includes it,
+    in site.toml's order."""
+    found = [
+        group
+        for given, groups in access(config).groups
+        if role in config.expand_roles([given])
+        for group in groups
+    ]
+    return tuple(dict.fromkeys(found))
+
+
+# --- the kit's own person routes and buttons ------------------------------------
+
+# Cancel, Start again and Dismiss on a job's page: for a role that names this tool.
+JOB_ACTIONS = "job_cancel"
+# The agent window and its routes: for app.toml's [agent] role.
+WINDOW = "agent_window"
+
+
+def _of_app() -> appconfig.AppConfig | None:
+    """app.toml when the app has roles, else None (also without an app.toml:
+    a template drawn on its own)."""
+    try:
+        config = declared()
+    except appconfig.AppTomlError:
+        return None
+    return config if config.roles else None
+
+
+def _window_role(config: appconfig.AppConfig) -> str:
+    return config.agent.role if config.agent is not None else ""
+
+
+def _person_may(config: appconfig.AppConfig, user, what: str) -> bool:
+    mine = of_groups(config, user.groups if user else ())
+    if what == WINDOW:
+        return _window_role(config) in mine
+    return tool_allowed(config, what, mine)
+
+
+def person_may(user, what: str) -> bool:
+    """Whether to draw the kit's buttons for ``JOB_ACTIONS`` or ``WINDOW`` to
+    this person: always in an app without roles and in ``log`` mode."""
+    config = _of_app()
+    return config is None or _person_may(config, user, what) or access(config).people == LOG
+
+
+def refuse_person(user, what: str, path: str) -> bool:
+    """Whether the kit's route behind such a button refuses this signed-in
+    person; logs it when it does, or would in ``log`` mode."""
+    config = _of_app()
+    if config is None or _person_may(config, user, what):
+        return False
+    refused = access(config).people == ENFORCE
+    role = _window_role(config) if what == WINDOW else ""
+    log_decision(refused, who=who_of(user.name, user.email), path=path, role=role, tool=what)
+    return refused
+
+
 # --- a tool call --------------------------------------------------------------
 
 
@@ -187,6 +247,26 @@ def refuse_tool(
     refused = access(config).agents == ENFORCE
     log_decision(refused, who=caller or "-", path=path, tool=tool)
     return refused
+
+
+def agent_may(config: appconfig.AppConfig, caller: str, mine: frozenset[str], role: str) -> bool:
+    """Whether a tool call may do what the role may: with the role, while
+    agents are on ``log``, and for another app, whose grant is the tool
+    itself (not what is for people only)."""
+    if role in mine or access(config).agents == LOG:
+        return True
+    found = config.role(role)
+    return is_app(caller) and found is not None and not found.people_only
+
+
+def sees_result(config: appconfig.AppConfig, kind: str, caller: str, mine: frozenset[str]) -> bool:
+    """Whether ``job_status``, open to every role, tells this caller what a
+    job made: with a role that names a tool starting such jobs (``job`` in
+    ``[[provides]]``); when no tool names the kind, one that names job_cancel."""
+    if not config.roles or is_app(caller) or access(config).agents == LOG:
+        return True
+    starters = [p.name for p in config.provides if p.job == kind] or [JOB_ACTIONS]
+    return any(tool_allowed(config, name, mine) for name in starters)
 
 
 # --- the log line -------------------------------------------------------------

@@ -323,6 +323,8 @@ RULES += [
     (PLAIN_ROLES | {"role": [role("maker", people_only="yes")]}, "true or false"),
     (STATIC_V3 | {"role": [role("maker")]}, "only for kind"),
     (CONTAINER_V2 | {"role": [role("maker")]}, "contract 3's keys"),
+    (ROLES_V3 | {"agent": {"role": "Maker"}}, "agent.role"),
+    (ROLES_V3 | {"agent": {"role": 1}}, "agent.role"),
 ]
 
 V3_KIT_ONLY = [
@@ -365,6 +367,8 @@ V3_KIT_ONLY = [
         PLAIN_ROLES | {"role": [role("lead", includes=["boss"]), role("boss", people_only=True)]},
         "people_only = true here too",
     ),
+    (ROLES_V3 | {"agent": {"role": "editor"}}, "not a"),
+    (AGENT_V3 | {"agent": {"role": "maker"}}, "not a"),
     (CONTAINER_V3 | {"role": [role("maker")]}, r"named by no \[\[role\]\]"),
 ]
 

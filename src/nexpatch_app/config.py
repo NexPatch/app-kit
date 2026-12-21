@@ -108,7 +108,10 @@ DATA_DELETE_PATH = "/_app/data/delete"
 # window (plan 057): the agent window is on in every container app with a
 # database (the installation grants the agents); window = false turns it off;
 # panel = true, plan 051's name, changes nothing.
-AGENT_KEYS = ("state", "guide", "panel", "start", "window", "waits")
+# role (plan 059): the role a person needs to use the window, in an app with
+# [[role]]; without it nobody gets the window there (the agent works with her
+# own roles, so asking her can do more than the person may).
+AGENT_KEYS = ("state", "guide", "panel", "start", "window", "waits", "role")
 AGENT_START_KEYS = ("label", "ask", "icon")
 AGENT_START_MAX = 4
 AGENT_LABEL_KEYS = ("state", "guide")
@@ -254,6 +257,8 @@ class AgentFace:
     # Studio 2026-12-20: false leaves "Waits for you" out of the window on
     # every page (the app's own pages list what waits); the launcher's dot stays.
     waits: bool = True
+    # plan 059: the role that may use the window ("" = not said)
+    role: str = ""
 
 
 @dataclass(frozen=True)
@@ -728,6 +733,12 @@ def _v3(data: dict, contract: int, kind: str) -> dict:
             '[[role]]: only for kind = "container" (plan 059; a static app is one page)'
         )
     pages, nav_groups = _pages(data.get("pages"), data.get("nav"))
+    roles = _roles(data.get("role"), names)
+    agent = _agent(data.get("agent"))
+    if agent is not None and agent.role and agent.role not in [r.id for r in roles]:
+        raise AppTomlError(
+            f"agent.role {agent.role!r}: not a [[role]] of this app {[r.id for r in roles]}"
+        )
     return {
         "tier": tier,
         "review_by": review_by,
@@ -735,10 +746,10 @@ def _v3(data: dict, contract: int, kind: str) -> dict:
         "data": rules,
         "pages": pages,
         "nav_groups": nav_groups,
-        "agent": _agent(data.get("agent")),
+        "agent": agent,
         "views": views,
         "look": _look(data.get("look")),
-        "roles": _roles(data.get("role"), names),
+        "roles": roles,
     }
 
 
@@ -868,13 +879,24 @@ def _agent(table: object) -> AgentFace | None:
     waits = table.get("waits", True)
     if not isinstance(waits, bool):
         raise AppTomlError(f"agent.waits {waits!r}: true or false")
-    if not state and not guide and not panel and window is None and not start:
+    role = table.get("role", "")
+    if "role" in table and (not isinstance(role, str) or not ROLE_ID_RE.fullmatch(role)):
+        raise AppTomlError(f"agent.role {role!r}: the id of a [[role]], such as 'maker'")
+    if not state and not guide and not panel and window is None and not start and not role:
         raise AppTomlError(
             'agent: say what agents get: state = true (the tool `state`), guide = "agent.md"'
             " (the instructions and the tool `guide`), panel = true (the agent in the app's"
             " pages), or more of them"
         )
-    return AgentFace(state=state, guide=guide, panel=panel, start=start, window=window, waits=waits)
+    return AgentFace(
+        state=state,
+        guide=guide,
+        panel=panel,
+        start=start,
+        window=window,
+        waits=waits,
+        role=role,
+    )
 
 
 def window_on(cfg: AppConfig) -> bool:

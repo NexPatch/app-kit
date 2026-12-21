@@ -378,6 +378,11 @@
               }
             }
           }
+        },
+        "role": {
+          "description": "Plan 059: the [[role]] a person needs to use the agent window and its routes, in an app with roles. Without it nobody gets the window there (nexpatch-app check warns): the agent works with its own roles, so asking it can do more than the person may. Must be a role of this app (nexpatch-app check knows).",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{1,31}$"
         }
       },
       "anyOf": [
@@ -414,6 +419,11 @@
         {
           "required": [
             "start"
+          ]
+        },
+        {
+          "required": [
+            "role"
           ]
         }
       ]

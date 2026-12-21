@@ -298,6 +298,19 @@ def _may(user, role: str) -> bool:
     return platform.may(user, role)
 
 
+def _role_info(role: str):
+    from nexpatch_app import platform
+
+    return platform.role_info(role)
+
+
+def _may_act_on_jobs(user) -> bool:
+    """For nexpatch/job.html: whether to draw Cancel, Start again and Dismiss."""
+    from nexpatch_app import roles
+
+    return bool(user) and roles.person_may(user, roles.JOB_ACTIONS)
+
+
 def templates(directory: Path | str, app_words=None) -> Jinja2Templates:
     """Jinja2 templates from the app's ``directory``, with the kit's
     ``nexpatch/base.html`` and parts (``nexpatch/ui.html``) next to them.
@@ -331,6 +344,8 @@ def templates(directory: Path | str, app_words=None) -> Jinja2Templates:
     result.env.globals["apps_menu"] = lambda user: menu_for(menu, user)
     # may(user, "approver") (plan 059): show a button only to those who may.
     result.env.globals["may"] = _may
+    result.env.globals["role_info"] = _role_info
+    result.env.globals["may_act_on_jobs"] = _may_act_on_jobs
     pages.install(result, app_words)
     # The frame (plan 045): shell_context(), shell_page() and page_title() for
     # base.html, the side bar from app.toml's [[pages]].

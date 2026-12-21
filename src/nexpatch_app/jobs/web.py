@@ -20,14 +20,17 @@ DISMISS_PATH = "/_kit/jobs/{job_id}/dismiss"
 def mount(app) -> None:  # app: fastapi.FastAPI
     """Add ``POST /_kit/jobs/<id>/dismiss``: a signed-in person dismisses a
     failed job; 303 to the job's page. A second click, or one on a job that
-    did not fail, changes nothing and goes to the same page (N5)."""
-    from nexpatch_app import agent, platform
+    did not fail, changes nothing and goes to the same page (N5). In an app
+    with roles the person needs one that names job_cancel (plan 059)."""
+    from nexpatch_app import agent, platform, roles
     from nexpatch_app.jobs import queue
 
     async def dismiss_route(request: Request, job_id: UUID) -> RedirectResponse:
         user = platform.current_user(request)
         if user is None:
             raise platform.PageError(401)
+        if roles.refuse_person(user, roles.JOB_ACTIONS, DISMISS_PATH):
+            raise platform.PageError(403)
         await platform.read_form(request)  # refuses a post from another site
         if await run_in_threadpool(queue.get, job_id) is None:
             raise platform.PageError(404)
