@@ -83,6 +83,7 @@ A container app's image carries app.toml as labels; apphost reads them.
 | `ai.nexpatch.app.template` | contracts 2 and 3: `page`, `web` or `jobs` (build argument `APP_TEMPLATE`) |
 | `ai.nexpatch.app.tier`, `.review_by`, `.personal`, `.provides` | contract 3 only (`APP_TIER`, `APP_REVIEW_BY`, `APP_PERSONAL`, `APP_PROVIDES`) |
 | `ai.nexpatch.app.look` | contract 3, only with `[look]` (`APP_LOOK`): `artwork=<key>,density=<density>` (plan 051, "The look") |
+| `ai.nexpatch.app.roles` | contract 3, only with `[[role]]` (`APP_ROLES`): the role ids, comma-separated (plan 059, "Roles") |
 | `org.opencontainers.image.revision` | the full commit the image was built from |
 
 `nexpatch-app labels` prints them; `--build-args` and `--docker-args` give the
@@ -117,7 +118,7 @@ from the build arguments `APP_TIER`, `APP_REVIEW_BY`, `APP_PERSONAL`,
 | In the package | What |
 |---|---|
 | `@platform.tool(name, description)` | a function typed `(data: InModel[, call: platform.ToolCall]) -> OutModel` (Pydantic) becomes a tool: listed with its JSON Schemas at `GET /_app/tools`, run at `POST /_app/tools/<name>` (400 on bad input, 404 unknown; `platform.ToolError(message, status)` for other answers) |
-| `platform.ToolCall` | `caller` (`X-NexPatch-Caller`: an app id or `agent:<name>`), `user`, `email` (`X-Forwarded-User`/`-Email`) |
+| `platform.ToolCall` | `caller` (`X-NexPatch-Caller`: an app id or `agent:<name>`), `user`, `email` (`X-Forwarded-User`/`-Email`), `roles` (the agent's, `X-NexPatch-Roles`; see [Roles](#roles-who-may-do-what-plan-059)) |
 | `await platform.call_tool(app, tool, payload, user=None)` | POST `${TOOLS_URL}/tools/<app>/<tool>` through the relay with the app's relay token (`TOOLS_API_KEY_FILE`, which apphost gives an app with a grant `uses`; else `AGENTS_API_KEY_FILE`); the grant is `uses = ["<app>:<tool>"]` in site.toml; raises `platform.ToolError` with the status |
 | `platform.data_export(fn)`, `platform.data_delete(fn)` | `fn(email)` returns the person's records (a list of dicts) or how many were deleted (an int); served at `GET /_app/data/export?user=` and `POST /_app/data/delete?user=` when `personal = true` |
 
@@ -292,6 +293,53 @@ installed (NexPatch/infra `stacks/agenticos`, done there):
 ```bash
 uv pip install --system "nexpatch-app[web] @ https://github.com/NexPatch/app-kit/releases/download/v1.0.0/nexpatch_app-1.0.0-py3-none-any.whl"
 ```
+
+## Roles: who may do what (plan 059)
+
+An app that lets not everybody do everything declares its roles in app.toml;
+who has them is granted in site.toml. Optional; the rules are in
+[CONTRACT.md, "Roles"](contract/CONTRACT.md#roles).
+
+```toml
+[[role]]
+id = "maker"
+title = { de = "Macht Beiträge", en = "Makes posts" }
+description = { de = "Erstellt und ändert Beiträge", en = "Creates and changes posts" }
+tools = ["make_post", "job_cancel"]   # every [[provides]] tool is named by a role
+
+[[role]]
+id = "approver"
+title = { de = "Gibt frei", en = "Approves" }
+description = { de = "Gibt Beiträge frei", en = "Approves posts" }
+includes = ["maker"]
+people_only = true                    # no agent ever gets it
+```
+
+| In the package | What |
+|---|---|
+| `platform.require_role("approver")` | a FastAPI dependency returning the `User`: 401 without sign-in, 403 without the role; in `log` mode it logs and lets through |
+| `platform.may(user, "approver")` | show or hide a button; every template has it: `{% if may(user, "approver") %}`. True in `log` mode. It protects nothing: the route needs `require_role` |
+| `platform.roles_of(user)` | the person's roles, includes expanded; the truth in both modes |
+| `ToolCall.roles` | the calling agent's roles. The kit has already refused a tool none of them names |
+
+```python
+@app.post("/posts/{id}/approve")
+def approve(id: int, user: platform.User = Depends(platform.require_role("approver"))): ...
+```
+
+A misspelt role is an error where the route is declared. The Dockerfile takes
+`APP_ROLES` in both `ARG` lines and sets the label
+`ai.nexpatch.app.roles="$APP_ROLES"`. Without `NEXPATCH_ACCESS` nobody has a
+role, so a **local run** sets it:
+
+```bash
+NEXPATCH_ACCESS='{"people":"enforce","agents":"enforce","access":[{"role":"approver","groups":["staff"]}]}'
+```
+
+In tests, the fixture `access` gives every role a group of its own:
+`access.person("approver")` and `access.person()` are the headers of a person
+with and without the role, `access.agent("maker")` those of an agent's tool
+call, `access.set(people="log")` changes the mode.
 
 ## The agent's face (plan 049)
 
@@ -496,13 +544,14 @@ run a question end to end: `panel.ask(...)`, then
 | `platform` | `setup(app)` (`/_app/health/live`, `/_app/health/ready`, `/_app/metrics`, a contract 1 app's health path, `/.well-known/nexpatch-app`, contract 3's `/_app/tools` and `/_app/data/`, `/_kit/`, `/_brand/`, security headers, request metrics, request id, JSON logs); `add_check`, `metrics`; the signed-in person from the gate; database, volume, model relay, AgenticOS agents through the relay; `tool`, `call_tool`, `data_export`, `data_delete`; forms | `[web]` |
 | `tools` | what `platform` re-exports for contract 3's tools and data endpoints | `[web]` |
 | `agent` | what `platform` re-exports for the agent's face (plan 049): state, guide, reserved and job tools | `[web]` |
+| `roles` | the rules behind `platform`'s `roles_of`, `require_role` and `may` (plan 059) | standard library |
 | `views` | the views at `/_app/views/` (plan 049); `viewcheck` holds their rules (standard library) | `[web]` |
 | `crypto` | what `platform` re-exports to encrypt the app's own files with the data key (`DATA_KEY_FILE`): `encrypt`, `decrypt`, `write_encrypted`, `read_encrypted`; see [Encrypt the app's files](#encrypt-the-apps-files) | `[crypto]` |
 | `telemetry` | what `platform` re-exports for health, metrics and logs | `[web]` |
 | `db` | the app's SQL migrations, in order, once each | psycopg (the app's) |
 | `design` | `templates(dir)` with `nexpatch/base.html`; `bundle()` for static pages | `[web]` for `templates` |
 | `send` | the send button's link format (`send.js` is the button) | standard library |
-| `testing` | pytest fixtures: `signed_in`, `database_url`, `model_env`, a clean environment | pytest |
+| `testing` | pytest fixtures: `signed_in`, `access`, `database_url`, `model_env`, a clean environment | pytest |
 | `briefing` | briefing apps (infra plan 031): `week.toml`, the agents' answers as cards, the Today page; see [Briefing apps](#briefing-apps) | `[web]` for `mount`, psycopg for `PostgresStore` |
 | `cli` | `nexpatch-app` | standard library |
 
