@@ -83,6 +83,41 @@ PANEL_V3 = AGENT_V3 | {
 LOOK_V3 = CONTAINER_V3 | {"look": {"artwork": "flock", "density": "compact"}}
 
 
+def role(role_id, **more):
+    text = {"de": role_id, "en": role_id}
+    return {"id": role_id, "title": text, "description": text} | more
+
+
+# Plan 059: the app's roles.
+ROLES_V3 = AGENT_V3 | {
+    "role": [
+        {
+            "id": "reader",
+            "title": {"de": "Liest", "en": "Reads"},
+            "description": {"de": "Sieht Beiträge", "en": "Sees posts"},
+            "tools": ["list_posts"],
+        },
+        {
+            "id": "maker",
+            "title": {"de": "Macht Beiträge", "en": "Makes posts"},
+            "description": {"de": "Erstellt Beiträge", "en": "Creates posts"},
+            "includes": ["reader"],
+            "tools": ["make_post", "job_cancel"],
+        },
+        {
+            "id": "approver",
+            "title": {"de": "Gibt frei", "en": "Approves"},
+            "description": {"de": "Gibt Beiträge frei", "en": "Approves posts"},
+            "includes": ["maker"],
+            "tools": ["send_post"],
+            "people_only": True,
+        },
+    ]
+}
+# An app with roles and no tools of its own, to break one rule at a time.
+PLAIN_ROLES = CONTAINER_V3 | {"provides": []}
+
+
 def test_labels():
     cfg = appconfig.parse(CONTAINER)
     assert cfg.labels() == {
@@ -272,6 +307,22 @@ RULES += [
     (LOOK_V3 | {"look": {"artwork": "flock", "colour": "accent"}}, "unknown keys"),
     (STATIC_V3 | {"look": {"artwork": "flock"}}, "only for kind"),
     (CONTAINER_V2 | {"look": {"artwork": "flock"}}, "contract 3's keys"),
+    (PLAIN_ROLES | {"role": "maker"}, "tables"),
+    (PLAIN_ROLES | {"role": [role(f"r{i}") for i in range(7)]}, "at most 6 roles"),
+    (PLAIN_ROLES | {"role": [role("maker", groups=["staff"])]}, "unknown keys"),
+    (PLAIN_ROLES | {"role": [role("Maker")]}, "role: id"),
+    (PLAIN_ROLES | {"role": [role("m")]}, "role: id"),
+    (PLAIN_ROLES | {"role": [role("m" * 33)]}, "role: id"),
+    (PLAIN_ROLES | {"role": [role("maker", title="Maker")]}, "title"),
+    (PLAIN_ROLES | {"role": [role("maker", title={"en": "Maker"})]}, "title"),
+    (PLAIN_ROLES | {"role": [role("maker", title={"de": "a", "en": "x" * 61})]}, "1 to 60"),
+    (PLAIN_ROLES | {"role": [role("maker", description={"de": "a\nb", "en": "a"})]}, "one line"),
+    (PLAIN_ROLES | {"role": [role("maker", description={"de": "x" * 201, "en": "a"})]}, "200"),
+    (PLAIN_ROLES | {"role": [role("maker", includes="reader")]}, "a list of names"),
+    (PLAIN_ROLES | {"role": [role("maker", tools=["job_cancel"] * 2)]}, "each one once"),
+    (PLAIN_ROLES | {"role": [role("maker", people_only="yes")]}, "true or false"),
+    (STATIC_V3 | {"role": [role("maker")]}, "only for kind"),
+    (CONTAINER_V2 | {"role": [role("maker")]}, "contract 3's keys"),
 ]
 
 V3_KIT_ONLY = [
@@ -294,6 +345,27 @@ V3_KIT_ONLY = [
         AGENT_V3 | {"views": [{"name": "job", "layout": "job"}, {"name": "job", "layout": "card"}]},
         "more than once",
     ),
+    (PLAIN_ROLES | {"role": [role("maker"), role("maker")]}, "more than once"),
+    (PLAIN_ROLES | {"role": [role("maker", includes=["reader"])]}, "not roles of this app"),
+    (PLAIN_ROLES | {"role": [role("maker", tools=["make_post"])]}, "neither in"),
+    (PLAIN_ROLES | {"role": [role("maker", tools=["state"])]}, "open to every role"),
+    (PLAIN_ROLES | {"role": [role("maker", includes=["maker"])]}, "maker -> maker"),
+    (
+        PLAIN_ROLES
+        | {
+            "role": [
+                role("aa", includes=["bb"]),
+                role("bb", includes=["cc"]),
+                role("cc", includes=["aa"]),
+            ]
+        },
+        "aa -> bb -> cc -> aa",
+    ),
+    (
+        PLAIN_ROLES | {"role": [role("lead", includes=["boss"]), role("boss", people_only=True)]},
+        "people_only = true here too",
+    ),
+    (CONTAINER_V3 | {"role": [role("maker")]}, r"named by no \[\[role\]\]"),
 ]
 
 

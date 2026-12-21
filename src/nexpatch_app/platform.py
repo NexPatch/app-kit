@@ -11,6 +11,7 @@ Use these helpers instead of reading either directly.
 | ``metrics.counter/gauge/histogram(...)``, ``metrics.jobs()`` | – | the app's own ``app_*`` metrics; the jobs template's |
 | ``request_id()`` | – | the current request's ``X-Request-Id`` |
 | ``current_user(request)`` | – | ``X-Auth-Request-User``, ``-Email``, ``-Groups`` |
+| ``roles_of(user)``, ``require_role("approver")``, ``may(user, "approver")`` | ``[[role]]`` (plan 059) | the person's groups and ``NEXPATCH_ACCESS`` (``nexpatch_app.roles``) |
 | ``database_url()``, ``connect()`` | ``database`` | the file ``DATABASE_URL_FILE`` names |
 | ``data_dir()`` | ``volume`` | ``DATA_DIR`` |
 | ``encrypt(data)``, ``decrypt(token)``, ``write_encrypted(path, data)``, ``read_encrypted(path)`` | ``volume``, the ``crypto`` extra | ``DATA_KEY_FILE`` (``nexpatch_app.crypto``) |
@@ -39,7 +40,7 @@ import logging
 import os
 import tempfile
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -52,6 +53,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from nexpatch_app import config as appconfig
+from nexpatch_app import roles as _roles
 from nexpatch_app import telemetry
 from nexpatch_app import tools as _tools
 from nexpatch_app.agent import (
@@ -132,6 +134,7 @@ __all__ = [
     "job_result",
     "job_tool",
     "lead_agent",
+    "may",
     "read_encrypted",
     "write_encrypted",
     "heartbeat_check",
@@ -139,6 +142,8 @@ __all__ = [
     "nav_children",
     "remove_check",
     "request_id",
+    "require_role",
+    "roles_of",
     "State",
     "state",
     "state_extra",
@@ -239,6 +244,8 @@ def setup(
     - with ``database`` in ``needs``, ``POST /_kit/jobs/<id>/dismiss``: a
       person dismisses a failed job, which then waits for nobody
       (``nexpatch_app.jobs.web``);
+    - with ``[[role]]`` (plan 059) ``GET /_app/roles``, and the kit refuses an
+      agent a tool none of its roles names (``nexpatch_app.roles``);
     - the design kit's files under ``/_kit/`` (``design.templates()`` links them);
     - the fallback brand under ``/_brand/`` (tokens.css, logos), generated from
       NexPatch's brand: in production apphost answers ``/_brand/`` with the
@@ -256,6 +263,7 @@ def setup(
     Call it once, right after ``app = FastAPI(...)``; ``config`` defaults to app.toml.
     """
     config = config or appconfig.load()
+    _roles.start(config)
     info = about(config)
     metrics.set_info(info["version"], info["revision"], config.contract, config.template)
     readiness = telemetry.Readiness(lambda: about(config), need_checks, metrics)
@@ -545,6 +553,56 @@ def require_user(request: Request) -> User:
     if user is None:
         raise HTTPException(status_code=401, detail="Sign-in required")
     return user
+
+
+# --- what they may do (plan 059) -----------------------------------------------
+
+
+def roles_of(user: User | None) -> frozenset[str]:
+    """The person's roles in this app, from their groups and what site.toml
+    grants (``NEXPATCH_ACCESS``), with the roles those include. Empty for
+    nobody and in an app without ``[[role]]``. The truth also in ``log`` mode:
+    use ``may`` or ``require_role`` to decide."""
+    return _roles.of_groups(_roles.declared(), user.groups if user is not None else ())
+
+
+def may(user: User | None, role: str) -> bool:
+    """Whether the person has the role, to show or hide a button (every
+    template has it: ``{% if may(user, "approver") %}``). True in ``log``
+    mode. It protects nothing: the route behind the button needs
+    ``require_role``. A role app.toml does not have is an error."""
+    config = _roles.known(role)
+    return role in roles_of(user) or _roles.access(config).people == _roles.LOG
+
+
+def require_role(role: str) -> Callable[[Request], User]:
+    """A FastAPI dependency that lets only people with the role in::
+
+        @app.post("/posts/{id}/approve")
+        def approve(id: int, user: User = Depends(platform.require_role("approver"))):
+            ...
+
+    401 when nobody is signed in, 403 without the role; in ``log`` mode it
+    logs who would be refused and lets them through. A role app.toml does not
+    have is an error where the route is declared."""
+    _roles.known(role)
+
+    def signed_in_with_role(request: Request) -> User:
+        user = require_user(request)
+        if role in roles_of(user):
+            return user
+        refused = _roles.access(_roles.declared()).people == _roles.ENFORCE
+        _roles.log_decision(
+            refused,
+            who=_roles.who_of(user.name, user.email),
+            role=role,
+            path=telemetry.route_of(request.scope),
+        )
+        if refused:
+            raise HTTPException(status_code=403, detail=f"This needs the role {role!r}")
+        return user
+
+    return signed_in_with_role
 
 
 # --- environment -------------------------------------------------------------

@@ -56,6 +56,7 @@ from pydantic import BaseModel, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from nexpatch_app import config as appconfig
+from nexpatch_app import roles as _roles
 
 log = logging.getLogger("nexpatch_app.tools")
 
@@ -67,6 +68,9 @@ BODY_LIMIT = 1024 * 1024
 CALLER_HEADER = "X-NexPatch-Caller"
 USER_HEADER = "X-Forwarded-User"
 EMAIL_HEADER = "X-Forwarded-Email"
+# The agent's roles in this app, includes expanded (plan 059); the relay sets
+# it and removes one a caller sent.
+ROLES_HEADER = "X-NexPatch-Roles"
 # The relay token: TOOLS_API_KEY_FILE, which apphost gives an app with a grant
 # `uses`; else the agents' or the model's file (the same relay). The first set.
 TOKEN_FILES = ("TOOLS_API_KEY_FILE", "AGENTS_API_KEY_FILE", "LLM_API_KEY_FILE")
@@ -89,12 +93,15 @@ class ToolCall:
     """Who called a tool, as the relay tells the app.
 
     ``caller`` is the calling app's id or ``agent:<name>``; ``user`` and
-    ``email`` are the person the caller acts for, if any (else "").
+    ``email`` are the person the caller acts for, if any (else ""). ``roles``
+    are the calling agent's roles in this app, includes expanded (plan 059);
+    empty for another app, whose grant is the tool itself.
     """
 
     caller: str
     user: str
     email: str
+    roles: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -313,14 +320,19 @@ def mount(app: FastAPI, config: appconfig.AppConfig) -> None:
             raw = json.loads(body or b"{}")
         except ValueError:
             return _error(400, "the input is not JSON")
+        caller = request.headers.get(CALLER_HEADER, "")
+        mine = _roles.of_call(config, caller, request.headers.get(ROLES_HEADER, ""))
+        if _roles.refuse_tool(config, name, caller, mine, f"{TOOLS_PATH}/{name}"):
+            return _error(403, f"no role of the caller may use the tool {name!r}")
         try:
             data = found.input_model.model_validate(raw)
         except ValidationError as e:
             return _error(400, _validation_text(e))
         call = ToolCall(
-            caller=request.headers.get(CALLER_HEADER, ""),
+            caller=caller,
             user=request.headers.get(USER_HEADER, ""),
             email=request.headers.get(EMAIL_HEADER, ""),
+            roles=mine,
         )
         kwargs = {found.call_param: call} if found.call_param else {}
         if found.starts_job:
@@ -356,6 +368,15 @@ def mount(app: FastAPI, config: appconfig.AppConfig) -> None:
             )
 
     app.add_api_route(TOOLS_PATH, list_tools, methods=["GET"], include_in_schema=False)
+    if config.roles:
+
+        async def list_roles() -> dict[str, Any]:
+            """What each role may do (plan 059); apphost reads it at deploy."""
+            return config.describe_roles()
+
+        app.add_api_route(
+            appconfig.ROLES_PATH, list_roles, methods=["GET"], include_in_schema=False
+        )
     app.add_api_route(TOOLS_PATH + "/{name}", run_tool, methods=["POST"], include_in_schema=False)
     # Plan 054 (D382): the file handoff; 404 unless the app offers it.
     from nexpatch_app import handoff

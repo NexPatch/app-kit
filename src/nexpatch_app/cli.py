@@ -73,9 +73,9 @@ MANIFEST_DEFAULT_CONTRACT = 2
 PAGES_FILE = "pages.toml"
 # The agent's face in pages.toml: a later layer that names one replaces the
 # earlier layer's whole table or list; an empty one (`views = []`) removes it.
-# [look] (plan 051) is taken the same way.
+# [look] (plan 051) and [[role]] (plan 059) are taken the same way.
 FACE_KEYS = ("agent", "views", "provides")
-LAYER_KEYS = (*FACE_KEYS, "look")
+LAYER_KEYS = (*FACE_KEYS, "look", "role")
 
 
 def today() -> dt.date:
@@ -166,7 +166,7 @@ def _toml_list(values: tuple[str, ...]) -> str:
 
 
 def _v3_tables(cfg: appconfig.AppConfig) -> list[str]:
-    """Contract 3's tables: the tools the app provides, then [data]."""
+    """Contract 3's tables: the tools the app provides, its roles, then [data]."""
     lines = [""]
     if cfg.kind == "container":
         for tool in cfg.provides:
@@ -192,6 +192,7 @@ def _v3_tables(cfg: appconfig.AppConfig) -> list[str]:
                 '# effect = "read"   # read, change or outside (plan 049): outside waits for a person',
                 "",
             ]
+        lines += _role_tables(cfg)
     data = cfg.data or appconfig.DataRules()
     lines += [
         "# What the app keeps (D258). personal = true: it stores personal data, and",
@@ -208,6 +209,32 @@ def _v3_tables(cfg: appconfig.AppConfig) -> list[str]:
         lines += _agent_tables(cfg)
         lines += _look_table(cfg)
         lines += _pages_tables(cfg)
+    return lines
+
+
+def _role_tables(cfg: appconfig.AppConfig) -> list[str]:
+    """[[role]] (plan 059, D427), when the app has roles."""
+    if not cfg.roles:
+        return []
+    lines = [
+        "# The app's roles (plan 059): what each may do. Who has a role is granted in",
+        "# site.toml ([[apps.app.access]]). includes: roles whose rights it has too;",
+        "# tools: names of [[provides]], or the kit's job_cancel; people_only: no agent",
+        "# ever gets it.",
+    ]
+    for role in cfg.roles:
+        lines += ["[[role]]", f"id = {_toml_string(role.id)}"]
+        for key in ("title", "description"):
+            text = getattr(role, key)
+            lines.append(
+                f"{key} = {{ de = {_toml_string(text.de)}, en = {_toml_string(text.en)} }}"
+            )
+        for key in ("includes", "tools"):
+            if getattr(role, key):
+                lines.append(f"{key} = {_toml_list(getattr(role, key))}")
+        if role.people_only:
+            lines.append("people_only = true")
+        lines.append("")
     return lines
 
 
@@ -407,8 +434,8 @@ def template_pages(
     (``pages.toml`` in each, in order): a later page with the same path
     replaces an earlier one, groups are kept in order of first mention. Also
     the agent's face (plan 049): ``[agent]``, ``[[views]]`` and
-    ``[[provides]]``, and ``[look]`` (plan 051), each taken whole from the
-    last layer that names it."""
+    ``[[provides]]``, ``[look]`` (plan 051) and ``[[role]]`` (plan 059), each
+    taken whole from the last layer that names it."""
     folders = list(manifest.templates[template].layers)
     folders += [o.path for n, o in manifest.overlays.items() if n in overlays]
     pages: dict[str, dict] = {}
@@ -1056,6 +1083,8 @@ def check_folder(folder: Path, site_apps: list[dict] | None = None) -> tuple[lis
             about += f", agent {face}, views {list(cfg.view_names)}"
         if cfg.look:
             about += f", look {cfg.look.label}"
+        if cfg.roles:
+            about += f", roles {list(cfg.role_ids)}"
     notes = [about, *warnings]
     if site_apps is not None:
         more, extra = _check_site(cfg, site_apps)
@@ -1320,9 +1349,24 @@ def _v3_live_problems(base: str, cfg: appconfig.AppConfig | None, about: dict | 
                     f"{path}/{served[0]}: a body that is not JSON got {status}, not 400"
                 )
 
+    if cfg is not None and cfg.roles:
+        problems += _roles_live_problems(base, cfg)
     if personal:
         problems += _data_live_problems(base, app_id)
     problems += _agent_live_problems(base, cfg, app_id, reserved)
+    return problems
+
+
+def _roles_live_problems(base: str, cfg: appconfig.AppConfig) -> list[str]:
+    """Plan 059: /_app/roles says what app.toml's [[role]] says."""
+    problems: list[str] = []
+    path = appconfig.ROLES_PATH
+    status, _, body = _live_get(base + path)
+    if status != 200:
+        return [f"{path}: answered {status or body.decode()}, not 200 (the app has [[role]])"]
+    served = _json_of(problems, path, body)
+    if not problems and served != cfg.describe_roles():
+        problems.append(f"{path}: differs from app.toml's [[role]] {list(cfg.role_ids)}")
     return problems
 
 

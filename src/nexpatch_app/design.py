@@ -292,6 +292,12 @@ class NavGroup:
     items: tuple[NavItem, ...]
 
 
+def _may(user, role: str) -> bool:
+    from nexpatch_app import platform
+
+    return platform.may(user, role)
+
+
 def templates(directory: Path | str, app_words=None) -> Jinja2Templates:
     """Jinja2 templates from the app's ``directory``, with the kit's
     ``nexpatch/base.html`` and parts (``nexpatch/ui.html``) next to them.
@@ -323,6 +329,8 @@ def templates(directory: Path | str, app_words=None) -> Jinja2Templates:
     menu = apps_menu()
     # apps_menu(user): the person's part of the menu (base.html before plan 045).
     result.env.globals["apps_menu"] = lambda user: menu_for(menu, user)
+    # may(user, "approver") (plan 059): show a button only to those who may.
+    result.env.globals["may"] = _may
     pages.install(result, app_words)
     # The frame (plan 045): shell_context(), shell_page() and page_title() for
     # base.html, the side bar from app.toml's [[pages]].
