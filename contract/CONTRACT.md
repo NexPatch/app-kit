@@ -793,6 +793,12 @@ themselves. `check` warns when nobody may use the window or act on a job. The
 app's own routes behind Cancel and Start again (`cancel_url`, `retry_url`)
 need the app's own `require_role`.
 
+**`check --live`** calls the tools of an app with roles as an agent with the
+first role that is not `people_only`, and once without a role: that must be
+403. With agents on `log` it is let through, which the check only notes; it is
+an error when `NEXPATCH_ACCESS` is set for the check too, with the value the
+app has, and says `enforce`.
+
 **The log line** of a refusal, or of what `log` let through, has these keys;
 `who` is the username or `agent:<name>`, never an address, and `path` the
 route's pattern:

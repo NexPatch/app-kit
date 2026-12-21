@@ -22,7 +22,7 @@ from nexpatch_app import agent as face
 from nexpatch_app import cli, design, jobs, pages, panel, platform, roles, telemetry
 from nexpatch_app import config as appconfig
 from nexpatch_app.jobs import queue
-from tests.test_config import AGENT_V3, CONTAINER_V3, ROLES_V3
+from tests.test_config import AGENT_V3, CONTAINER_V3, ROLES_V3, role
 from tests.test_contract_v3 import _serve, _write_app
 
 CFG = appconfig.parse(ROLES_V3)
@@ -160,6 +160,85 @@ def test_check_live_compares_the_roles(monkeypatch):
         {**ROLES_V3, "role": [*ROLES_V3["role"], ROLES_V3["role"][0] | {"id": "x1"}]}
     )
     assert "differs from app.toml" in cli._roles_live_problems("http://app.test:8000", other)[0]
+
+
+@pytest.fixture
+def live(monkeypatch, hooks, access):
+    """A running app with roles for `check --live`: serve(data) -> its config."""
+    platform.state(lambda: {"summary": "Fine"})
+    platform.metrics.jobs()
+
+    def serve(data):
+        data = {**data, "agent": {"state": True}, "views": [], "data": {"personal": False}}
+        data["provides"] = [{"name": n, "description": "A tool"} for n in ("make", "look")]
+        for name in ("make", "look"):
+
+            def run(data: In, call: platform.ToolCall) -> Out:
+                raise AssertionError("check --live never runs an app's tool")
+
+            platform.tool(name, "A tool")(run)
+        cfg = appconfig.parse(data)
+        monkeypatch.setattr(roles, "_config", cfg)
+        access.set()  # every role of this app, agents on enforce
+        app = FastAPI()
+        platform.setup(app, config=cfg, log_json=False)
+        _serve(monkeypatch, app)
+        return cfg
+
+    return serve
+
+
+LIVE_ROLES = [
+    role("boss", people_only=True, includes=["maker"]),
+    role("maker", includes=["looker"], tools=["make"]),
+    role("looker", tools=["look"]),
+]
+LIVE = "http://app.test:8000"
+
+
+def test_check_live_calls_the_tools_as_an_agent_with_a_role(live, access):
+    cfg = live(ROLES_V3 | {"role": LIVE_ROLES})
+    assert cli._agent_headers(cfg.describe_roles()["roles"]) == {
+        "X-NexPatch-Caller": "agent:nexpatch-app-check",
+        "X-NexPatch-Roles": "looker,maker",  # the first an agent may have, expanded
+    }
+    for known in (cfg, None):  # with app.toml, and from /_app/roles
+        assert cli.check_live(LIVE, known) == []
+        assert cli.check_live_access(LIVE, known) == ([], [])
+
+
+def test_check_live_with_roles_only_for_people(live, access):
+    only = [role("boss", people_only=True, tools=["make", "look"])]
+    cfg = live(ROLES_V3 | {"role": only})
+    assert cli.check_live(LIVE, cfg) == [] and cli.check_live_access(LIVE, cfg) == ([], [])
+
+
+def test_check_live_finds_tools_open_without_a_role(live, access, monkeypatch):
+    cfg = live(ROLES_V3 | {"role": LIVE_ROLES})
+    access.set(agents="log")
+    assert cli.check_live(LIVE, cfg) == []
+    # The app is on log and the check knows it, or was not told: a note.
+    for told in (True, False):
+        if not told:
+            monkeypatch.delenv("NEXPATCH_ACCESS")
+            monkeypatch.setattr(roles, "refuse_tool", lambda *a: False)
+        problems, (note,) = cli.check_live_access(LIVE, cfg)
+        assert problems == [] and "['make', 'look', 'state']" in note
+    # Told that agents are on enforce: a problem.
+    access.set()
+    (problem,), notes = cli.check_live_access(LIVE, cfg)
+    assert "says agents enforce" in problem and notes == []
+
+
+def test_check_live_of_an_app_without_roles_sends_no_role(live, monkeypatch):
+    cfg = live(PLAIN)
+    sent = []
+    post = cli._live_post
+    monkeypatch.setattr(
+        cli, "_live_post", lambda url, body, headers=None: sent.append(headers) or post(url, body)
+    )
+    assert cli.check_live(LIVE, cfg) == [] and cli.check_live_access(LIVE, cfg) == ([], [])
+    assert set(sent) == {None}
 
 
 # --- an app without roles is as before (D433) --------------------------------------

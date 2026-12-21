@@ -358,6 +358,9 @@ role, so a **local run** sets it:
 NEXPATCH_ACCESS='{"people":"enforce","agents":"enforce","access":[{"role":"approver","groups":["staff"]}]}'
 ```
 
+`nexpatch-app check --live` with the same variable set also checks that an
+agent without a role is refused every tool.
+
 In tests, the fixture `access` gives every role a group of its own:
 `access.person("approver")` and `access.person()` are the headers of a person
 with and without the role, `access.agent("maker")` those of an agent's tool

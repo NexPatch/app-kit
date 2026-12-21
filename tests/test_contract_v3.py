@@ -312,15 +312,17 @@ def _serve(monkeypatch, app: FastAPI) -> list[tuple[str, str]]:
     client = TestClient(app, raise_server_exceptions=False)
     calls = []
 
-    def request(method, url, body=None):
+    def request(method, url, body=None, headers=None):
         assert url.startswith("http://app.test:8000/")
         path = url.removeprefix("http://app.test:8000")
         calls.append((method, path))
-        response = client.request(method, path, content=body)
+        response = client.request(method, path, content=body, headers=headers)
         return response.status_code, response.headers.get("content-type", ""), response.content
 
     monkeypatch.setattr(cli, "_live_get", lambda url: request("GET", url))
-    monkeypatch.setattr(cli, "_live_post", lambda url, body: request("POST", url, body))
+    monkeypatch.setattr(
+        cli, "_live_post", lambda url, body, headers=None: request("POST", url, body, headers)
+    )
     return calls
 
 
