@@ -28,8 +28,6 @@
   --kit-wash: color-mix(in srgb, var(--np-fg) 5%, transparent);
   --kit-wash-strong: color-mix(in srgb, var(--np-fg) 9%, transparent);
   --kit-gap: clamp(28px, 3vw, 48px);
-  /* The lead agent's panel when docked at the right (2026-12-20). */
-  --kit-dock: 420px;
   --kit-pad: clamp(20px, 2.2vw, 32px);
 }
 /* Dark: the light edge is the text colour, the depth the page colour (the
