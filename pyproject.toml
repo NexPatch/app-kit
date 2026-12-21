@@ -1,6 +1,6 @@
 [project]
 name = "nexpatch-app"
-version = "1.26.1"
+version = "1.27.0"
 description = "Contract, bootstrap package and design kit of every NexPatch app (infra plan 030)"
 readme = "README.md"
 license = "LicenseRef-NexPatch-Proprietary"

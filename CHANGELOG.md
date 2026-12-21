@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.0](https://github.com/NexPatch/app-kit/compare/v1.26.1...v1.27.0) (2026-12-21)
+
+
+### Neue Funktionen
+
+* **roles:** an app declares its roles, the kit says who has them (plan 059) ([#184](https://github.com/NexPatch/app-kit/issues/184)) ([dd32989](https://github.com/NexPatch/app-kit/commit/dd32989ce48b5fb1af6a8405315e42cacf98d641))
+
 ## [1.26.1](https://github.com/NexPatch/app-kit/compare/v1.26.0...v1.26.1) (2026-12-20)
 
 
