@@ -22,6 +22,9 @@
     plan 057). An app may still fill the blocks panel and panel_bar itself. -#}
 {% extends "nexpatch/layouts/workspace.html" %}
 {% from "nexpatch/ui.html" import state_badge, step_badge with context %}
+{#- Cancel, Start again and Dismiss: for a signed-in person, in an app with
+    roles one whose role names job_cancel (plan 059). -#}
+{%- set may_act = may_act_on_jobs(user) %}
 {%- set working = job.state in ("queued", "running") %}
 {%- set heading = job_title or say.job %}
 {% block title %}{{ heading }} · {{ app_title or app_name }}{% endblock %}
@@ -49,7 +52,7 @@
       {{- say.job_running_note }}</p>
     {% if job.cancel_requested_at %}
       <p class="muted">{{ say.job_stopping_note }}</p>
-    {% elif cancel_url and user %}
+    {% elif cancel_url and may_act %}
       <form method="post" action="{{ cancel_url }}" data-np-busy>
         <button type="submit" class="secondary" data-np-busy-label="{{ say.cancelling }}">{{ say.cancel_job }}</button>
       </form>
@@ -63,7 +66,7 @@
   {% elif job.state == "failed" %}
     <div class="card np-job-failed">
       <p class="error">{{ say[job.failure] if job.failure and job.failure in say else say.job_failed_text }}</p>
-      {% if user %}
+      {% if may_act %}
         <div class="np-actions">
           <form method="post" action="{{ retry_url or ('/jobs/' ~ job.id ~ '/retry') }}" data-np-busy>
             <button type="submit" data-np-busy-label="{{ say.starting }}">{{ say.retry }}</button>
@@ -78,7 +81,7 @@
       {% endif %}
       {%- if job.dismissed_at %}
       <p class="muted small">{{ say.job_dismissed_text.format(who=job.dismissed_by | who, when=job.dismissed_at | when) }}</p>
-      {%- elif user %}
+      {%- elif may_act %}
       <p class="muted small" id="np-job-dismiss-hint">{{ say.job_dismiss_hint }}</p>
       {%- endif %}
     </div>

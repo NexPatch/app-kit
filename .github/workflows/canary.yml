@@ -279,6 +279,21 @@ jobs:
           if [ -n "$NEED_AGENTS" ]; then
             args+=(-e AGENTS_URL=http://127.0.0.1:9/agents -e AGENTS_API_KEY_FILE=/run/apphost/relay_key)
           fi
+          # Plan 059: an app with [[role]] gets who has them, as from apphost.
+          access=$(python3 - "$APP/app.toml" <<'PY'
+          import json, sys, tomllib
+          roles = tomllib.load(open(sys.argv[1], "rb")).get("role", [])
+          if roles:
+              print(json.dumps({"people": "enforce", "agents": "enforce", "access": [
+                  {"role": r["id"], "groups": ["staff"], "agents": [], "alone": False} for r in roles
+              ]}))
+          PY
+          )
+          if [ -n "$access" ]; then
+            args+=(-e "NEXPATCH_ACCESS=$access")
+            # check --live below reads it too: agents without a role are refused.
+            echo "NEXPATCH_ACCESS=$access" >> "$GITHUB_ENV"
+          fi
           chmod 644 "$secrets"/*
           docker run -d --name app --network host --read-only --tmpfs /tmp \
             --cap-drop ALL --security-opt no-new-privileges \
@@ -315,7 +330,8 @@ jobs:
           if [ -d frontend ] && grep -q "front_end(" app/main.py; then paths+=(/ui/); fi
           for path in "${paths[@]}"; do
             page=$(curl -fsS -H 'Accept: text/html' -H 'X-Auth-Request-User: canary' \
-              -H 'X-Auth-Request-Email: canary@example.invalid' "http://127.0.0.1:$PORT$path")
+              -H 'X-Auth-Request-Email: canary@example.invalid' \
+              -H 'X-Auth-Request-Groups: staff' "http://127.0.0.1:$PORT$path")
             # The bar's opening tag only: shell_version 2 adds attributes to it.
             for part in '<header class="np-bar"' '<footer class="np-foot">'; do
               if ! grep -qF "$part" <<<"$page"; then

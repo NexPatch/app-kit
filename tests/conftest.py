@@ -40,6 +40,14 @@ def no_app_tools():
 
 
 @pytest.fixture(autouse=True)
+def no_app_roles(monkeypatch):
+    """The app.toml platform.setup remembers for the roles stays within its test."""
+    from nexpatch_app import roles
+
+    monkeypatch.setattr(roles, "_config", None)
+
+
+@pytest.fixture(autouse=True)
 def no_nav_children():
     """Side bar children registered in a test stay within it (plan 045)."""
     from nexpatch_app import frame

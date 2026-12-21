@@ -45,7 +45,7 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 
-from nexpatch_app import __version__, design, uxcheck, viewcheck
+from nexpatch_app import __version__, design, roles, uxcheck, viewcheck
 from nexpatch_app import config as appconfig
 
 BINARY_SUFFIXES = {".woff2", ".woff", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".pdf"}
@@ -73,9 +73,9 @@ MANIFEST_DEFAULT_CONTRACT = 2
 PAGES_FILE = "pages.toml"
 # The agent's face in pages.toml: a later layer that names one replaces the
 # earlier layer's whole table or list; an empty one (`views = []`) removes it.
-# [look] (plan 051) is taken the same way.
+# [look] (plan 051) and [[role]] (plan 059) are taken the same way.
 FACE_KEYS = ("agent", "views", "provides")
-LAYER_KEYS = (*FACE_KEYS, "look")
+LAYER_KEYS = (*FACE_KEYS, "look", "role")
 
 
 def today() -> dt.date:
@@ -166,7 +166,7 @@ def _toml_list(values: tuple[str, ...]) -> str:
 
 
 def _v3_tables(cfg: appconfig.AppConfig) -> list[str]:
-    """Contract 3's tables: the tools the app provides, then [data]."""
+    """Contract 3's tables: the tools the app provides, its roles, then [data]."""
     lines = [""]
     if cfg.kind == "container":
         for tool in cfg.provides:
@@ -192,6 +192,7 @@ def _v3_tables(cfg: appconfig.AppConfig) -> list[str]:
                 '# effect = "read"   # read, change or outside (plan 049): outside waits for a person',
                 "",
             ]
+        lines += _role_tables(cfg)
     data = cfg.data or appconfig.DataRules()
     lines += [
         "# What the app keeps (D258). personal = true: it stores personal data, and",
@@ -208,6 +209,32 @@ def _v3_tables(cfg: appconfig.AppConfig) -> list[str]:
         lines += _agent_tables(cfg)
         lines += _look_table(cfg)
         lines += _pages_tables(cfg)
+    return lines
+
+
+def _role_tables(cfg: appconfig.AppConfig) -> list[str]:
+    """[[role]] (plan 059, D427), when the app has roles."""
+    if not cfg.roles:
+        return []
+    lines = [
+        "# The app's roles (plan 059): what each may do. Who has a role is granted in",
+        "# site.toml ([[apps.app.access]]). includes: roles whose rights it has too;",
+        "# tools: names of [[provides]], or the kit's job_cancel; people_only: no agent",
+        "# ever gets it.",
+    ]
+    for role in cfg.roles:
+        lines += ["[[role]]", f"id = {_toml_string(role.id)}"]
+        for key in ("title", "description"):
+            text = getattr(role, key)
+            lines.append(
+                f"{key} = {{ de = {_toml_string(text.de)}, en = {_toml_string(text.en)} }}"
+            )
+        for key in ("includes", "tools"):
+            if getattr(role, key):
+                lines.append(f"{key} = {_toml_list(getattr(role, key))}")
+        if role.people_only:
+            lines.append("people_only = true")
+        lines.append("")
     return lines
 
 
@@ -254,6 +281,8 @@ def _agent_tables(cfg: appconfig.AppConfig) -> list[str]:
             lines.append("panel = true")
         if cfg.agent.window is not None:
             lines.append(f"window = {'true' if cfg.agent.window else 'false'}")
+        if cfg.agent.role:
+            lines.append(f"role = {_toml_string(cfg.agent.role)}")
         for tile in cfg.agent.start:
             lines += ["", "[[agent.start]]", f"label = {_toml_string(tile.label)}"]
             lines.append(f"ask = {_toml_string(tile.ask)}")
@@ -407,8 +436,8 @@ def template_pages(
     (``pages.toml`` in each, in order): a later page with the same path
     replaces an earlier one, groups are kept in order of first mention. Also
     the agent's face (plan 049): ``[agent]``, ``[[views]]`` and
-    ``[[provides]]``, and ``[look]`` (plan 051), each taken whole from the
-    last layer that names it."""
+    ``[[provides]]``, ``[look]`` (plan 051) and ``[[role]]`` (plan 059), each
+    taken whole from the last layer that names it."""
     folders = list(manifest.templates[template].layers)
     folders += [o.path for n, o in manifest.overlays.items() if n in overlays]
     pages: dict[str, dict] = {}
@@ -848,6 +877,24 @@ def check_agent(folder: Path, cfg: appconfig.AppConfig) -> tuple[list[str], list
     return problems, warnings
 
 
+def role_warnings(cfg: appconfig.AppConfig) -> list[str]:
+    """What nobody may do in an app with roles because no role says so (plan 059)."""
+    if not cfg.roles:
+        return []
+    found = []
+    if appconfig.window_on(cfg) and "agents" in cfg.needs and not (cfg.agent and cfg.agent.role):
+        found.append(
+            "warning: the app has roles, but [agent] role names none for the agent window: "
+            'nobody gets it. Say who may ask the agent (role = "<id>"), or window = false'
+        )
+    if cfg.template == "jobs" and not any("job_cancel" in r.tools for r in cfg.roles):
+        found.append(
+            "warning: no [[role]] names the tool job_cancel: nobody may cancel, restart or "
+            "dismiss a job on its page"
+        )
+    return found
+
+
 def panel_warnings(cfg: appconfig.AppConfig) -> list[str]:
     """What the agent panel (``[agent] panel = true``, plan 051, D368) needs
     beyond the state (rule S9): the relay its questions go through, the
@@ -1008,7 +1055,7 @@ def check_folder(folder: Path, site_apps: list[dict] | None = None) -> tuple[lis
     if cfg.contract >= 3:
         problems += styled
     dated, warnings = check_dates(cfg)
-    warnings = [*warnings, *agent_warnings]
+    warnings = [*warnings, *agent_warnings, *role_warnings(cfg)]
     if cfg.contract < 3:
         warnings = [
             *warnings,
@@ -1056,6 +1103,8 @@ def check_folder(folder: Path, site_apps: list[dict] | None = None) -> tuple[lis
             about += f", agent {face}, views {list(cfg.view_names)}"
         if cfg.look:
             about += f", look {cfg.look.label}"
+        if cfg.roles:
+            about += f", roles {list(cfg.role_ids)}"
     notes = [about, *warnings]
     if site_apps is not None:
         more, extra = _check_site(cfg, site_apps)
@@ -1067,6 +1116,8 @@ def check_folder(folder: Path, site_apps: list[dict] | None = None) -> tuple[lis
 # --- check --live ------------------------------------------------------------
 
 LIVE_TIMEOUT = 5.0
+# Who `check --live` calls the tools of an app with roles as (plan 059).
+LIVE_AGENT = "agent:nexpatch-app-check"
 READY_STATUSES = ("ok", "degraded", "down")
 CHECK_STATUSES = ("ok", "degraded", "down")
 REQUIRED_METRICS = {
@@ -1096,13 +1147,16 @@ def _live_get(url: str) -> tuple[int, str, bytes]:
         return 0, "", type(e).__name__.encode()
 
 
-def _live_post(url: str, body: bytes) -> tuple[int, str, bytes]:
+def _live_post(
+    url: str, body: bytes, headers: dict[str, str] | None = None
+) -> tuple[int, str, bytes]:
     """(status, content type, body) of a POST of JSON; status 0 when unreachable."""
     request = urllib.request.Request(  # noqa: S310 - http(s) checked by the caller
         url,
         data=body,
         method="POST",
-        headers={"User-Agent": f"nexpatch-app/{__version__}", "Content-Type": "application/json"},
+        headers={"User-Agent": f"nexpatch-app/{__version__}", "Content-Type": "application/json"}
+        | (headers or {}),
     )
     try:
         with urllib.request.urlopen(request, timeout=LIVE_TIMEOUT) as response:  # noqa: S310
@@ -1320,10 +1374,98 @@ def _v3_live_problems(base: str, cfg: appconfig.AppConfig | None, about: dict | 
                     f"{path}/{served[0]}: a body that is not JSON got {status}, not 400"
                 )
 
+    if cfg is not None and cfg.roles:
+        problems += _roles_live_problems(base, cfg)
     if personal:
         problems += _data_live_problems(base, app_id)
     problems += _agent_live_problems(base, cfg, app_id, reserved)
     return problems
+
+
+def _roles_live_problems(base: str, cfg: appconfig.AppConfig) -> list[str]:
+    """Plan 059: /_app/roles says what app.toml's [[role]] says."""
+    problems: list[str] = []
+    path = appconfig.ROLES_PATH
+    status, _, body = _live_get(base + path)
+    if status != 200:
+        return [f"{path}: answered {status or body.decode()}, not 200 (the app has [[role]])"]
+    served = _json_of(problems, path, body)
+    if not problems and served != cfg.describe_roles():
+        problems.append(f"{path}: differs from app.toml's [[role]] {list(cfg.role_ids)}")
+    return problems
+
+
+def _live_roles(base: str, cfg: appconfig.AppConfig | None) -> list[dict]:
+    """The app's roles: app.toml's, else what /_app/roles serves; [] for none."""
+    if cfg is not None:
+        return cfg.describe_roles()["roles"] if cfg.roles else []
+    status, _, body = _live_get(base + appconfig.ROLES_PATH)
+    served = _json_of([], appconfig.ROLES_PATH, body) if status == 200 else None
+    found = served.get("roles") if isinstance(served, dict) else None
+    if not isinstance(found, list):
+        return []
+    return [r for r in found if isinstance(r, dict) and isinstance(r.get("id"), str)]
+
+
+def _agent_headers(roles: list[dict]) -> dict[str, str] | None:
+    """A tool call's headers as the relay sends them for an agent with the
+    first role an agent may have, includes expanded; None without one."""
+    first = next((r["id"] for r in roles if not r.get("people_only")), None)
+    if first is None:
+        return None
+    includes = {r["id"]: r.get("includes") or [] for r in roles}
+    mine: list[str] = []
+    waiting = [first]
+    while waiting:
+        role = waiting.pop()
+        if role in includes and role not in mine:
+            mine.append(role)
+            waiting += includes[role]
+    return {"X-NexPatch-Caller": LIVE_AGENT, "X-NexPatch-Roles": ",".join(sorted(mine))}
+
+
+def check_live_access(
+    base_url: str, cfg: appconfig.AppConfig | None
+) -> tuple[list[str], list[str]]:
+    """(problems, notes) of an app with roles: it refuses an agent without a
+    role every tool (403). No tool runs: the body is no input of any. Agents
+    on ``log`` are let through; from outside that looks like a rule that does
+    not hold, so it is a problem only when ``NEXPATCH_ACCESS`` is set here too
+    (what the app got) and says ``enforce``, else a note."""
+    base = base_url.rstrip("/")
+    if not _live_roles(base, cfg):
+        return [], []
+    path = appconfig.TOOLS_PATH
+    status, _, body = _live_get(base + path)
+    listing = _json_of([], path, body) if status == 200 else None
+    listed = listing.get("tools") if isinstance(listing, dict) else None
+    problems, open_to_all = [], []
+    for tool in listed if isinstance(listed, list) else []:
+        name = tool.get("name") if isinstance(tool, dict) else None
+        if not isinstance(name, str):
+            continue  # check_live says what is wrong with the listing
+        status, _, _ = _live_post(base + f"{path}/{name}", b"[]", {"X-NexPatch-Caller": LIVE_AGENT})
+        if status == 400:
+            open_to_all.append(name)
+        elif status != 403:
+            problems.append(f"{path}/{name}: an agent without a role got {status}, not 403")
+    if not open_to_all:
+        return problems, []
+    text = os.environ.get(roles.ACCESS_ENV, "").strip()
+    try:
+        enforced = bool(text) and roles.parse(text).agents == roles.ENFORCE
+    except roles.AccessError:
+        enforced = True  # as the kit reads it: closed
+    if enforced:
+        problems.append(
+            f"{path}: an agent without a role may call {open_to_all}, but "
+            f"{roles.ACCESS_ENV} says agents enforce"
+        )
+        return problems, []
+    return problems, [
+        f"note: an agent without a role may call {open_to_all}: right only while agents are on "
+        f"log (set {roles.ACCESS_ENV} as the app has it to check that)"
+    ]
 
 
 def _declared_problems(tool: dict, cfg: appconfig.AppConfig | None) -> list[str]:
@@ -1421,14 +1563,16 @@ def _agent_live_problems(
             )
         if cfg.agent is not None and cfg.agent.guide and not agent.get("instructions"):
             problems.append(f"{path}: no instructions, but app.toml names {cfg.agent.guide}")
+    # An app with roles answers an agent only with one (plan 059).
+    roles = _live_roles(base, cfg)
+    caller = _agent_headers(roles)
+    may_call = not roles or caller is not None
     if agent.get("state") is True:
-        for where, (status, _, body) in (
-            (appconfig.STATE_PATH, _live_get(base + appconfig.STATE_PATH)),
-            (
-                f"{appconfig.TOOLS_PATH}/state",
-                _live_post(base + f"{appconfig.TOOLS_PATH}/state", b"{}"),
-            ),
-        ):
+        answers = [(appconfig.STATE_PATH, _live_get(base + appconfig.STATE_PATH))]
+        if may_call:
+            where = f"{appconfig.TOOLS_PATH}/state"
+            answers.append((where, _live_post(base + where, b"{}", caller)))
+        for where, (status, _, body) in answers:
             if status != 200:
                 problems.append(f"{where}: answered {status or body.decode()}, not 200")
                 continue
@@ -1441,15 +1585,15 @@ def _agent_live_problems(
             problems.append(
                 f"{appconfig.STATE_PATH}: answered {status}, not 404 (no [agent] state)"
             )
-    if agent.get("guide") is True:
+    if agent.get("guide") is True and may_call:
         where = f"{appconfig.TOOLS_PATH}/guide"
-        status, _, body = _live_post(base + where, b"{}")
+        status, _, body = _live_post(base + where, b"{}", caller)
         found = _json_of(problems, where, body) if status == 200 else None
         if status != 200:
             problems.append(f"{where}: answered {status or body.decode()}, not 200")
         elif not isinstance(found, dict) or not isinstance(found.get("guide"), str):
             problems.append(f'{where}: not {{"guide": "<the long part>"}}')
-    elif "guide" in reserved:
+    elif "guide" in reserved and agent.get("guide") is not True:
         problems.append(f"{appconfig.TOOLS_PATH}: lists `guide`, but {path} says there is none")
     names = list(cfg.view_names) if cfg is not None else agent.get("views")
     if names:
@@ -1623,7 +1767,9 @@ def cmd_check(args: argparse.Namespace) -> int:
         elif args.dirs:
             raise appconfig.AppTomlError(f"{folder}: no app.toml")
         problems = check_live(args.live, cfg)
-        for line in check_live_look(args.live, cfg):
+        refusals, notes = check_live_access(args.live, cfg)
+        problems += refusals
+        for line in [*check_live_look(args.live, cfg), *notes]:
             print(line)
         for problem in problems:
             print(problem, file=sys.stderr)

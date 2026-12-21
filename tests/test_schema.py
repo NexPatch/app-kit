@@ -18,6 +18,7 @@ from tests.test_config import (
     LOOK_V3,
     MINIMAL_V3,
     PANEL_V3,
+    ROLES_V3,
     RULES,
     SHOWCASE_V3,
     STATIC,
@@ -55,6 +56,7 @@ def test_the_schema_is_valid():
         PANEL_V3,
         PANEL_V3 | {"agent": {"panel": True}},
         LOOK_V3,
+        ROLES_V3,
     ],
 )
 def test_both_accept(data):
@@ -112,6 +114,18 @@ def test_the_same_constants():
     assert set(look) == set(appconfig.LOOK_KEYS)
     assert look["artwork"]["pattern"] == appconfig.ARTWORK_KEY_RE.pattern
     assert look["density"]["enum"] == list(appconfig.DENSITIES)
+    role = props["role"]["items"]
+    assert props["role"]["maxItems"] == appconfig.ROLES_MAX
+    assert set(role["properties"]) == set(appconfig.ROLE_KEYS)
+    assert role["required"] == list(appconfig.ROLE_REQUIRED)
+    assert role["properties"]["id"]["pattern"] == appconfig.ROLE_ID_RE.pattern
+    for key, limit in (
+        ("title", appconfig.TITLE_MAX),
+        ("description", appconfig.DESCRIPTION_MAX),
+    ):
+        text = role["properties"][key]
+        assert text["required"] == list(appconfig.ROLE_LANGUAGES)
+        assert {t["maxLength"] for t in text["properties"].values()} == {limit}
     assert set(props) == appconfig.KEYS
     assert SCHEMA["required"] == list(appconfig.COMMON_KEYS)
 

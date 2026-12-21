@@ -378,6 +378,11 @@
               }
             }
           }
+        },
+        "role": {
+          "description": "Plan 059: the [[role]] a person needs to use the agent window and its routes, in an app with roles. Without it nobody gets the window there (nexpatch-app check warns): the agent works with its own roles, so asking it can do more than the person may. Must be a role of this app (nexpatch-app check knows).",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{1,31}$"
         }
       },
       "anyOf": [
@@ -414,6 +419,11 @@
         {
           "required": [
             "start"
+          ]
+        },
+        {
+          "required": [
+            "role"
           ]
         }
       ]
@@ -493,6 +503,90 @@
             "comfortable",
             "compact"
           ]
+        }
+      }
+    },
+    "role": {
+      "description": "Contract 3, container only, optional (plan 059, D427): the app's roles, what each may do. Who has a role is granted in the installation's site.toml ([[apps.app.access]]). Becomes the image label roles (the ids, comma-separated), and the app serves the list at GET /_app/roles. Rules only nexpatch-app check knows: ids are unique; includes names roles of this app, without a circle; tools names [[provides]] tools or the kit's job_cancel; a role that includes a people_only role is people_only itself; with roles, every [[provides]] tool is named by at least one.",
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "description"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,31}$"
+          },
+          "title": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "de",
+              "en"
+            ],
+            "properties": {
+              "de": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"
+              },
+              "en": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"
+              }
+            }
+          },
+          "description": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "de",
+              "en"
+            ],
+            "properties": {
+              "de": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"
+              },
+              "en": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"
+              }
+            }
+          },
+          "includes": {
+            "description": "Roles whose rights this role has too.",
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string"
+            }
+          },
+          "tools": {
+            "description": "The tools an agent with this role may call: names of [[provides]], or the kit's job_cancel. The kit's state, guide and job_status are open to every caller with any role.",
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string"
+            }
+          },
+          "people_only": {
+            "description": "true: no agent ever gets this role (default false).",
+            "type": "boolean"
+          }
         }
       }
     }
@@ -593,6 +687,11 @@
             {
               "required": [
                 "look"
+              ]
+            },
+            {
+              "required": [
+                "role"
               ]
             }
           ]
@@ -698,6 +797,11 @@
             {
               "required": [
                 "look"
+              ]
+            },
+            {
+              "required": [
+                "role"
               ]
             }
           ]

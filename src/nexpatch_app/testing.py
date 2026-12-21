@@ -7,6 +7,7 @@
 | ``anyio_backend`` | async tests (``@pytest.mark.anyio``) run on asyncio |
 | ``clean_environment`` (autouse) | tests start without any of apphost's variables |
 | ``signed_in`` | the headers the gate adds for a signed-in person |
+| ``access`` | the app's roles (plan 059): ``access.person("approver")`` and ``access.agent("maker")`` are the headers of somebody with those roles, ``access.person()`` of somebody without; ``access.set(...)`` changes who has them |
 | ``database_url`` | ``TEST_DATABASE_URL`` as the app's database, or skip |
 | ``model_env`` | a fake relay address and key for ``platform.llm_chat`` |
 | ``agents_env`` | a fake relay address and key for ``platform.run_agent`` |
@@ -34,6 +35,8 @@ from typing import Any
 import httpx
 import pytest
 
+from nexpatch_app import roles as _roles
+from nexpatch_app import tools as _tools
 from nexpatch_app.platform import NEED_VARIABLES
 
 PLATFORM_VARIABLES = [var for names in NEED_VARIABLES.values() for var in names]
@@ -44,6 +47,7 @@ APP_VARIABLES = [
     "APP_REVISION",
     "PORT",
     "NEXPATCH_AGENTS",
+    _roles.ACCESS_ENV,
 ]
 # The agents an app's tests run with (plan 051): what apphost passes.
 PANEL_AGENTS = [
@@ -86,6 +90,73 @@ def signed_in():
         "X-Auth-Request-Email": "anna@nexpatch.ai",
         "X-Auth-Request-Groups": "staff,founders",
     }
+
+
+class AppAccess:
+    """Who has the app's roles in a test (plan 059), as apphost passes it. At
+    first every role of app.toml belongs to a group of its own, and people and
+    agents are refused what they may not do::
+
+        def test_only_approvers_approve(client, access):
+            assert client.post("/posts/1/approve", headers=access.person()).status_code == 403
+            assert client.post(
+                "/posts/1/approve", headers=access.person("approver")
+            ).status_code == 200
+    """
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch):
+        self._monkeypatch = monkeypatch
+        self.set()
+
+    @staticmethod
+    def group(role: str) -> str:
+        """The group that has the role in the default access."""
+        return f"role-{role}"
+
+    def set(
+        self,
+        *,
+        people: str = _roles.ENFORCE,
+        agents: str = _roles.ENFORCE,
+        groups: dict[str, list[str]] | None = None,
+    ) -> None:
+        """Set ``NEXPATCH_ACCESS``: the two modes (``enforce`` or ``log``) and,
+        when the test is about real groups, ``{role: [group, ...]}``."""
+        if groups is None:
+            groups = {r: [self.group(r)] for r in _roles.declared().role_ids}
+        for role in groups:
+            _roles.known(role)
+        entries = [
+            {"role": role, "groups": names, "agents": [], "alone": False}
+            for role, names in groups.items()
+        ]
+        value = {"people": people, "agents": agents, "access": entries}
+        self._monkeypatch.setenv(_roles.ACCESS_ENV, json.dumps(value))
+
+    def person(self, *roles: str, name: str = "anna") -> dict[str, str]:
+        """The gate's headers for a signed-in person with these roles (none:
+        signed in, without a role), in the default access."""
+        for role in roles:
+            _roles.known(role)
+        return {
+            "X-Auth-Request-User": name,
+            "X-Auth-Request-Email": f"{name}@nexpatch.ai",
+            "X-Auth-Request-Groups": ",".join(["staff", *(self.group(r) for r in roles)]),
+        }
+
+    def agent(self, *roles: str, name: str = "Iris") -> dict[str, str]:
+        """The relay's headers for a tool call by an agent with these roles."""
+        for role in roles:
+            _roles.known(role)
+        return {
+            _tools.CALLER_HEADER: _roles.AGENT_PREFIX + name,
+            _tools.ROLES_HEADER: ",".join(sorted(_roles.declared().expand_roles(roles))),
+        }
+
+
+@pytest.fixture
+def access(monkeypatch):
+    return AppAccess(monkeypatch)
 
 
 @pytest.fixture

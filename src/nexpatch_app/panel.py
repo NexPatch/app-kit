@@ -64,6 +64,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Stre
 from starlette.concurrency import run_in_threadpool
 
 from nexpatch_app import config as appconfig
+from nexpatch_app import roles as _roles
+from nexpatch_app import telemetry
 
 if TYPE_CHECKING:
     from fastapi.templating import Jinja2Templates
@@ -472,17 +474,17 @@ def _working(lead: Agent | None, say, limit: int) -> list[Work]:
     return found
 
 
-def _waiting(say) -> list[Waiting]:
+def _waiting(say, viewer: Any = None) -> list[Waiting]:
     from nexpatch_app import agent as face
     from nexpatch_app import jobs, pages
     from nexpatch_app.jobs import queue
 
     own = face._registry.get("state")
     if own is not None:
-        result = _sync(own())
+        result = _sync(own(**face.viewer_argument(own, viewer)))
         state = result if isinstance(result, face.State) else face.State.model_validate(result)
         return _with_extra(
-            [Waiting(a.title, a.why, a.href, a.since, a.kind) for a in state.attention]
+            [Waiting(a.title, a.why, a.href, a.since, a.kind) for a in state.attention], viewer
         )
     _, needing = queue.attention(face.FAILED_WITHIN_HOURS, appconfig.STATE_ATTENTION_MAX)
     ordered = [j for j in needing if j.state == "needs_review"]
@@ -501,10 +503,10 @@ def _waiting(say) -> list[Waiting]:
                 state="failed" if failed else "needs",
             )
         )
-    return _with_extra(items)
+    return _with_extra(items, viewer)
 
 
-def _with_extra(items: list[Waiting]) -> list[Waiting]:
+def _with_extra(items: list[Waiting], viewer: Any = None) -> list[Waiting]:
     """``items`` with the app's ``@platform.state_extra`` (app-kit#145):
     needing a person first, failed after, at most the state's limit. A broken
     extra is logged and left out: the panel is part of every page."""
@@ -513,7 +515,7 @@ def _with_extra(items: list[Waiting]) -> list[Waiting]:
     fn = face._registry.get("state_extra")
     if fn is not None:
         try:
-            extra = face._as_extra(_sync(fn()))
+            extra = face._as_extra(_sync(fn(**face.viewer_argument(fn, viewer))))
         except Exception:  # noqa: BLE001 - never break the page for the panel
             log.exception("state_extra failed; the panel shows the state without it")
         else:
@@ -524,14 +526,15 @@ def _with_extra(items: list[Waiting]) -> list[Waiting]:
     return ordered[: appconfig.STATE_ATTENTION_MAX]
 
 
-def agent_now(*, words: Any = None, limit: int = NOW_LIMIT) -> AgentNow:
+def agent_now(*, words: Any = None, limit: int = NOW_LIMIT, viewer: Any = None) -> AgentNow:
     """What the lead agent does right now and what waits for a person.
 
     ``working``: the app's running jobs whose current step has ``agent=True``,
     at most ``limit``, the latest first, in the step's words (``step_<name>``
     of ``words``, the app's ``WORDS``). ``waiting``: the attention of the
     app's ``@platform.state``, else its jobs waiting for review, then those
-    that failed in the last 24 hours. Empty without a database; a database
+    that failed in the last 24 hours; ``viewer``, the signed-in person, goes
+    to the app's hooks that ask for it (plan 059). Empty without a database; a database
     error is logged, never raised (the panel is part of every page)."""
     from nexpatch_app import platform
 
@@ -543,7 +546,7 @@ def agent_now(*, words: Any = None, limit: int = NOW_LIMIT) -> AgentNow:
     waiting: list[Waiting] = []
     try:
         working = _working(lead, say, limit)
-        waiting = _waiting(say)
+        waiting = _waiting(say, viewer)
     except Exception as e:  # the panel never breaks the page it sits on
         log.warning("the agent panel could not read the jobs (%s)", type(e).__name__)
     return AgentNow(lead, working, waiting)
@@ -1457,14 +1460,15 @@ def install(templates: Jinja2Templates, app_words: Any = None) -> None:
     @pass_context
     def agent_kit(ctx: Any) -> AskKit:
         back, problem = _request_back(ctx)
-        return AskKit(lead=lead_agent(), on=on, back=back, problem=problem)
+        allowed = on and _roles.person_may(ctx.get("user"), _roles.WINDOW)
+        return AskKit(lead=lead_agent(), on=allowed, back=back, problem=problem)
 
     @pass_context
     def agent_window_data(
         ctx: Any, about: str | None = None, page_title: str | None = None, note: str | None = None
     ) -> Window | None:
         found = agents()
-        if not on or not found:
+        if not on or not found or not _roles.person_may(ctx.get("user"), _roles.WINDOW):
             return None
         request = ctx.get("request")
         if not about and request is not None:
@@ -1494,7 +1498,9 @@ def install(templates: Jinja2Templates, app_words: Any = None) -> None:
         return Window(
             agent=lead,
             others=found[1:],
-            now=agent_now(words=say) if _has_state() else AgentNow(lead, [], []),
+            now=agent_now(words=say, viewer=ctx.get("user"))
+            if _has_state()
+            else AgentNow(lead, [], []),
             tiles=tiles(cfg, say, lead, page_title, page_path),
             greeting=greeting.replace("{person}", person).replace("{agent}", lead.name),
             lead_line=_named(say["agent_lead_line"], lead),
@@ -1600,6 +1606,13 @@ def mount(app: FastAPI, config: appconfig.AppConfig, words: Any = None) -> None:
             raise platform.PageError(401)
         return user
 
+    def may_ask(request: Request) -> platform.User:
+        """Signed in and, in an app with roles, with ``[agent] role``."""
+        user = signed_in(request)
+        if _roles.refuse_person(user, _roles.WINDOW, telemetry.route_of(request.scope)):
+            raise platform.PageError(403)
+        return user
+
     def refused(request: Request, problem: str, where: str, status: int = 400):
         if _wants_json(request):
             lead = lead_agent()
@@ -1624,7 +1637,7 @@ def mount(app: FastAPI, config: appconfig.AppConfig, words: Any = None) -> None:
         )
 
     async def send_route(request: Request):
-        user = signed_in(request)
+        user = may_ask(request)
         await ready()
         form = await platform.read_form(request)
         back = back_path(form.get("back"), request)
@@ -1654,7 +1667,7 @@ def mount(app: FastAPI, config: appconfig.AppConfig, words: Any = None) -> None:
 
     async def ask_route(request: Request):
         """Plan 051's ask (``ask_form``, ``ask_button``): a new conversation."""
-        user = signed_in(request)
+        user = may_ask(request)
         await ready()
         form = await platform.read_form(request)
         back = back_path(form.get("back"), request)
@@ -1675,7 +1688,7 @@ def mount(app: FastAPI, config: appconfig.AppConfig, words: Any = None) -> None:
         return await run_in_threadpool(sent, request, done, back)
 
     async def answer_route(request: Request):
-        user = signed_in(request)
+        user = may_ask(request)
         await ready()
         body = await request.body()
         if len(body) > platform.FORM_LIMIT:
@@ -1701,7 +1714,7 @@ def mount(app: FastAPI, config: appconfig.AppConfig, words: Any = None) -> None:
         return await run_in_threadpool(sent, request, done, back)
 
     async def cancel_route(request: Request):
-        user = signed_in(request)
+        user = may_ask(request)
         form = await platform.read_form(request)
         back = back_path(form.get("back"), request)
         message_id = _uuid(form.get("message"))
@@ -1723,7 +1736,7 @@ def mount(app: FastAPI, config: appconfig.AppConfig, words: Any = None) -> None:
         return RedirectResponse(f"{back}#{ANCHOR}", status_code=303)
 
     async def thread_route(request: Request, about: str | None = None, format: str = ""):
-        signed_in(request)
+        may_ask(request)
         about = about if about and ABOUT_RE.match(about) else None
         found = await run_in_threadpool(thread, about)
         if format == "json" or _wants_json(request):
@@ -1743,7 +1756,7 @@ def mount(app: FastAPI, config: appconfig.AppConfig, words: Any = None) -> None:
         )
 
     async def conversations_route(request: Request, format: str = ""):
-        user = signed_in(request)
+        user = may_ask(request)
         await ready()
         found = await run_in_threadpool(conversations, user.display)
         if format == "json" or _wants_json(request):
@@ -1763,7 +1776,7 @@ def mount(app: FastAPI, config: appconfig.AppConfig, words: Any = None) -> None:
         return HTMLResponse(fragment(request, "{{ history_items(found) }}", found=found))
 
     async def conversation_route(request: Request, conversation_id: str, format: str = ""):
-        user = signed_in(request)
+        user = may_ask(request)
         await ready()
         cid = _uuid(conversation_id)
         found = await run_in_threadpool(get_conversation, cid, user.display) if cid else None
@@ -1784,7 +1797,7 @@ def mount(app: FastAPI, config: appconfig.AppConfig, words: Any = None) -> None:
         )
 
     async def own_message(request: Request, message_id: str) -> Message:
-        user = signed_in(request)
+        user = may_ask(request)
         await ready()
         mid = _uuid(message_id)
         found = await run_in_threadpool(get_message, mid) if mid else None
@@ -1943,7 +1956,7 @@ def mount(app: FastAPI, config: appconfig.AppConfig, words: Any = None) -> None:
     async def page_route(request: Request, c: str = "", back: str = "", new: str = ""):
         """The window as a page: without a script, and as a link to share
         with oneself (a phone opens it full size)."""
-        user = signed_in(request)
+        user = may_ask(request)
         await ready()
         listed: list[Conversation] = await run_in_threadpool(conversations, user.display)
         current = None

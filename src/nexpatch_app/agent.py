@@ -23,6 +23,7 @@ Needs the ``web`` extra; the job helpers also the app's database.
 from __future__ import annotations
 
 import datetime as dt
+import inspect
 import logging
 import re
 from collections.abc import Callable
@@ -36,6 +37,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from starlette.concurrency import run_in_threadpool
 
 from nexpatch_app import config as appconfig
+from nexpatch_app import roles as _roles
 from nexpatch_app import tools as _tools
 
 if TYPE_CHECKING:
@@ -125,12 +127,23 @@ class State(BaseModel):
 _registry: dict[str, Any] = {}
 
 
-def state(fn: Callable[[], Any]) -> Callable[[], Any]:
+def viewer_argument(fn: Callable[..., Any], viewer: Any) -> dict[str, Any]:
+    """``{"viewer": viewer}`` for a hook with a parameter of that name (plan
+    059), else nothing: a hook without it is called as before."""
+    return {"viewer": viewer} if "viewer" in inspect.signature(fn).parameters else {}
+
+
+def state(fn: Callable[..., Any]) -> Callable[..., Any]:
     """Register what ``GET /_app/state`` and the tool ``state`` answer
     (``[agent] state = true``): ``fn()`` returns a ``State`` or a dict of its
     keys (sync or async); the kit adds ``updated`` and refuses an answer
     beyond the limits. Usable as a decorator. A ``jobs`` app without one
-    answers from its jobs."""
+    answers from its jobs.
+
+    With a parameter ``viewer`` it learns who looks (plan 059): the
+    ``ToolCall`` of an agent or app, the ``User`` whose page shows what waits,
+    or None (``GET /_app/state``: apphost, and nobody signed in). Leave out
+    what ``platform.may(viewer, "<role>")`` does not allow."""
     _registry["state"] = fn
     return fn
 
@@ -155,7 +168,7 @@ class Extra(BaseModel):
         return value
 
 
-def state_extra(fn: Callable[[], Any]) -> Callable[[], Any]:
+def state_extra(fn: Callable[..., Any]) -> Callable[..., Any]:
     """Register what the app adds to its state without replacing it
     (app-kit#145): ``fn()`` returns a list of ``Attention`` (or dicts of its
     keys), or a dict with ``attention``, ``counts`` and ``summary`` (one
@@ -163,7 +176,8 @@ def state_extra(fn: Callable[[], Any]) -> Callable[[], Any]:
     tool ``state`` and the agent panel answer: a ``jobs`` app's default (its
     jobs waiting for review and failed), or the app's own ``@platform.state``.
     Items that need a person come first, failed ones after; at most 20 in
-    all. Usable as a decorator."""
+    all. Usable as a decorator. An optional parameter ``viewer`` as for
+    ``@platform.state``."""
     _registry["state_extra"] = fn
     return fn
 
@@ -198,12 +212,12 @@ def with_extra(found: State, extra: Extra, nothing: str = "") -> State:
     )
 
 
-async def read_extra() -> Extra | None:
+async def read_extra(viewer: Any = None) -> Extra | None:
     """The app's ``@platform.state_extra``, or None without one."""
     fn = _registry.get("state_extra")
     if fn is None:
         return None
-    return _as_extra(await _tools._call(fn))
+    return _as_extra(await _tools._call(fn, **viewer_argument(fn, viewer)))
 
 
 def job_page(path: str) -> None:
@@ -215,10 +229,16 @@ def job_page(path: str) -> None:
     _registry["job_page"] = path
 
 
-def job_result(fn: Callable[[Job], dict]) -> Callable[[Job], dict]:
+def job_result(fn: Callable[..., dict]) -> Callable[..., dict]:
     """Register what ``job_status`` adds to a finished job's ``result``:
     ``fn(job)`` returns a dict of JSON values (sync), for example the text and
-    the picture's file name a view draws. Usable as a decorator."""
+    the picture's file name a view draws. Usable as a decorator.
+
+    In an app with roles the kit keeps a job's result from an agent none of
+    whose roles names a tool that starts such jobs, and does not call
+    ``fn(job)`` for it. ``fn(job, viewer)`` is always called, with the
+    ``ToolCall``, and decides itself: return ``{}`` for what
+    ``platform.may(viewer, "<role>")`` does not allow (plan 059)."""
     _registry["job_result"] = fn
     return fn
 
@@ -232,11 +252,12 @@ def _now() -> dt.datetime:
     return dt.datetime.now(dt.UTC).replace(microsecond=0)
 
 
-async def read_state(config: appconfig.AppConfig) -> State:
-    """The app's state now: its ``@platform.state``, else a ``jobs`` app's jobs."""
+async def read_state(config: appconfig.AppConfig, viewer: Any = None) -> State:
+    """The app's state now: its ``@platform.state``, else a ``jobs`` app's
+    jobs; ``viewer`` goes to the hooks that ask for it."""
     fn = _registry.get("state")
     if fn is not None:
-        result = await _tools._call(fn)
+        result = await _tools._call(fn, **viewer_argument(fn, viewer))
         found = result if isinstance(result, State) else State.model_validate(result)
     elif config.template == "jobs":
         found = await run_in_threadpool(jobs_state)
@@ -245,7 +266,7 @@ async def read_state(config: appconfig.AppConfig) -> State:
             "[agent] state = true, but no @platform.state function (only a jobs app has one "
             "without code)"
         )
-    extra = await read_extra()
+    extra = await read_extra(viewer)
     if extra is not None:
         from nexpatch_app import pages
 
@@ -409,9 +430,28 @@ async def start_job(
     return JobStarted(job=job_id, state="queued", href=job_href(job_id))
 
 
-def job_status(job: Job) -> JobStatus:
+def _made(job: Job, viewer: _tools.ToolCall | None, whole: bool) -> dict[str, Any] | None:
+    """A finished job's result: its files and what ``@platform.job_result``
+    adds. Not ``whole`` (the caller's roles do not start such jobs): only what
+    a hook that knows the viewer still gives, else None."""
+    from nexpatch_app import jobs
+
+    extra = _registry.get("job_result")
+    more = None
+    if extra is not None:
+        argument = viewer_argument(extra, viewer)
+        if whole or argument:
+            more = extra(job, **argument)
+    more = more if isinstance(more, dict) else {}
+    return {"files": jobs.files(job)} | more if whole else more or None
+
+
+def job_status(
+    job: Job, viewer: _tools.ToolCall | None = None, config: appconfig.AppConfig | None = None
+) -> JobStatus:
     """A job as ``job_status`` tells it (no input, no log: those may hold
-    personal data)."""
+    personal data). With ``viewer`` and the ``config`` of an app with roles,
+    what the job made only to those who may see it (``roles.sees_result``)."""
     from nexpatch_app import jobs, pages
 
     kind = jobs.kinds().get(job.kind)
@@ -420,12 +460,12 @@ def job_status(job: Job) -> JobStatus:
     typical = jobs.typical(job.kind)
     result: dict[str, Any] | None = None
     if job.state in ("done", "needs_review"):
-        result = {"files": jobs.files(job)}
-        extra = _registry.get("job_result")
-        if extra is not None:
-            more = extra(job)
-            if isinstance(more, dict):
-                result |= more
+        whole = (
+            viewer is None
+            or config is None
+            or _roles.sees_result(config, job.kind, viewer.caller, viewer.roles)
+        )
+        result = _made(job, viewer, whole)
     elif job.state == "failed":
         say = pages.Words()
         word = job.failure if job.failure and job.failure in say else "job_failed_text"
@@ -462,7 +502,7 @@ def reserved_tools(config: appconfig.AppConfig, root: Path | None = None) -> lis
 
         async def state_tool(data: NoInput, call: _tools.ToolCall) -> State:
             try:
-                return await read_state(config)
+                return await read_state(config, call)
             except StateMissing as e:
                 raise _tools.ToolError(str(e), 501) from None
 
@@ -499,7 +539,7 @@ def reserved_tools(config: appconfig.AppConfig, root: Path | None = None) -> lis
             )
         )
     if config.jobs_offered:
-        found += _job_tools(JOB_VIEW in config.view_names)
+        found += _job_tools(config)
     return found
 
 
@@ -511,14 +551,16 @@ STATE_VIEW = "state"
 JOB_VIEW = "job"
 
 
-def _job_tools(with_view: bool) -> list[_tools.Tool]:
+def _job_tools(config: appconfig.AppConfig) -> list[_tools.Tool]:
     from nexpatch_app import jobs
 
-    def status_tool(data: JobIn) -> JobStatus:
+    with_view = JOB_VIEW in config.view_names
+
+    def status_tool(data: JobIn, call: _tools.ToolCall) -> JobStatus:
         job = jobs.get(data.job)
         if job is None:
             raise _tools.ToolError("no such job", 404)
-        return job_status(job)
+        return job_status(job, call, config)
 
     def cancel_tool(data: JobIn) -> JobCancelled:
         if jobs.get(data.job) is None:
@@ -535,7 +577,7 @@ def _job_tools(with_view: bool) -> list[_tools.Tool]:
             status_tool,
             JobIn,
             JobStatus,
-            None,
+            "call",
             effect="read",
             # With the view the job's page calls it and the model does not;
             # without one the model may ask, as the job's only follower.
