@@ -392,3 +392,23 @@ main.np-with-side {
   font-size: 13px;
   font-family: var(--np-font-mono, var(--np-font));
 }
+
+/* "Back" over a page below the side bar's (2026-12-21): a quiet link to its
+   parent page, above the heading; the arrow is the kit's, turned. */
+.np-up { margin: 0 0 8px; font-size: 0.9rem; }
+.np-up a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px 4px 6px;
+  margin-left: -6px;
+  color: var(--np-muted);
+  text-decoration: none;
+  border-radius: var(--np-radius-control, var(--np-radius));
+}
+.np-up a:hover { color: var(--np-fg); background: color-mix(in srgb, var(--np-fg) 6%, transparent); }
+.np-up a:focus-visible { outline: 2px solid var(--np-accent); outline-offset: 2px; }
+.np-up .np-icon { width: 16px; height: 16px; transform: scaleX(-1); transition: transform 0.12s ease; }
+.np-up a:hover .np-icon { transform: scaleX(-1) translateX(2px); }
+@media (prefers-reduced-motion: reduce) { .np-up .np-icon { transition: none; } }

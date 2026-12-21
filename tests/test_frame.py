@@ -278,6 +278,47 @@ def test_a_record_marks_its_list_and_has_its_own_title(studio):
     assert foot.index('href="/help"') < foot.index('<span class="np-foot-app">Studio 0.6.0</span>')
 
 
+def test_a_record_has_a_way_back_to_its_list(studio):
+    """2026-12-21: from a page below the side bar's, "back" goes to its parent
+    page, with the parameters of the path filled in."""
+    html = studio.get("/posts/42").text
+    up = html[html.index('<p class="np-up">') :]
+    assert up.startswith('<p class="np-up"><a href="/posts" title="Back to Posts">')
+    assert "<span>Posts</span></a></p>" in up
+    assert html.index('class="np-up"') < html.index("<h1>")
+    # A page of the side bar has none: the side bar is its way.
+    assert 'class="np-up"' not in studio.get("/posts").text
+
+
+def test_up_comes_from_the_nearest_parent_page():
+    pages = [
+        appconfig.Page(path=p, words=w, layout="page", nav=n)
+        for p, w, n in [
+            ("/", "overview", True),
+            ("/materials", "materials", True),
+            ("/materials/{item_id}", "material", False),
+            ("/materials/{item_id}/edit", "edit", False),
+            ("/create", "create", False),
+        ]
+    ]
+    say = {"materials": "Materials", "material": "Material", "overview": "Overview"}
+    assert frame.up_of(pages, "/materials/7", say) == {"href": "/materials", "label": "Materials"}
+    assert frame.up_of(pages, "/materials/7/edit", say) == {
+        "href": "/materials/7",
+        "label": "Material",
+    }
+    assert frame.up_of(pages, "/create", say) == {"href": "/", "label": "Overview"}
+    assert frame.up_of(pages, "/materials", say) is None  # in the side bar
+    assert frame.up_of(pages, "/nowhere/else", say) is None
+    # A page's own wins; a false one hides it.
+    assert frame._up(("Spark icon", "/materials/7")) == {
+        "label": "Spark icon",
+        "href": "/materials/7",
+    }
+    assert frame._up(None) is None
+    assert frame._up(("Elsewhere", "https://example.org/")) is None
+
+
 def test_the_start_page_is_current_only_on_itself(studio):
     side = _side(studio.get("/").text)
     assert '<a href="/" aria-current="page">Overview</a>' in side
