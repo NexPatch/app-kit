@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.1](https://github.com/NexPatch/app-kit/compare/v1.27.0...v1.27.1) (2026-12-21)
+
+
+### Fehlerbehebungen
+
+* **look:** rail tiles in one column, the agent window stays small, ask buttons name their item ([#188](https://github.com/NexPatch/app-kit/issues/188)) ([eb5207a](https://github.com/NexPatch/app-kit/commit/eb5207ab4223fa68c80fbff3c8099ec0ec92ffd4))
+
 ## [1.27.0](https://github.com/NexPatch/app-kit/compare/v1.26.1...v1.27.0) (2026-12-21)
 
 
