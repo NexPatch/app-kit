@@ -357,7 +357,11 @@ main.np-with-side {
     box-shadow: var(--kit-menu-shadow);
     transition-delay: 0.12s;
   }
-  .np-side[data-np-rail] .np-sidenav a { white-space: nowrap; overflow: hidden; }
+  /* Every link is as tall as its tile plus 8 px around it, open or closed,
+     so the tiles stay in one column and the current page's wash is a square
+     around its tile (2026-12-21: it was wider than the rail and shifted). */
+  .np-side[data-np-rail] .np-sidenav a { white-space: nowrap; overflow: hidden; padding: 8px; }
+  .np-side[data-np-rail] .np-sidenav li + li { margin-top: 4px; }
   /* Closed, a link is its icon: the label takes no room (the icon is in px). */
   .np-side[data-np-rail]:not(:hover):not(:focus-within) .np-sidenav a { font-size: 0; gap: 0; }
   .np-side[data-np-rail]:not(:hover):not(:focus-within) .np-group,
@@ -367,16 +371,9 @@ main.np-with-side {
   .np-side[data-np-rail] { transition: none; }
 }
 
-/* The lead agent docked (2026-12-20, revises D405 on wide screens): open,
-   the window is a full-height panel on the right and the page makes room,
-   so nothing is covered. Narrower screens keep the floating window. */
-@media (min-width: 1280px) {
-  body:has(.np-agent-window:popover-open) > main,
-  body:has(.np-agent-window:popover-open) > .np-foot {
-    margin-right: var(--kit-dock);
-  }
-  body:has(.np-agent-window:popover-open) > main.np-with-side { max-width: none; }
-}
+/* The lead agent's window floats at the bottom right at every width
+   (D405; 2026-12-21: the full-height dock of 2026-12-20 is gone, the window
+   keeps its small shape on wide screens too). */
 
 @media (max-width: 860px) {
   .np-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }

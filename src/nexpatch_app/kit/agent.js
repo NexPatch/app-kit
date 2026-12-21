@@ -39,6 +39,7 @@
   var conversationField = win.querySelector("[data-np-agent-conversation]");
   var errorLine = win.querySelector("[data-np-agent-error]");
   var chat = win.querySelector(".np-agent-chat");
+  var chip = win.querySelector("[data-np-agent-chip]");
   var following = {};
   // Bumped by every new conversation and every message: a conversation that
   // loads later than either is not drawn over them.
@@ -73,6 +74,39 @@
     if (welcome) { welcome.hidden = !!hasMessages; }
   }
 
+  // --- what the next message is about (ask_button's subject, 2026-12-21) ----------
+  var source = null;
+  function unmark() {
+    if (source) { source.classList.remove("np-agent-source"); source = null; }
+  }
+  function mark(form) {
+    unmark();
+    // The card the button is on: the nearest item of a list, else a .card.
+    source = form.closest("li, .card, article");
+    if (source) { source.classList.add("np-agent-source"); }
+  }
+  function showChip(subject, picture) {
+    if (!chip) { return; }
+    var pic = chip.querySelector("[data-np-agent-chip-picture]");
+    chip.querySelector("[data-np-agent-chip-subject]").textContent = subject || "";
+    if (pic) {
+      if (picture) { pic.src = picture; pic.hidden = false; } else { pic.removeAttribute("src"); pic.hidden = true; }
+    }
+    chip.hidden = !subject;
+  }
+  function clearAbout() {
+    showChip(null, null);
+    unmark();
+    var field = composer && composer.querySelector("[name=about]");
+    if (field) { field.remove(); }
+  }
+  if (chip) {
+    chip.querySelector("[data-np-agent-chip-clear]").addEventListener("click", function () {
+      clearAbout();
+      if (input) { input.focus(); }
+    });
+  }
+
   // --- open and close ------------------------------------------------------------
   function isOpen() { return isPage || win.matches(":popover-open"); }
   function open() {
@@ -82,6 +116,7 @@
     win.addEventListener("toggle", function (event) {
       var nowOpen = event.newState === "open";
       store(KEY_OPEN, nowOpen ? "1" : null);
+      if (!nowOpen) { unmark(); }
       if (nowOpen) {
         load();
         if (input) { setTimeout(function () { input.focus(); }, 0); }
@@ -123,6 +158,7 @@
   }
   function fresh() {
     generation++;
+    clearAbout();
     Object.keys(following).forEach(function (k) { following[k].stop(); });
     following = {};
     msgs.replaceChildren();
@@ -337,6 +373,9 @@
         if (form.hasAttribute("data-np-agent-composer") && input) {
           input.value = "";
           store(KEY_DRAFT, null);
+          showChip(null, null);
+          var sentAbout = composer && composer.querySelector("[name=about]");
+          if (sentAbout) { sentAbout.remove(); }
         }
       })
       .catch(function () {
@@ -354,7 +393,8 @@
     loaded = true;  // no earlier conversation loads over this one
     fresh();
     open();
-    var composer = win.querySelector("[data-np-agent-composer]");
+    showChip(form.getAttribute("data-np-agent-subject"), form.getAttribute("data-np-agent-picture"));
+    mark(form);
     if (composer && about) {
       var field = composer.querySelector("[name=about]");
       if (!field) {
