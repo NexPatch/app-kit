@@ -40,6 +40,8 @@ ICONS = (
     # Files in the window and items added to it (2026-12-22).
     "paperclip",
     "plus",
+    # The status line that opens the agent's activity (2026-12-22).
+    "chevron-down",
 )
 _NODE_RE = re.compile(r'\[\s*"(\w+)",\s*\{([^}]*)\}\s*\]')
 _ATTR_RE = re.compile(r'(\w+):\s*"([^"]*)"')

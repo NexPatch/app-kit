@@ -272,16 +272,69 @@
 {{- 'yes' if w.show_waits and w.now.waiting and (request is not defined or request is none or request.state.np_agent_waits is not defined or request.state.np_agent_waits) else '' -}}
 {%- endmacro -%}
 
-{#- Under the name (2026-12-20): what the agent works on now, one line (the
-    first, "+N" for the rest), else its role. No disclosure, no counter. -#}
+{#- Under the name (2026-12-22): one calm line of what the agent does in
+    this app: "3 in progress · Storyboard: Part two", else what waits for
+    you, else its role. It opens the activity (_activity) when there is
+    some; the working dot is the only colour. -#}
 {%- macro _status(w) -%}
 {%- set a = w.agent -%}
-{%- if w.now.working %}
-{%- set item = w.now.working[0] %}
-<p class="np-agent-status np-agent-status-working"><span class="np-ring" aria-hidden="true"></span><a href="{{ item.href }}">{{ item.before }}{% if item.title %}<em>{{ item.title }}</em>{% endif %}{{ item.after }}</a>{% if w.now.working | length > 1 %}<span class="np-agent-status-more">+{{ w.now.working | length - 1 }}</span>{% endif %}</p>
+{%- set work = w.now.working -%}
+{%- set waits = w.now.waiting | length if _waits_here(w) else 0 -%}
+{%- if work or waits %}
+<button type="button" class="np-agent-status{{ ' np-agent-status-working' if work else ' np-agent-status-waits' }}" aria-expanded="false" aria-controls="np-agent-activity" title="{{ say.agent_activity | replace('{agent}', a.name) }}" data-np-agent-activity-toggle>
+  {%- if work %}<span class="np-ring" aria-hidden="true"></span>{% else %}<span class="np-agent-waits-dot" aria-hidden="true"></span>{% endif %}
+  <span class="np-agent-status-text">
+  {%- if work | length > 1 %}<span class="np-agent-status-count">{{ say.agent_in_progress | replace("{n}", work | length | string) }}</span> · {% endif %}
+  {%- if work %}<strong>{{ work[0].what }}</strong>{% if work[0].subject %}: {{ work[0].subject }}{% endif %}
+  {%- else %}{{ say.agent_launch_waits | replace("{n}", waits | string) }}{% endif -%}
+  </span>
+  {{- aicon("chevron-down") -}}
+</button>
 {%- elif a.role | default('') %}
 <p class="np-agent-status">{{ a.role }}</p>
 {%- endif %}
+{%- endmacro -%}
+
+{#- What the agent does in this app and what waits for you (2026-12-22):
+    opened from the status line, under the header. Each running job with
+    what it is, its title, the app's line of what happens now (or the
+    step's words) and for how long; then what waits for you, in an app that
+    shows it and on a page that does not list it itself (_waits_here; it
+    took the place of the strip under the header). Each a link to it. -#}
+{%- macro _activity(w) -%}
+{%- set work = w.now.working -%}
+{%- set waits = w.now.waiting if _waits_here(w) else [] -%}
+<div class="np-agent-activity" id="np-agent-activity" aria-label="{{ say.agent_activity | replace('{agent}', w.agent.name) }}" hidden data-np-agent-activity>
+  {%- if work %}
+  <p class="np-agent-activity-head">{{ say.agent_in_progress_head }}</p>
+  <ul class="np-agent-activity-list">
+    {%- for item in work %}
+    <li><a href="{{ item.href }}"><span class="np-ring" aria-hidden="true"></span><span class="np-agent-act">
+      <span class="np-agent-act-title"><strong>{{ item.what }}</strong>{% if item.subject %} · {{ item.subject }}{% endif %}</span>
+      <span class="np-agent-act-now">{{ item.detail or item.doing }}{% if item.since %} · <time datetime="{{ item.since.isoformat() }}" data-np-since>{{ item.since | when }}</time>{% endif %}</span>
+    </span></a></li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+  {%- if waits %}
+  {#- Three, the rest behind "N more" (UX L3). -#}
+  <p class="np-agent-activity-head">{{ say.agent_waits }}</p>
+  <ul class="np-agent-activity-list np-agent-list">{% for item in w.waits_shown %}{{ _waiting_item(item) }}{% endfor %}</ul>
+  {%- if w.waits_more %}
+  <details class="np-agent-more">
+    <summary>{{ say.agent_waits_more | replace("{n}", w.waits_more | length | string) }}</summary>
+    <ul class="np-agent-activity-list np-agent-list">{% for item in w.waits_more %}{{ _waiting_item(item) }}{% endfor %}</ul>
+  </details>
+  {%- endif %}
+  {%- endif %}
+</div>
+{%- endmacro -%}
+
+{#- The status line and the activity, refreshed while the window is open
+    (GET /_kit/agent/now); data-np-waits: the launcher's count. -#}
+{%- macro agent_now_parts() -%}
+{%- set w = agent_window_data() -%}
+{%- if w %}<div data-np-agent-now data-np-waits="{{ w.now.waiting | length }}">{{ _status(w) }}{{ _activity(w) }}</div>{% endif -%}
 {%- endmacro -%}
 
 {#- What waits for you, in an app that has it and a page that does not list
@@ -324,7 +377,7 @@
   <button type="button" class="np-agent-tool" popovertarget="np-agent-window" popovertargetaction="hide" title="{{ say.agent_close_window }}">{{ aicon("x", say.agent_close_window) }}</button>
   {%- endif %}
 </div>
-{{ _strip(w) }}
+{{ _activity(w) }}
 {%- if w.note %}
 <details class="np-agent-note" open>
   <summary>{{ say.agent_note | replace("{agent}", a.name) }}</summary>
@@ -396,7 +449,7 @@
 {%- endmacro -%}
 
 {%- macro _words(w) -%}
- data-np-step-running="{{ say.agent_step_running }}" data-np-step-done="{{ say.agent_step_done }}" data-np-step-failed="{{ say.agent_step_failed }}" data-np-working="{{ say.agent_working | replace('{agent}', w.agent.name) }}" data-np-icons="{{ kit.path }}/agent-icons.svg" data-np-attach="{{ w.kit.attach_url }}" data-np-attaching="{{ say.agent_attaching }}" data-np-attach-failed="{{ say.agent_attach_failed }}" data-np-already="{{ say.agent_already }}" data-np-drop="{{ say.agent_drop | replace('{agent}', w.agent.name) }}"
+ data-np-step-running="{{ say.agent_step_running }}" data-np-step-done="{{ say.agent_step_done }}" data-np-step-failed="{{ say.agent_step_failed }}" data-np-working="{{ say.agent_working | replace('{agent}', w.agent.name) }}" data-np-icons="{{ kit.path }}/agent-icons.svg" data-np-attach="{{ w.kit.attach_url }}" data-np-attaching="{{ say.agent_attaching }}" data-np-attach-failed="{{ say.agent_attach_failed }}" data-np-already="{{ say.agent_already }}" data-np-drop="{{ say.agent_drop | replace('{agent}', w.agent.name) }}" data-np-for-min="{{ say.agent_for_min }}" data-np-for-hours="{{ say.agent_for_hours }}" data-np-for-now="{{ say.agent_for_now }}"
 {%- endmacro -%}
 
 {#- The launcher and the window (D405), drawn by base.html: AgenticOS's
@@ -410,7 +463,8 @@
 <button type="button" class="np-agent-launch" popovertarget="np-agent-window" data-np-state="{{ w.state }}" title="{{ say.agent_launch | replace('{agent}', name) }}">
   {{- agent_face(w.agent, "launch", alive=True) -}}
   <span class="np-agent-sr">{{ say.agent_launch | replace("{agent}", name) }}{% if w.now.waiting %} · {{ say.agent_launch_waits | replace("{n}", w.now.waiting | length | string) }}{% endif %}</span>
-  {%- if w.now.waiting %}<span class="np-agent-launch-dot" aria-hidden="true"></span>{% endif -%}
+  {#- What waits for you, as a number on the launcher (2026-12-22). -#}
+  <span class="np-agent-launch-count" aria-hidden="true" data-np-agent-count{% if not w.now.waiting %} hidden{% endif %}>{{ w.now.waiting | length }}</span>
 </button>
 <section class="np-agent-window" id="np-agent-window" popover="manual" role="dialog" aria-label="{{ name }}" data-np-agent data-np-state="{{ w.state }}"{{ _words(w) }}>
   {{ _body(w) }}

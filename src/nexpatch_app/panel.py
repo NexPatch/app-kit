@@ -84,6 +84,8 @@ THREAD_PATH = "/_kit/agent/thread"
 # The agent window (plan 057, D405-D409).
 PAGE_PATH = "/_kit/agent"
 SEND_PATH = "/_kit/agent/send"
+# The window's status line and activity, asked again while it is open (2026-12-22).
+NOW_PATH = "/_kit/agent/now"
 ANSWER_PATH = "/_kit/agent/answer"
 CONVERSATIONS_PATH = "/_kit/agent/conversations"
 CONVERSATION_PATH = "/_kit/agent/c/{conversation_id}"
@@ -313,6 +315,35 @@ class AboutGone(LookupError):
 _ABOUT: dict[str, Callable[[str], Any]] = {}
 
 
+# What happens in a job now, in the app's words (agent_detail, 2026-12-22).
+_DETAIL: list[Callable[[UUID], Any]] = []
+DETAIL_MAX = 120
+
+
+def agent_detail(fn: Callable[[UUID], Any]) -> Callable[[UUID], Any]:
+    """Register the app's line of what happens in one of its jobs right now
+    ("Asks the team", "Renders 9:16, 1 of 2"): ``fn(job_id)`` returns a short
+    text or None. The window's activity shows it under the job's title; a
+    broken one is left out. Optional: without it the step's words show::
+
+        @platform.agent_detail
+        def now(job_id): return activity.now_line(job_id)
+    """
+    _DETAIL[:] = [fn]
+    return fn
+
+
+def _detail(job: Job) -> str:
+    if not _DETAIL:
+        return ""
+    try:
+        found = _sync(_DETAIL[0](job.id))
+    except Exception:  # noqa: BLE001 - the window never breaks for a detail
+        log.exception("agent_detail failed; the step's words show")
+        return ""
+    return _one_line(found, DETAIL_MAX) if isinstance(found, str) else ""
+
+
 # Where the window sends a file a person drops, pastes or attaches
 # (agent_attach, 2026-12-22): {"url": ..., "accept": ...}; empty: no files.
 _ATTACH: dict[str, str] = {}
@@ -408,6 +439,15 @@ class Work:
     after: str
     href: str
     since: dt.datetime | None
+    # The window's activity (2026-12-22): what it is ("Storyboard": the
+    # kind's words ``job_<kind>``, else its title), the step in words, and
+    # the app's own line of what happens in it now (``agent_detail``).
+    # ``subject``: the app's title for it, "" when the app names none (then
+    # ``title`` is the kind's, which ``what`` already says).
+    what: str = ""
+    subject: str = ""
+    doing: str = ""
+    detail: str = ""
 
     @property
     def text(self) -> str:
@@ -485,6 +525,7 @@ def _working(lead: Agent | None, say, limit: int) -> list[Work]:
         if step is None or not step.agent:
             continue
         title, href = _job_item(job)
+        subject = title
         doing = _named(say.get(f"step_{step.name}", ""), lead)
         if doing:
             line = say["agent_now_for"].replace("{step}", doing) if title else doing
@@ -492,8 +533,22 @@ def _working(lead: Agent | None, say, limit: int) -> list[Work]:
             title = title or kind.title
             line = _named(say["agent_now_works"], lead)
         before, _, after = line.partition("{title}") if title else (line, "", "")
+        what = say.get(f"job_{job.kind}", "") or kind.title
         found.append(
-            Work(job.id, job.kind, step.name, before, title, after, href, _started(current, job))
+            Work(
+                job.id,
+                job.kind,
+                step.name,
+                before,
+                title,
+                after,
+                href,
+                _started(current, job),
+                what=what,
+                subject=subject,
+                doing=doing or _named(say["agent_working"], lead),
+                detail=_detail(job),
+            )
         )
         if len(found) >= limit:
             break
@@ -1830,6 +1885,20 @@ def mount(app: FastAPI, config: appconfig.AppConfig, words: Any = None) -> None:
             return RedirectResponse(f"{PAGE_PATH}?{query}#np-agent-msgs", status_code=303)
         return RedirectResponse(f"{back}#{ANCHOR}", status_code=303)
 
+    async def now_route(request: Request):
+        """The window's status line and activity as they are now (2026-12-22),
+        for agent.js to swap in while the window is open."""
+        user = may_ask(request)
+
+        def draw() -> str:
+            template = kit_templates().env.from_string(
+                '{% from "nexpatch/agent.html" import agent_now_parts with context %}'
+                "{{ agent_now_parts() }}"
+            )
+            return template.render(request=request, user=user, who=user.display)
+
+        return HTMLResponse(await run_in_threadpool(draw), headers={"Cache-Control": "no-store"})
+
     async def thread_route(request: Request, about: str | None = None, format: str = ""):
         may_ask(request)
         about = about if about and ABOUT_RE.match(about) else None
@@ -2074,6 +2143,7 @@ def mount(app: FastAPI, config: appconfig.AppConfig, words: Any = None) -> None:
         )
 
     app.add_api_route(SEND_PATH, send_route, methods=["POST"], include_in_schema=False)
+    app.add_api_route(NOW_PATH, now_route, methods=["GET"], include_in_schema=False)
     app.add_api_route(ASK_PATH, ask_route, methods=["POST"], include_in_schema=False)
     app.add_api_route(ANSWER_PATH, answer_route, methods=["POST"], include_in_schema=False)
     app.add_api_route(CANCEL_PATH, cancel_route, methods=["POST"], include_in_schema=False)
