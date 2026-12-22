@@ -612,9 +612,9 @@ def test_the_status_line_opens_what_the_agent_does(monkeypatch, panel_agents):
     started = dt.datetime(2026, 12, 22, 9, 0, tzinfo=dt.UTC)
     working = [
         panel.Work(uuid.uuid4(), "storyboard", "draw", "", "Part two", "", "/jobs/a", started,
-                   what="Storyboard", doing="Draws the storyboard", detail="Asks the team"),
+                   what="Storyboard", subject="Part two", doing="Draws the storyboard", detail="Asks the team"),
         panel.Work(uuid.uuid4(), "post", "direct", "", "Webinar", "", "/jobs/b", None,
-                   what="Post", doing="Makes the post"),
+                   what="Post", subject="Webinar", doing="Makes the post"),
     ]  # fmt: skip
     waiting = [panel.Waiting("Cut 1", "waits for review", "/jobs/c", None, "needs")]
     real = panel.agent_now

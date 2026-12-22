@@ -442,7 +442,10 @@ class Work:
     # The window's activity (2026-12-22): what it is ("Storyboard": the
     # kind's words ``job_<kind>``, else its title), the step in words, and
     # the app's own line of what happens in it now (``agent_detail``).
+    # ``subject``: the app's title for it, "" when the app names none (then
+    # ``title`` is the kind's, which ``what`` already says).
     what: str = ""
+    subject: str = ""
     doing: str = ""
     detail: str = ""
 
@@ -522,6 +525,7 @@ def _working(lead: Agent | None, say, limit: int) -> list[Work]:
         if step is None or not step.agent:
             continue
         title, href = _job_item(job)
+        subject = title
         doing = _named(say.get(f"step_{step.name}", ""), lead)
         if doing:
             line = say["agent_now_for"].replace("{step}", doing) if title else doing
@@ -536,11 +540,12 @@ def _working(lead: Agent | None, say, limit: int) -> list[Work]:
                 job.kind,
                 step.name,
                 before,
-                "" if title == kind.title and not doing else title,
+                title,
                 after,
                 href,
                 _started(current, job),
                 what=what,
+                subject=subject,
                 doing=doing or _named(say["agent_working"], lead),
                 detail=_detail(job),
             )

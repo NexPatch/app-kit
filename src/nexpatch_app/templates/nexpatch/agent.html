@@ -285,7 +285,7 @@
   {%- if work %}<span class="np-ring" aria-hidden="true"></span>{% else %}<span class="np-agent-waits-dot" aria-hidden="true"></span>{% endif %}
   <span class="np-agent-status-text">
   {%- if work | length > 1 %}<span class="np-agent-status-count">{{ say.agent_in_progress | replace("{n}", work | length | string) }}</span> · {% endif %}
-  {%- if work %}<strong>{{ work[0].what }}</strong>{% if work[0].title %}: {{ work[0].title }}{% endif %}
+  {%- if work %}<strong>{{ work[0].what }}</strong>{% if work[0].subject %}: {{ work[0].subject }}{% endif %}
   {%- else %}{{ say.agent_launch_waits | replace("{n}", waits | string) }}{% endif -%}
   </span>
   {{- aicon("chevron-down") -}}
@@ -310,7 +310,7 @@
   <ul class="np-agent-activity-list">
     {%- for item in work %}
     <li><a href="{{ item.href }}"><span class="np-ring" aria-hidden="true"></span><span class="np-agent-act">
-      <span class="np-agent-act-title"><strong>{{ item.what }}</strong>{% if item.title %} · {{ item.title }}{% endif %}</span>
+      <span class="np-agent-act-title"><strong>{{ item.what }}</strong>{% if item.subject %} · {{ item.subject }}{% endif %}</span>
       <span class="np-agent-act-now">{{ item.detail or item.doing }}{% if item.since %} · <time datetime="{{ item.since.isoformat() }}" data-np-since>{{ item.since | when }}</time>{% endif %}</span>
     </span></a></li>
     {%- endfor %}
