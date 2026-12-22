@@ -79,7 +79,17 @@ from nexpatch_app.crypto import (
 )
 from nexpatch_app.design import BRAND_DIR, BRAND_PATH, KIT_DIR, KIT_PATH
 from nexpatch_app.frame import front_end, nav_children
-from nexpatch_app.panel import About, Agent, AgentNow, agent_about, agent_now, agents, lead_agent
+from nexpatch_app.panel import (
+    About,
+    Agent,
+    AgentNow,
+    agent_about,
+    agent_attach,
+    agent_detail,
+    agent_now,
+    agents,
+    lead_agent,
+)
 from nexpatch_app.panel import thread as agent_thread
 from nexpatch_app.telemetry import (
     JobMetrics,
@@ -117,6 +127,8 @@ __all__ = [
     "ToolError",
     "add_check",
     "agent_about",
+    "agent_attach",
+    "agent_detail",
     "agent_now",
     "agent_thread",
     "agents",

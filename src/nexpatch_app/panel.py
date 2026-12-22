@@ -52,7 +52,7 @@ import json
 import logging
 import os
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qsl, urlencode, urlsplit
@@ -84,6 +84,8 @@ THREAD_PATH = "/_kit/agent/thread"
 # The agent window (plan 057, D405-D409).
 PAGE_PATH = "/_kit/agent"
 SEND_PATH = "/_kit/agent/send"
+# The window's status line and activity, asked again while it is open (2026-12-22).
+NOW_PATH = "/_kit/agent/now"
 ANSWER_PATH = "/_kit/agent/answer"
 CONVERSATIONS_PATH = "/_kit/agent/conversations"
 CONVERSATION_PATH = "/_kit/agent/c/{conversation_id}"
@@ -114,6 +116,8 @@ TEXT_MAX = 2000
 CONTEXT_MAX = 8000
 ANSWER_MAX = 20000
 TITLE_MAX = 120
+# More items one message may be about (the window's chips), besides the first.
+ALSO_MAX = 8
 # Questions a person may have open at once (the relay allows 30 runs a minute).
 OPEN_MAX = 3
 THREAD_LIMIT = 20
@@ -311,6 +315,59 @@ class AboutGone(LookupError):
 _ABOUT: dict[str, Callable[[str], Any]] = {}
 
 
+# What happens in a job now, in the app's words (agent_detail, 2026-12-22).
+_DETAIL: list[Callable[[UUID], Any]] = []
+DETAIL_MAX = 120
+
+
+def agent_detail(fn: Callable[[UUID], Any]) -> Callable[[UUID], Any]:
+    """Register the app's line of what happens in one of its jobs right now
+    ("Asks the team", "Renders 9:16, 1 of 2"): ``fn(job_id)`` returns a short
+    text or None. The window's activity shows it under the job's title; a
+    broken one is left out. Optional: without it the step's words show::
+
+        @platform.agent_detail
+        def now(job_id): return activity.now_line(job_id)
+    """
+    _DETAIL[:] = [fn]
+    return fn
+
+
+def _detail(job: Job) -> str:
+    if not _DETAIL:
+        return ""
+    try:
+        found = _sync(_DETAIL[0](job.id))
+    except Exception:  # noqa: BLE001 - the window never breaks for a detail
+        log.exception("agent_detail failed; the step's words show")
+        return ""
+    return _one_line(found, DETAIL_MAX) if isinstance(found, str) else ""
+
+
+# Where the window sends a file a person drops, pastes or attaches
+# (agent_attach, 2026-12-22): {"url": ..., "accept": ...}; empty: no files.
+_ATTACH: dict[str, str] = {}
+
+
+def agent_attach(url: str, accept: str = "") -> None:
+    """Let people give the agent files in its window: dropped on it, pasted
+    or chosen with its paperclip. Each goes to the app at ``url`` (a path of
+    its own) as the request's body, with the headers ``X-File-Name`` (its
+    name, URL-encoded) and ``X-Np-Attach: 1``; the app keeps it where its
+    files live and answers JSON ``{"about": "<kind>:<id>", "title": ...,
+    "picture": <its own path or "">, "existing": bool}`` (or ``{"error":
+    ...}`` with a 4xx), and the file becomes a chip of the message, an item
+    the agent reads as any ``about``. ``accept`` is the file input's
+    ``accept`` (".png,.pdf"). The app checks the request as any upload of
+    its own (signed in, its role, the type, the size)::
+
+        platform.agent_attach("/materials/attach", ".png,.jpg,.pdf")
+    """
+    if not url.startswith("/") or url.startswith("//"):
+        raise ValueError("agent_attach: the app's own path, such as /files/attach")
+    _ATTACH.update({"url": url, "accept": accept})
+
+
 def agent_about(kind: str) -> Callable[[Callable[[str], Any]], Callable[[str], Any]]:
     """Register how the app resolves ``about = "<kind>:<id>"``: ``fn(id)``
     returns an ``About`` or None when the item is gone (sync or async)::
@@ -382,6 +439,15 @@ class Work:
     after: str
     href: str
     since: dt.datetime | None
+    # The window's activity (2026-12-22): what it is ("Storyboard": the
+    # kind's words ``job_<kind>``, else its title), the step in words, and
+    # the app's own line of what happens in it now (``agent_detail``).
+    # ``subject``: the app's title for it, "" when the app names none (then
+    # ``title`` is the kind's, which ``what`` already says).
+    what: str = ""
+    subject: str = ""
+    doing: str = ""
+    detail: str = ""
 
     @property
     def text(self) -> str:
@@ -459,6 +525,7 @@ def _working(lead: Agent | None, say, limit: int) -> list[Work]:
         if step is None or not step.agent:
             continue
         title, href = _job_item(job)
+        subject = title
         doing = _named(say.get(f"step_{step.name}", ""), lead)
         if doing:
             line = say["agent_now_for"].replace("{step}", doing) if title else doing
@@ -466,8 +533,22 @@ def _working(lead: Agent | None, say, limit: int) -> list[Work]:
             title = title or kind.title
             line = _named(say["agent_now_works"], lead)
         before, _, after = line.partition("{title}") if title else (line, "", "")
+        what = say.get(f"job_{job.kind}", "") or kind.title
         found.append(
-            Work(job.id, job.kind, step.name, before, title, after, href, _started(current, job))
+            Work(
+                job.id,
+                job.kind,
+                step.name,
+                before,
+                title,
+                after,
+                href,
+                _started(current, job),
+                what=what,
+                subject=subject,
+                doing=doing or _named(say["agent_working"], lead),
+                detail=_detail(job),
+            )
         )
         if len(found) >= limit:
             break
@@ -585,6 +666,19 @@ class Message:
     reply_to: UUID | None = None
     page_title: str | None = None
     page_path: str | None = None
+    # More items the message is about (the window's chips, migration 0007):
+    # [{"about", "title", "href"}], after the first in about.
+    also: list[dict[str, Any]] = field(default_factory=list)
+
+    @property
+    def items(self) -> list[dict[str, Any]]:
+        """Every item the message is about, the first first."""
+        first = (
+            [{"about": self.about, "title": self.about_title, "href": self.about_href}]
+            if self.about
+            else []
+        )
+        return first + self.also
 
     @property
     def state(self) -> str:
@@ -625,7 +719,7 @@ _MESSAGE_SQL = (
     " m.about_href, m.answer, m.answered_at, m.job_id, j.state AS job_state,"
     " j.failure, j.state = 'running' AND j.cancel_requested_at IS NOT NULL AS stopping,"
     " m.conversation_id, m.request, m.run, m.steps, m.questions, m.reply_to,"
-    " m.page_title, m.page_path"
+    " m.page_title, m.page_path, m.also"
     " FROM kit_agent_messages m LEFT JOIN jobs j ON j.id = m.job_id"
 )
 
@@ -637,6 +731,7 @@ def _message(row: Mapping[str, Any]) -> Message:
             "stopping": bool(row.get("stopping")),
             "steps": [s for s in (row.get("steps") or []) if isinstance(s, dict)],
             "questions": [q for q in (row.get("questions") or []) if isinstance(q, dict)],
+            "also": [a for a in (row.get("also") or []) if isinstance(a, dict)],
         }
     )
 
@@ -883,10 +978,12 @@ def send(
     page: tuple[str | None, str | None] = (None, None),
     reply_to: UUID | None = None,
     responses: dict[str, Any] | None = None,
+    also: Iterable[str] = (),
 ) -> Sent:
     """Queue a message to the lead agent from ``who`` (the signed-in person,
     never a form's field) in their ``conversation``, or in a new one; about
-    an item or not, from a page or not. Raises ``ValueError`` (empty, too
+    an item or not (``also``: more items, the window's chips, at most
+    ALSO_MAX, each resolved as ``about``), from a page or not. Raises ``ValueError`` (empty, too
     long), ``NoAgent``, ``AboutGone``, ``ConversationGone`` and
     ``TooManyOpen``. The message, its conversation and its job are written
     together."""
@@ -904,6 +1001,18 @@ def send(
         found = resolve(about)
         title = _one_line(found.title, TITLE_MAX) or about
         href = _path(found.href)
+    more: list[dict[str, Any]] = []
+    for key in dict.fromkeys(a.strip() for a in also if a and a.strip()):
+        if key == about or len(more) >= ALSO_MAX:
+            continue
+        item = resolve(key)
+        more.append(
+            {
+                "about": key,
+                "title": _one_line(item.title, TITLE_MAX) or key,
+                "href": _path(item.href),
+            }
+        )
     page_title, page_path = page
     message_id = uuid4()
     with platform.connect() as conn:
@@ -932,8 +1041,8 @@ def send(
         conn.execute(
             "INSERT INTO kit_agent_messages"
             " (id, who, text, agent, about, about_title, about_href, job_id,"
-            " conversation_id, page_title, page_path, reply_to, responses)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            " conversation_id, page_title, page_path, reply_to, responses, also)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 message_id,
                 who,
@@ -948,6 +1057,7 @@ def send(
                 page_path,
                 reply_to,
                 json.dumps(responses) if responses is not None else None,
+                json.dumps(more),
             ),
         )
     log.info("a message to %s was queued", lead.name)
@@ -983,16 +1093,18 @@ def answer(message_id: UUID, who: str, form: Mapping[str, Any]) -> Sent:
 # --- the kit job that asks the agent -------------------------------------------------
 
 
-def prompt(message: Message, about: About | None) -> str:
-    """What the agent is asked: who asks in which app, about what, from which
-    page, their words, the app's context, and how to answer."""
+def prompt(message: Message, about: About | None, also: Iterable[About | None] = ()) -> str:
+    """What the agent is asked: who asks in which app, about what (one item,
+    or several: the window's chips), from which page, their words, what the
+    app knows of each item, and how to answer."""
     from nexpatch_app import design, pages
 
     _, title = pages._identity()
     where = f'the app "{title}"' if title else "the app"
-    on = (
-        f", about {message.about_title or message.about} ({message.about})" if message.about else ""
-    )
+    named = [f"{i['title'] or i['about']} ({i['about']})" for i in message.items]
+    on = f", about {named[0]}" if len(named) == 1 else ""
+    if len(named) > 1:
+        on = ", about these items together: " + "; ".join(named)
     lines = [f"{message.who} asks you in {where}, in its chat window{on}:", "", message.text]
     if message.page_title or message.page_path:
         lines += [
@@ -1000,8 +1112,11 @@ def prompt(message: Message, about: About | None) -> str:
             f'They are on the page "{message.page_title or message.page_path}"'
             + (f" ({message.page_path})." if message.page_path else "."),
         ]
-    if about and about.context.strip():
-        lines += ["", "What the app knows about it:", about.context.strip()[:CONTEXT_MAX]]
+    known = [(message.about, about), *zip([a["about"] for a in message.also], also, strict=False)]
+    for key, found in known:
+        if found and found.context.strip():
+            head = "What the app knows about it:" if len(named) == 1 else f"About {key}:"
+            lines += ["", head, found.context.strip()[: CONTEXT_MAX // max(1, len(known))]]
     language = LANGUAGES.get(design.language(), "English")
     lines += [
         "",
@@ -1152,7 +1267,7 @@ def _step(
     return {"id": step_id, "tool": tool, "name": name, "state": state}
 
 
-async def _ask(job: Job, message: Message, about: About | None) -> Any:
+async def _ask(job: Job, message: Message, about: About | None, also: list = ()) -> Any:
     import time
 
     from nexpatch_app import platform
@@ -1178,7 +1293,7 @@ async def _ask(job: Job, message: Message, about: About | None) -> Any:
         )
     started = await platform.start_agent(
         message.agent,
-        prompt(message, about),
+        prompt(message, about, also),
         conversation=conversation,
         user=message.who,
         idempotency_key=f"ask-{message.id}",
@@ -1214,8 +1329,15 @@ def _answer(job: Job, folder: object) -> str:
             about = resolve(message.about)
         except AboutGone:
             raise jobs.Failure("agent_answer_gone", f"{message.about} is gone") from None
+    # The other chips: one that is gone meanwhile is left out, not a failure.
+    also = []
+    for item in message.also:
+        try:
+            also.append(resolve(item["about"]))
+        except AboutGone:
+            also.append(None)
     try:
-        found = asyncio.run(_ask(job, message, about))
+        found = asyncio.run(_ask(job, message, about, also))
     except platform.AgentError as e:
         word = "agent_answer_busy" if e.status == 429 else "agent_answer_failed"
         raise jobs.Failure(word, str(e)) from None
@@ -1338,6 +1460,9 @@ class AskKit:
     ask_path: str = ASK_PATH
     cancel_path: str = CANCEL_PATH
     send_path: str = SEND_PATH
+    # Files in the window (agent_attach): where they go, what the input takes.
+    attach_url: str = ""
+    attach_accept: str = ""
 
 
 # How much of an item's note the window shows (a few paragraphs).
@@ -1461,7 +1586,14 @@ def install(templates: Jinja2Templates, app_words: Any = None) -> None:
     def agent_kit(ctx: Any) -> AskKit:
         back, problem = _request_back(ctx)
         allowed = on and _roles.person_may(ctx.get("user"), _roles.WINDOW)
-        return AskKit(lead=lead_agent(), on=allowed, back=back, problem=problem)
+        return AskKit(
+            lead=lead_agent(),
+            on=allowed,
+            back=back,
+            problem=problem,
+            attach_url=_ATTACH.get("url", ""),
+            attach_accept=_ATTACH.get("accept", ""),
+        )
 
     @pass_context
     def agent_window_data(
@@ -1507,7 +1639,14 @@ def install(templates: Jinja2Templates, app_words: Any = None) -> None:
             about=about,
             page_title=page_title,
             page_path=page_path,
-            kit=AskKit(lead=lead, on=on, back=back, problem=problem),
+            kit=AskKit(
+                lead=lead,
+                on=on,
+                back=back,
+                problem=problem,
+                attach_url=_ATTACH.get("url", ""),
+                attach_accept=_ATTACH.get("accept", ""),
+            ),
             show_waits=not (cfg and cfg.agent and cfg.agent.waits is False),
             note=(note or "").strip()[:NOTE_MAX],
         )
@@ -1639,9 +1778,19 @@ def mount(app: FastAPI, config: appconfig.AppConfig, words: Any = None) -> None:
     async def send_route(request: Request):
         user = may_ask(request)
         await ready()
-        form = await platform.read_form(request)
+        body = await request.body()
+        if len(body) > platform.FORM_LIMIT:
+            raise platform.PageError(413)
+        # Every "about" of the composer's chips (2026-12-22): the first is the
+        # message's item, the others come with it.
+        lists = await _form_lists(request, body)
+        form = {k: _first(v) for k, v in lists.items()}
+        abouts = lists.get("about") or []
+        abouts = [
+            a.strip() for a in (abouts if isinstance(abouts, list) else [abouts]) if a.strip()
+        ]
         back = back_path(form.get("back"), request)
-        about = (form.get("about") or "").strip() or None
+        about = abouts[0] if abouts else None
         conversation = _uuid(form.get("conversation")) if form.get("conversation") else None
         here = f"{PAGE_PATH}?{urlencode({'c': str(conversation)} if conversation else {})}"
         page = page_of(form.get("page_title"), form.get("page_path"))
@@ -1653,6 +1802,7 @@ def mount(app: FastAPI, config: appconfig.AppConfig, words: Any = None) -> None:
                     conversation=conversation,
                     about=about,
                     page=page,
+                    also=abouts[1:],
                 )
             )
         except ValueError as e:
@@ -1734,6 +1884,20 @@ def mount(app: FastAPI, config: appconfig.AppConfig, words: Any = None) -> None:
             query = urlencode({"c": str(message.conversation_id), "back": back})
             return RedirectResponse(f"{PAGE_PATH}?{query}#np-agent-msgs", status_code=303)
         return RedirectResponse(f"{back}#{ANCHOR}", status_code=303)
+
+    async def now_route(request: Request):
+        """The window's status line and activity as they are now (2026-12-22),
+        for agent.js to swap in while the window is open."""
+        user = may_ask(request)
+
+        def draw() -> str:
+            template = kit_templates().env.from_string(
+                '{% from "nexpatch/agent.html" import agent_now_parts with context %}'
+                "{{ agent_now_parts() }}"
+            )
+            return template.render(request=request, user=user, who=user.display)
+
+        return HTMLResponse(await run_in_threadpool(draw), headers={"Cache-Control": "no-store"})
 
     async def thread_route(request: Request, about: str | None = None, format: str = ""):
         may_ask(request)
@@ -1979,6 +2143,7 @@ def mount(app: FastAPI, config: appconfig.AppConfig, words: Any = None) -> None:
         )
 
     app.add_api_route(SEND_PATH, send_route, methods=["POST"], include_in_schema=False)
+    app.add_api_route(NOW_PATH, now_route, methods=["GET"], include_in_schema=False)
     app.add_api_route(ASK_PATH, ask_route, methods=["POST"], include_in_schema=False)
     app.add_api_route(ANSWER_PATH, answer_route, methods=["POST"], include_in_schema=False)
     app.add_api_route(CANCEL_PATH, cancel_route, methods=["POST"], include_in_schema=False)
