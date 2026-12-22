@@ -219,13 +219,29 @@ def test_id(capsys):
     assert appconfig.ID_RE.match(capsys.readouterr().out.strip())
 
 
-def test_bundle(tmp_path):
+def test_bundle(tmp_path, capsys):
     target = _static(tmp_path)
     out = tmp_path / "page.html"
     assert cli.main(["bundle", str(target), "-o", str(out)]) == 0
     html = out.read_text()
     assert '="/_kit/' not in html and '="/_brand/' not in html
     assert "--np-accent" in html and "NexPatchSend" in html
+    assert "neutral look" in capsys.readouterr().err
+
+
+def test_bundle_with_the_installations_brand(tmp_path, capsys, monkeypatch):
+    target = _static(tmp_path)
+    kit = tmp_path / "brand"
+    kit.mkdir()
+    assert cli.main(["bundle", str(target), "--brand", str(kit)]) == 1  # no tokens.css
+    (kit / "tokens.css").write_text(":root { --np-accent: teal-of-the-client; }")
+    capsys.readouterr()
+    assert cli.main(["bundle", str(target), "--brand", str(kit)]) == 0
+    first = capsys.readouterr()
+    assert "teal-of-the-client" in first.out and first.err == ""
+    monkeypatch.setenv("NEXPATCH_BRAND_DIR", str(kit))
+    assert cli.main(["bundle", str(target)]) == 0
+    assert capsys.readouterr().out == first.out
 
 
 def test_bundle_is_for_static_apps(tmp_path):

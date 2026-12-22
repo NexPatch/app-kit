@@ -6,7 +6,6 @@ readme = "README.md"
 license = "LicenseRef-NexPatch-Proprietary"
 license-files = [
     "LICENSE",
-    "src/nexpatch_app/brand/font-*-OFL.txt",
     "src/nexpatch_app/kit/icons-lucide-LICENSE.txt",
     "src/nexpatch_app/faces-NOTICE.txt",
 ]
