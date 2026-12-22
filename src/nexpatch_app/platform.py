@@ -345,20 +345,7 @@ def setup(
         _jobs_web.mount(app)
     app.add_exception_handler(StarletteHTTPException, _error_handler(words, config))
     app.mount(KIT_PATH, StaticFiles(directory=KIT_DIR), name="nexpatch-kit")
-
-    def _mark(name: str):
-        svg = fallback_mark(name, config.title)
-
-        async def answer() -> Response:
-            return Response(svg, media_type="image/svg+xml")
-
-        return answer
-
-    for name in MARKS:
-        app.add_api_route(
-            f"{BRAND_PATH}/{name}", _mark(name), methods=["GET", "HEAD"], include_in_schema=False
-        )
-    app.mount(BRAND_PATH, StaticFiles(directory=BRAND_DIR), name="nexpatch-brand")
+    app.mount(BRAND_PATH, _FallbackBrand(config.title), name="nexpatch-brand")
 
     if security_headers:
 
@@ -373,6 +360,21 @@ def setup(
     app.add_middleware(telemetry.TelemetryMiddleware, registry=metrics)
     if log_json:
         telemetry.configure_logging()
+
+
+class _FallbackBrand(StaticFiles):
+    """The neutral fallback under ``/_brand/`` (D445): the kit's files and the
+    marks drawn from the app's title. One mount, not a route per mark: an app's
+    own routes stay its own (its tests may list them, as Studio's do)."""
+
+    def __init__(self, title: str):
+        super().__init__(directory=BRAND_DIR)
+        self.title = title
+
+    async def get_response(self, path: str, scope) -> Response:
+        if path in MARKS and scope["method"] in ("GET", "HEAD"):
+            return Response(fallback_mark(path, self.title), media_type="image/svg+xml")
+        return await super().get_response(path, scope)
 
 
 # --- error pages for people (plan 042, F4) ----------------------------------
