@@ -81,6 +81,7 @@ UI_WORDS: dict[str, dict[str, str]] = {
         "copied": "Copied",
         "copy_failed": "Could not copy.",
         "look_video": "Video",
+        "up_back": "Back to {page}",
         "error_title_401": "Please sign in",
         "error_text_401": "Your sign-in has ended. Sign in again to go on.",
         "error_title_403": "No access",
@@ -264,6 +265,7 @@ UI_WORDS: dict[str, dict[str, str]] = {
         "copied": "Kopiert",
         "copy_failed": "Kopieren hat nicht geklappt.",
         "look_video": "Video",
+        "up_back": "Zurück zu {page}",
         "error_title_401": "Bitte melden Sie sich an",
         "error_text_401": "Ihre Anmeldung ist abgelaufen. Melden Sie sich neu an, um"
         " weiterzumachen.",

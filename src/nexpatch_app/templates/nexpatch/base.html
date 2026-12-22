@@ -29,6 +29,11 @@
 {%- from "nexpatch/agent.html" import agent_window with context -%}
 {%- set shell = shell_context() -%}
 {%- set page = shell_page() -%}
+{#- "Back" over a page that is not one of the side bar's (2026-12-21): to
+    its parent page (frame.up_of) or the page's own up=(label, href). -#}
+{%- macro up_link(up) -%}
+{%- if up %}<p class="np-up"><a href="{{ up.href }}" title="{{ say.up_back | replace('{page}', up.label) if say is defined else up.label }}"><svg class="np-icon" aria-hidden="true" focusable="false"><use href="{{ kit.path }}/icons.svg#arrow-right"></use></svg><span>{{ up.label }}</span></a></p>{% endif %}
+{%- endmacro -%}
 <!doctype html>
 <html lang="{% block lang %}{{ kit.language }}{% endblock %}"{% if kit.skin %} data-skin="{{ kit.skin }}"{% endif %} data-np-density="{{ kit.look.density }}"
   {%- if say is defined %} data-np-busy="{{ say.busy }}" data-np-copied="{{ say.copied }}" data-np-copy-failed="{{ say.copy_failed }}"{% endif %}>
@@ -63,12 +68,14 @@
     <div class="np-layout">
       {{ shell_ui.side(shell, page) }}
       <div class="np-page">
+        {{ up_link(page.up) }}
         {% block content %}{% endblock %}
       </div>
     </div>
   </main>
   {% else %}
   <main{% block main_class %}{% endblock %}>
+    {{ up_link(page.up) }}
     {{ self.content() }}
   </main>
   {% endif %}

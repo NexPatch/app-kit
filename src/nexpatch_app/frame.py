@@ -210,6 +210,43 @@ def page_of(pages: Iterable[appconfig.Page], path: str) -> appconfig.Page | None
     return None
 
 
+def up_of(pages: Iterable[appconfig.Page], path: str, say: Any) -> dict[str, str] | None:
+    """Where "back" goes from the page at ``path`` (2026-12-21: from a detail
+    page it was not clear how to get back): the nearest ``[[pages]]`` entry
+    whose path is a part of this page's, with the parameters filled in from
+    ``path`` ("/materials/{item_id}/edit" → "/materials/<id>", "/materials/<id>"
+    → "/materials"), labelled with its words. None on a page of the side bar
+    itself and on one that is no page of the app."""
+    pages = list(pages)
+    page = page_of(pages, path)
+    if page is None or page.nav:
+        return None
+    mine = _segments(page.path)
+    parents = [
+        p for p in pages if p is not page and len(_segments(p.path)) < len(mine)
+        and _segments(p.path) == mine[: len(_segments(p.path))]
+    ]  # fmt: skip
+    if not parents:
+        return None
+    parent = max(parents, key=lambda p: len(_segments(p.path)))
+    actual = _segments(path)[: len(_segments(parent.path))]
+    return {"href": "/" + "/".join(actual), "label": _label(say, parent.words)}
+
+
+def _up(value: Any) -> dict[str, str] | None:
+    """A page's own ``up``: (label, href), {"label", "href"}, or a false value
+    for none."""
+    if isinstance(value, dict):
+        label, href = value.get("label"), value.get("href")
+    elif isinstance(value, (tuple, list)) and len(value) == 2:
+        label, href = value
+    else:
+        return None
+    if not isinstance(label, str) or not isinstance(href, str) or not href.startswith("/"):
+        return None
+    return {"label": label, "href": href}
+
+
 def _legacy_nav(app_nav: Iterable[Any], current: str | None) -> list[dict[str, Any]]:
     """An app's own app_nav (design.NavGroup, before plan 045) as the side
     macro's value; ``check`` warns until the app declares [[pages]]."""
@@ -264,7 +301,11 @@ def install(templates: Jinja2Templates, menu: tuple[design.MenuEntry, ...]) -> N
         else:
             nav = []
         request = ctx.get("request")
+        # "Back" over the page: the page's own (context up=(label, href), or
+        # up=None for none), else its parent among [[pages]].
+        up = _up(ctx.get("up")) if "up" in ctx else up_of(pages, path, ctx.get("say"))
         return {
+            "up": up,
             "title": title,
             "name": name,
             "version": _version(),
