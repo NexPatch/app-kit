@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.0](https://github.com/NexPatch/app-kit/compare/v1.28.0...v1.29.0) (2026-12-22)
+
+
+### Neue Funktionen
+
+* **brand:** an app without a brand kit looks neutral ([#200](https://github.com/NexPatch/app-kit/issues/200)) ([0ddbe07](https://github.com/NexPatch/app-kit/commit/0ddbe078d644a93a90ca49ae080021158297802a))
+
 ## [1.28.0](https://github.com/NexPatch/app-kit/compare/v1.27.1...v1.28.0) (2026-12-22)
 
 
