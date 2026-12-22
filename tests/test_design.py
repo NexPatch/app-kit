@@ -189,6 +189,15 @@ def test_the_fallback_logo_is_the_apps_title(client):
     assert client.get("/_brand/logo.svg").text != client.get("/_brand/logo-dark.svg").text
     assert _svg_text(client.get("/_brand/icon.svg").text) == "A"
     assert client.head("/_brand/logo.svg").status_code == 200
+    assert client.get("/_brand/nope.svg").status_code == 404
+
+
+def test_the_fallback_brand_adds_no_route_to_the_app():
+    """An app may list its own routes (Studio checks that each has a role)."""
+    app = FastAPI()
+    platform.setup(app, config=appconfig.parse(CONTAINER))
+    under = [r.path for r in app.routes if r.path.startswith("/_brand")]
+    assert under == ["/_brand"]
 
 
 @pytest.mark.parametrize(
