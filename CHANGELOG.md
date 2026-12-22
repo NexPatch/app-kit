@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.1](https://github.com/NexPatch/app-kit/compare/v1.29.0...v1.29.1) (2026-12-22)
+
+
+### Fehlerbehebungen
+
+* **brand:** the fallback marks add no routes to an app ([#204](https://github.com/NexPatch/app-kit/issues/204)) ([27570f0](https://github.com/NexPatch/app-kit/commit/27570f0044dd206c1f911df422582fb1918b880b))
+
 ## [1.29.0](https://github.com/NexPatch/app-kit/compare/v1.28.0...v1.29.0) (2026-12-22)
 
 
