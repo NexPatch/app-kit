@@ -636,7 +636,7 @@ fails on any colour literal.
 
 | Path | Served by | What |
 |---|---|---|
-| `/_brand/tokens.css`, `/_brand/logo.svg`, `logo-dark.svg`, `icon.svg`, `fonts.css` (+ `font-*.woff2`) | apphost, from the installation's brand kit; the app's own copy is the fallback | the colours, marks and fonts |
+| `/_brand/tokens.css`, `/_brand/logo.svg`, `logo-dark.svg`, `icon.svg`, `fonts.css` (+ `font-*.woff2`) | apphost, from the installation's brand kit; the app's own copy is the fallback: neutral, with the app's title for a logo | the colours, marks and fonts |
 | `/_brand/skins/<skin>.css` | the installation only, when it sets `NEXPATCH_SKIN` | a skin: more `--np-*` values |
 | `/_kit/shell.css`, `app.css`, `send.js` | the app (`platform.setup`) | the kit |
 
@@ -665,16 +665,24 @@ edited: `scripts/gen_tokens.py` renders `brand/tokens.css.j2` and
 `brand/tokens-motion.css.j2` (copies of infra's
 `ansible/roles/stack/templates/brand/`; the motion tokens `--np-motion-*`
 since infra plan 048, D338) with
-`brand/brand.toml` (the `[brand]` values of NexPatch/brand, NexPatch's company
-style, infra plan 044), as infra's stack role does. CI and a test fail when it
-is stale. To take a new brand, with a brand clone at its release:
-`uv run python scripts/gen_tokens.py --from <infra clone> <brand clone>`.
+`brand/brand.toml` (the neutral `[brand]` values of NexPatch/brand-template),
+as infra's stack role does. CI and a test fail when it is stale. To refresh
+it, with a brand-template clone at its release:
+`uv run python scripts/gen_tokens.py --from <infra clone> <brand-template clone>`.
+
+**Without a brand kit an app looks neutral** (infra plan 061, D445): grey, the
+device's fonts, the app's title instead of a logo and its first letter as the
+icon; Home is the app's own start page and there is no Docs link. That is what
+you see on your own computer. The company's look is never in the kit: it comes
+from the installation, whose brand repository is the one source.
 
 **Static apps** (AgenticOS pages: sandboxed, no outside CSS) get the
 generated tokens **inlined at build time**: `nexpatch-app bundle <dir>`
 turns the page's `<link href="/_brand/tokens.css">`, `/_kit/*.css`,
 `/_kit/send.js` and `/_brand/*.svg` into inline `<style>`, `<script>` and
-`data:` URLs (without the font).
+`data:` URLs (without the font). `--brand <folder>` or `NEXPATCH_BRAND_DIR`
+names the installation's brand kit (a folder with its `tokens.css` and logos);
+without one the page is neutral and `bundle` says so.
 
 ## The frame: pages and navigation in app.toml (plan 045)
 

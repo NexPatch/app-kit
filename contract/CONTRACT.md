@@ -244,7 +244,7 @@ D132): `--np-page`, `--np-card`, `--np-tile`, `--np-fg`, `--np-muted`,
 `--np-state-working`, `--np-state-needs`, `--np-state-done`. Apps use only
 these, never colour values of their own (D213). A container page loads
 `/_brand/tokens.css` first (apphost serves the installation's brand; the
-kit's copy is the fallback), then `/_brand/fonts.css`, the skin if one is
+kit's copy is the fallback: neutral, with the app's title for a logo), then `/_brand/fonts.css`, the skin if one is
 set, then `/_kit/*.css`, then its own. Pages load nothing from elsewhere: no
 CDN, no outside fonts (the kit's Content-Security-Policy).
 
@@ -275,7 +275,8 @@ the installation's language (`NEXPATCH_LANGUAGE`: `en`, `de`). An app's own
 pages are navigated with the kit's side bar, built from app.toml's
 `[[pages]]` (see [Pages and navigation](#pages-and-navigation)); on phones
 it is a row of tabs. The footer ends with the app's title and version. The links come from `NEXPATCH_HOME_URL`,
-`NEXPATCH_DOCS_URL` and `NEXPATCH_ACCOUNT_URL` (apphost sets them).
+`NEXPATCH_DOCS_URL` and `NEXPATCH_ACCOUNT_URL` (apphost sets them; without them
+Home is the app's `/` and the other two are left out).
 **Apps** opens every tool the person may open, in home's sections (Apps,
 Custom apps, Admin), the app itself marked: apphost gives every app the
 installation's list as `NEXPATCH_APPS` (JSON `[{section, title, href, name,
@@ -893,6 +894,17 @@ elsewhere and its form's `data-app` is the app's id. Contract 3's `tier`,
 then the steps above.
 
 ## Changelog
+
+### Neutral without a brand (infra plan 061, D445)
+
+- Without an installation's brand kit an app looks neutral: grey, the device's
+  fonts, its title instead of a logo, its first letter as the icon. Before, the
+  kit fell back to NexPatch's look.
+- `NEXPATCH_HOME_URL` and `NEXPATCH_DOCS_URL` have no NexPatch address as their
+  default: Home is `/`, Docs is left out. apphost sets both.
+- `nexpatch-app bundle --brand <folder>` (or `NEXPATCH_BRAND_DIR`) puts the
+  installation's brand into a static page; without it the page is neutral.
+- No new contract: an app changes nothing.
 
 ### Roles (plan 059, D425–D433, additive)
 

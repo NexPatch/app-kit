@@ -17,9 +17,9 @@ and every page ``{% extends "nexpatch/base.html" %}`` with the blocks
 
 | Path | File | What |
 |---|---|---|
-| ``/_brand/`` | ``tokens.css`` | the ``--np-*`` colours, light and dark. apphost serves the installation's here; the app's own copy is the fallback, **generated** from NexPatch's site.toml ``[brand]`` (``scripts/gen_tokens.py``) |
-| ``/_brand/`` | ``logo.svg``, ``logo-dark.svg``, ``icon.svg`` | the brand's marks, same rule |
-| ``/_brand/`` | ``fonts.css``, ``font-*.woff2`` | Space Grotesk, Inter, JetBrains Mono (SIL OFL, ``font-*-OFL.txt``), same rule (D241) |
+| ``/_brand/`` | ``tokens.css`` | the ``--np-*`` colours, light and dark. apphost serves the installation's here; the app's own copy is the fallback, neutral and **generated** from NexPatch/brand-template (``scripts/gen_tokens.py``, plan 061 D445) |
+| ``/_brand/`` | ``logo.svg``, ``logo-dark.svg``, ``icon.svg`` | the brand's marks, same rule; the fallback writes the app's title and its first letter |
+| ``/_brand/`` | ``fonts.css``, ``font-*.woff2`` | the brand's fonts, only the installation's (D241); the fallback uses the device's |
 | ``/_brand/skins/`` | ``<skin>.css`` | a skin: more ``--np-*`` values over tokens.css, only the installation's (below) |
 | ``/_kit/`` | ``shell.css`` | the top bar, menus, side bar and footer every NexPatch tool shares (D133, plan 045 D309); ``nexpatch/shell.html`` draws them |
 | ``/_kit/`` | ``app.css`` | the page: type, cards, forms, buttons, lists, only ``var(--np-*)`` |
@@ -48,6 +48,8 @@ import os
 import re
 import tomllib
 from dataclasses import asdict, dataclass
+from functools import cache
+from html import escape
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -76,10 +78,12 @@ def skin() -> str:
     return value if _SKIN_RE.match(value) else ""
 
 
-# Where the shell's links go; an installation sets its own in the app's environment.
+# Where the shell's links go: apphost sets the installation's in the app's
+# environment. Without one the app stands alone (infra plan 061, D445): Home is
+# its own start page and there are no docs.
 SHELL_DEFAULTS = {
-    "home": ("NEXPATCH_HOME_URL", "https://home.nexpatch.ai/"),
-    "docs": ("NEXPATCH_DOCS_URL", "https://docs.nexpatch.ai/"),
+    "home": ("NEXPATCH_HOME_URL", "/"),
+    "docs": ("NEXPATCH_DOCS_URL", ""),
     "account": ("NEXPATCH_ACCOUNT_URL", ""),
 }
 
@@ -231,7 +235,7 @@ def shell_context(menu: tuple[MenuEntry, ...] | None = None) -> dict[str, object
     links = shell()
     return {
         "brand": BRAND_PATH,
-        "brand_name": os.environ.get(BRAND_NAME_ENV, "").strip()[:60] or "NexPatch",
+        "brand_name": os.environ.get(BRAND_NAME_ENV, "").strip()[:60],
         "logo": f"{BRAND_PATH}/logo.svg",
         "logo_dark": f"{BRAND_PATH}/logo-dark.svg",
         "home": links["home"],
@@ -367,34 +371,112 @@ _SVG_RE = re.compile(r'src="/(_kit|_brand)/([a-z-]+\.svg)"')
 _FONT_FACE_RE = re.compile(r"@font-face\s*\{[^}]*\}\s*")
 
 
-def kit_file(name: str, folder: str = "_kit") -> str:
+# --- the fallback brand's marks (infra plan 061, D445) --------------------------
+#
+# Without an installation's brand kit an app shows no company's logo: its own
+# title stands there as text, and its icon is the title's first letter. Both
+# are drawn in the fallback tokens' colours, so there is no value here (D213).
+
+MARKS = ("logo.svg", "logo-dark.svg", "icon.svg")
+_TITLE_MAX = 28
+# A letter's width in ems, on the safe side for the system fonts: an image
+# cannot measure its text, and a name cut off is worse than some space after it.
+_WIDE, _NARROW, _LETTER = 0.98, 0.36, 0.64
+
+
+@cache
+def _fallback_colours() -> dict[str, tuple[str, str]]:
+    """{token: (light, dark)} of the fallback tokens the marks use."""
+    css = (BRAND_DIR / "tokens.css").read_text(encoding="utf-8")
+    out = {}
+    for token in ("fg", "accent", "page"):
+        found = re.findall(rf"--np-{token}: ([^;]+);", css)
+        out[token] = (found[0], found[1])
+    return out
+
+
+def _text_width(text: str) -> float:
+    return sum(
+        _WIDE
+        if c in "MWmw@%" or ord(c) > 0x2E7F
+        else _NARROW
+        if c in "iIjl.,:;'|!ftr "
+        else _LETTER
+        for c in text
+    )
+
+
+def fallback_mark(name: str, title: str) -> str:
+    """``logo.svg``, ``logo-dark.svg`` or ``icon.svg`` for an app without a
+    brand kit: its ``title`` as text, its first letter as the icon."""
+    if name not in MARKS:
+        raise FileNotFoundError(f"the fallback brand has no {name}")
+    title = " ".join(title.split()) or "App"
+    colours = _fallback_colours()
+    font = "font-family=\"system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif\""
+    if name == "icon.svg":
+        letter = escape(next((c for c in title if c.isalnum()), "A").upper())
+        return (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">'
+            f'<rect width="40" height="40" rx="8" fill="{colours["accent"][0]}"/>'
+            f'<text x="20" y="28" text-anchor="middle" {font} font-size="23" font-weight="600"'
+            f' fill="{colours["page"][0]}">{letter}</text></svg>\n'
+        )
+    if len(title) > _TITLE_MAX:
+        title = title[: _TITLE_MAX - 1].rstrip() + "…"
+    size = 20
+    width = round(_text_width(title) * size) + 4
+    fill = colours["fg"][1 if name == "logo-dark.svg" else 0]
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="40"'
+        f' viewBox="0 0 {width} 40"><text x="0" y="27" {font} font-size="{size}"'
+        f' font-weight="600" fill="{fill}">{escape(title)}</text></svg>\n'
+    )
+
+
+# --- static pages: the files put into the page -----------------------------------
+
+# A folder with the installation's brand kit (tokens.css, logo.svg, ...) for
+# ``bundle``, where no edge serves /_brand/: the agents' sandbox sets it.
+BRAND_DIR_ENV = "NEXPATCH_BRAND_DIR"
+
+
+def kit_file(name: str, folder: str = "_kit", *, brand: Path | None = None, title: str = "") -> str:
     """A text file of the kit (``_kit``: ``app.css``, ``send.js``, ...) or of the
-    fallback brand (``_brand``: ``tokens.css``, the logos)."""
-    base = _DIRS[folder]
+    brand (``_brand``: ``tokens.css``, the logos): the folder ``brand``'s, else
+    the neutral fallback, whose logos are drawn from ``title``."""
+    if folder == "_brand" and brand is None and name in MARKS:
+        return fallback_mark(name, title)
+    base = brand.resolve() if folder == "_brand" and brand is not None else _DIRS[folder]
     path = (base / name).resolve()
     if path.parent != base or not path.is_file():
-        raise FileNotFoundError(f"the kit has no file /{folder}/{name}")
+        raise FileNotFoundError(f"no file /{folder}/{name} in {base}")
     return path.read_text(encoding="utf-8")
 
 
-def bundle(html: str) -> str:
+def bundle(html: str, *, title: str = "", brand: Path | None = None) -> str:
     """The page with the kit's stylesheets and scripts inlined, for a host that
     serves one HTML file and nothing else (an AgenticOS page: sandboxed, no
     outside CSS). ``<link rel="stylesheet" href="/_brand/tokens.css">`` and
     ``/_kit/x.css`` become ``<style>`` (the generated tokens are inlined at
     build time), ``<script src="/_kit/x.js">`` becomes ``<script>``,
     ``src="/_brand/x.svg"`` a ``data:`` URL; the font is left out (the page
-    falls back to the system font)."""
+    falls back to the system font). The brand's files come from the folder
+    ``brand`` (an installation's brand kit); without it the page is neutral,
+    with ``title`` for the logo (infra plan 061, D445)."""
+
+    def text(match: re.Match) -> str:
+        return kit_file(match.group(2), match.group(1), brand=brand, title=title)
 
     def style(match: re.Match) -> str:
-        css = _FONT_FACE_RE.sub("", kit_file(match.group(2), match.group(1)))
+        css = _FONT_FACE_RE.sub("", text(match))
         return f"<style>\n{css}</style>"
 
     def script(match: re.Match) -> str:
-        return f"<script>\n{kit_file(match.group(2), match.group(1))}</script>"
+        return f"<script>\n{text(match)}</script>"
 
     def svg(match: re.Match) -> str:
-        data = base64.b64encode(kit_file(match.group(2), match.group(1)).encode()).decode()
+        data = base64.b64encode(text(match).encode()).decode()
         return f'src="data:image/svg+xml;base64,{data}"'
 
     return _SVG_RE.sub(svg, _SCRIPT_RE.sub(script, _LINK_RE.sub(style, html)))

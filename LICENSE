@@ -6,8 +6,4 @@ no part of it may be copied, modified, distributed or used outside NexPatch's
 own apps and installations without the prior written permission of NexPatch
 AI UG (haftungsbeschränkt).
 
-The font Inter (src/nexpatch_app/kit/inter.woff2) is the work of The Inter
-Project Authors under the SIL Open Font License 1.1
-(src/nexpatch_app/kit/inter-OFL.txt).
-
 SPDX-License-Identifier: LicenseRef-NexPatch-Proprietary

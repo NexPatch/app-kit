@@ -1882,7 +1882,19 @@ def cmd_bundle(args: argparse.Namespace) -> int:
     cfg = appconfig.load(folder / "app.toml")
     if cfg.kind != "static":
         raise appconfig.AppTomlError("bundle is for static apps")
-    html = design.bundle((folder / "index.html").read_text(encoding="utf-8"))
+    brand = args.brand or os.environ.get(design.BRAND_DIR_ENV, "").strip()
+    if brand and not (Path(brand) / "tokens.css").is_file():
+        raise appconfig.AppTomlError(f"bundle: no tokens.css in the brand folder {brand}")
+    if not brand:
+        print(
+            "note: no brand (--brand, or NEXPATCH_BRAND_DIR): the page gets the kit's neutral look",
+            file=sys.stderr,
+        )
+    html = design.bundle(
+        (folder / "index.html").read_text(encoding="utf-8"),
+        title=cfg.title,
+        brand=Path(brand) if brand else None,
+    )
     if args.output:
         Path(args.output).write_text(html, encoding="utf-8")
     else:
@@ -1977,6 +1989,12 @@ def parser() -> argparse.ArgumentParser:
     b = sub.add_parser("bundle", help="a static app's page as one HTML file")
     b.add_argument("dir")
     b.add_argument("-o", "--output")
+    b.add_argument(
+        "--brand",
+        metavar="FOLDER",
+        help="the installation's brand kit (tokens.css, logo.svg, ...); "
+        "default NEXPATCH_BRAND_DIR, else the neutral fallback",
+    )
     b.set_defaults(func=cmd_bundle)
     return p
 
