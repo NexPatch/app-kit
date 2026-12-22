@@ -324,11 +324,72 @@ def test_an_ask_button_names_its_item_for_the_composers_chip(monkeypatch, panel_
         'data-np-agent-prefill data-np-agent-subject="Quote &lt;1:1&gt;"'
         ' data-np-agent-picture="/static/quote.png">' in html
     )
-    # The chip waits hidden in the composer, with a way to take it away.
-    assert '<p class="np-agent-chip" data-np-agent-chip hidden>' in html
+    # The chips wait hidden in the composer, each with a way to take it away.
+    assert "data-np-agent-chips hidden></ul>" in html
     assert 'title="Not about this" data-np-agent-chip-clear>' in html
     # A button without them carries neither.
-    assert html.count("data-np-agent-subject=") == 1
+    assert html.count("data-np-agent-prefill data-np-agent-subject=") == 1
+
+
+def test_add_buttons_gather_items_and_files_need_the_apps_route(monkeypatch, panel_agents):
+    """2026-12-22: "Add to Iris" puts one more chip in the message; files can
+    be given in the window only where the app said where they go."""
+    from nexpatch_app import panel
+
+    monkeypatch.setattr(panel, "_ATTACH", {})
+    html = _page(monkeypatch)
+    assert (
+        '<button type="button" class="secondary np-agent-add" data-np-agent-add="template:quote"'
+        ' data-np-agent-subject="Quote &lt;1:1&gt;"' in html
+    )
+    assert "<span>Add to Iris</span></button>" in html
+    assert "data-np-agent-files" not in html and 'data-np-attach=""' in html
+    platform.agent_attach("/files/attach", ".png,.pdf")
+    html = _page(monkeypatch)
+    assert 'data-np-attach="/files/attach"' in html
+    assert 'type="file" multiple accept=".png,.pdf" data-np-agent-files>' in html
+    with pytest.raises(ValueError):
+        platform.agent_attach("https://elsewhere.example/upload")
+
+
+def test_a_message_about_several_items_names_each_in_the_prompt():
+    import datetime as dt
+    import uuid
+
+    from nexpatch_app import panel
+
+    message = panel.Message(
+        id=uuid.uuid4(),
+        created_at=dt.datetime.now(dt.UTC),
+        who="Anna",
+        text="Make something new from these",
+        agent="Iris",
+        about="saved:1",
+        about_title="Agent team teaser",
+        about_href="/templates/saved/1",
+        answer=None,
+        answered_at=None,
+        job_id=None,
+        job_state=None,
+        failure=None,
+        also=[
+            {"about": "library:2", "title": "Brand brief", "href": "/materials/2"},
+            {"about": "library:3", "title": "Team photo", "href": "/materials/3"},
+        ],
+    )
+    assert [i["about"] for i in message.items] == ["saved:1", "library:2", "library:3"]
+    text = panel.prompt(
+        message,
+        platform.About("Agent team teaser", "A saved video template."),
+        [platform.About("Brand brief", "Its words: launch in January."), None],
+    )
+    assert (
+        "about these items together: Agent team teaser (saved:1); Brand brief (library:2);"
+        " Team photo (library:3)" in text
+    )
+    assert "About saved:1:\nA saved video template." in text
+    assert "About library:2:\nIts words: launch in January." in text
+    assert "About library:3" not in text  # gone meanwhile: named, no facts
 
 
 def test_a_problem_of_the_last_ask_shows_in_the_window(monkeypatch, panel_agents):

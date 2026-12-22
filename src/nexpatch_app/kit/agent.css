@@ -743,25 +743,53 @@ body:has(.np-agent-window:popover-open) .np-agent-launch { display: none; }
 .np-agent-send:hover { color: var(--kit-ao-bg); background: color-mix(in srgb, var(--np-fg) 88%, var(--np-page)); }
 .np-agent-send .np-agent-icon { width: 1.25rem; height: 1.25rem; stroke-width: 2.5; }
 .np-agent-send:disabled { opacity: 0.5; }
-/* What the message is about (ask_button's subject and picture, 2026-12-21):
-   a quiet chip over the box, × takes it away. */
+/* What the message is about (2026-12-21; several, 2026-12-22): a row of
+   quiet chips over the box, each with its picture, name and ×; a file
+   still on its way shows it is coming. */
+.np-agent-chips { display: flex; flex-wrap: wrap; gap: 0.375rem; margin: 0; padding: 0; list-style: none; }
+.np-agent-chips[hidden] { display: none; }
 .np-agent-chip {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.375rem;
+  max-width: 100%;
   margin: 0;
-  padding: 0.25rem 0.25rem 0.25rem 0.375rem;
+  padding: 0.125rem 0.125rem 0.125rem 0.25rem;
   background: var(--kit-ao-card);
   border: 1px solid color-mix(in srgb, var(--np-fg) 10%, transparent);
   border-radius: var(--kit-ao-r-lg);
   font-size: 0.8125rem;
 }
-.np-agent-chip[hidden] { display: none; }
-.np-agent-chip img { flex: none; width: 2rem; height: 2rem; object-fit: cover; border-radius: var(--kit-ao-r-md); }
+.np-agent-chip img { flex: none; width: 1.75rem; height: 1.75rem; object-fit: cover; border-radius: var(--kit-ao-r-md); }
 .np-agent-chip img[hidden] { display: none; }
-.np-agent-chip-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.np-agent-chip-label { color: var(--kit-ao-muted-fg); }
+.np-agent-chip-text { flex: 1; min-width: 0; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .np-agent-chip strong { font-weight: 500; }
+.np-agent-chip-note { color: var(--kit-ao-muted-fg); }
+.np-agent-chip .np-agent-tool { width: 1.5rem; height: 1.5rem; }
+.np-agent-chip[data-pending] { opacity: 0.65; }
+.np-agent-chip[data-pending] strong::before { content: "↑ "; }
+/* Files for the agent: the paperclip in the box's row; a drop over the window. */
+.np-agent-attach { position: relative; flex: none; cursor: pointer; }
+.np-agent-attach:focus-within { outline: 2px solid var(--np-accent); outline-offset: 1px; }
+.np-agent-window.np-agent-dropping::after {
+  content: attr(data-np-drop);
+  position: absolute;
+  inset: 0.5rem;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  text-align: center;
+  font-weight: 600;
+  color: var(--kit-ao-fg);
+  background: color-mix(in srgb, var(--kit-ao-bg) 85%, transparent);
+  border: 2px dashed var(--np-accent);
+  border-radius: var(--kit-ao-r-xl);
+  pointer-events: none;
+}
+/* "Add to …" on the page (add_button): a quiet button with a plus. */
+.np-agent-add { display: inline-flex; align-items: center; gap: 0.375rem; }
+.np-agent-add .np-agent-icon { width: 1rem; height: 1rem; }
 /* The card whose button asked, while the window is open. */
 .np-agent-source { outline: 2px solid var(--np-accent); outline-offset: 2px; }
 .np-agent-problem { margin: 0; color: var(--np-red); font-size: 0.8125rem; }

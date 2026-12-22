@@ -37,6 +37,9 @@ ICONS = (
     "message-circle-question-mark",
     "wrench",
     "square",
+    # Files in the window and items added to it (2026-12-22).
+    "paperclip",
+    "plus",
 )
 _NODE_RE = re.compile(r'\[\s*"(\w+)",\s*\{([^}]*)\}\s*\]')
 _ATTR_RE = re.compile(r'(\w+):\s*"([^"]*)"')

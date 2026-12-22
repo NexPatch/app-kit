@@ -23,6 +23,7 @@ KIT_MIGRATIONS = [
     "0004_jobs_wake.sql",
     "0005_jobs_agent_conversations.sql",
     "0006_jobs_dismissed.sql",
+    "0007_jobs_agent_also.sql",
 ]
 
 
