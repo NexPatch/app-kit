@@ -23,4 +23,4 @@ from importlib.metadata import PackageNotFoundError, version
 try:
     __version__ = version("nexpatch-app")
 except PackageNotFoundError:  # pragma: no cover - not installed
-    __version__ = "1.27.1"
+    __version__ = "1.28.0"

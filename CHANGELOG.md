@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.28.0](https://github.com/NexPatch/app-kit/compare/v1.27.1...v1.28.0) (2026-12-22)
+
+
+### Neue Funktionen
+
+* **agent:** gather several items in the window, and give the agent files ([#193](https://github.com/NexPatch/app-kit/issues/193)) ([2593701](https://github.com/NexPatch/app-kit/commit/25937014bb452c91f292c1037d63f8477981e26c))
+* **agent:** the window's top line says what the agent does and opens it ([#194](https://github.com/NexPatch/app-kit/issues/194)) ([e3fe008](https://github.com/NexPatch/app-kit/commit/e3fe00869b369d31f6c55f5910e33e33da3edcd0))
+* **frame:** a way back over every page below the side bar's ([#192](https://github.com/NexPatch/app-kit/issues/192)) ([6e9d83c](https://github.com/NexPatch/app-kit/commit/6e9d83ca26fdea184d4dd1b02bb751a06b4ae15f))
+
 ## [1.27.1](https://github.com/NexPatch/app-kit/compare/v1.27.0...v1.27.1) (2026-12-21)
 
 
