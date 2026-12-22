@@ -1,10 +1,11 @@
 {% extends "nexpatch/base.html" %}
-{% from "nexpatch/agent.html" import with_agent, ask_button, ask_form with context %}
+{% from "nexpatch/agent.html" import with_agent, ask_button, ask_form, add_button with context %}
 {% block content %}
   {% call with_agent(about, waits=waits if waits is defined else True) %}
     <h1>The work</h1>
     {{ ask_button("template:flock", say.ask_video, text=say.ask_video_text) }}
     {{ ask_button("job:7", say.ask_changes, action="/jobs/7/changes") }}
     {{ ask_button("template:quote", say.ask_video, text=say.ask_video_text, send=False, subject="Quote <1:1>", picture="/static/quote.png") }}
+    {{ add_button("template:quote", "Quote <1:1>") }}
   {% endcall %}
 {% endblock %}

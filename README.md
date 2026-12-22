@@ -473,6 +473,11 @@ icon = "image"              # a Lucide icon of the kit
   with `@platform.agent_about("post")`, so messages there are about it;
 - `{% block agent_note %}` on an item's page: plain text the window shows
   under its header as the agent's note on the item;
+- `platform.agent_attach(url, accept)`: people may give the agent files in
+  its window (dropped, pasted, the paperclip); each goes to the app's own
+  `url` as the body (`X-File-Name`, `X-Np-Attach: 1`), the app keeps it
+  where its files live and answers `{"about", "title", "picture",
+  "existing"}`: the file becomes a chip of the message.
 - `ask_button(about, label)` on the work, which opens the window with the
   message sent; `send=False` puts the words into the window's composer (a
   new conversation about the item) for the person to finish there.
@@ -494,7 +499,8 @@ Without a script every form posts and `/_kit/agent` is the window as a page
 
 | Part (`nexpatch/agent.html`) | What |
 |---|---|
-| `ask_button(about, label, text=None, action=None, busy=None)` | "Ask on the work": a button that hands the item to the agent: the window opens with the message sent, in a new conversation. `label` is the app's words, verb + noun ("Ask {agent} for a video from this template"); `text` (default the label) is what the agent is asked; `action` posts to the app's own route instead (it gets `about`, `back` and `text`) |
+| `ask_button(about, label, text=None, action=None, busy=None, send=True, subject=None, picture=None)` | "Ask on the work": a button that hands the item to the agent: the window opens with the message sent, in a new conversation. `label` is the app's words, verb + noun ("Ask {agent} for a video from this template"); `text` (default the label) is what the agent is asked; `action` posts to the app's own route instead (it gets `about`, `back` and `text`); `send=False` fills the window's message instead, with the item as a chip (`subject`, `picture`) |
+| `add_button(about, subject, picture=None, label=None)` | "Add to {agent}": one more chip in the window's message, the conversation goes on; a person gathers several items (a template, a material, a piece) and says what to make of them. The agent reads each, first in `about`, the others with it (`Message.also`) |
 | `ask_form(about=None, placeholder=None)` | a box on the page that starts a new conversation about the item |
 | `agent_face(agent, size)` | an agent's face, as AgenticOS draws it |
 | `with_agent(about=None, waits=True)`, `agent_panel(...)`, `agent_bar(...)` | plan 051's: `with_agent` draws only the work (its `about` goes to the window), the others nothing; `nexpatch-app check` says they can go (A6) |
