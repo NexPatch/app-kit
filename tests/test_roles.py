@@ -756,6 +756,7 @@ WINDOW_GETS = (
     f"/_kit/agent/c/{UUID(int=1)}",
     f"/_kit/agent/m/{UUID(int=1)}",
     f"/_kit/agent/m/{UUID(int=1)}/events",
+    "/_kit/agent/now",
 )
 WINDOW_POSTS = tuple(f"/_kit/agent/{name}" for name in ("send", "ask", "answer", "cancel"))
 

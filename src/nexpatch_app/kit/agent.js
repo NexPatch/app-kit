@@ -243,6 +243,79 @@
     }
   }
 
+  // --- what the agent does in this app (2026-12-22) ---------------------------------
+  // The status line under the name opens the activity; while the window is
+  // open both are asked again every 15 s (GET /_kit/agent/now), and the
+  // launcher's number follows what waits for you.
+  var NOW_URL = "/_kit/agent/now";
+  var NOW_EVERY = 15000;
+  function since(root) {
+    (root || win).querySelectorAll("time[data-np-since]").forEach(function (t) {
+      var at = Date.parse(t.getAttribute("datetime"));
+      if (isNaN(at)) { return; }
+      var minutes = Math.max(0, Math.round((Date.now() - at) / 60000));
+      var text = minutes < 1 ? win.getAttribute("data-np-for-now")
+        : minutes < 60 ? (win.getAttribute("data-np-for-min") || "{n}").replace("{n}", String(minutes))
+        : (win.getAttribute("data-np-for-hours") || "{h}:{m}").replace("{h}", String(Math.floor(minutes / 60))).replace("{m}", String(minutes % 60));
+      if (text) { t.textContent = text; }
+    });
+  }
+  function activity() { return win.querySelector("[data-np-agent-activity]"); }
+  function toggleActivity(show) {
+    var panel = activity();
+    var button = win.querySelector("[data-np-agent-activity-toggle]");
+    if (!panel || !button) { return; }
+    var open_ = show === undefined ? panel.hidden : show;
+    panel.hidden = !open_;
+    button.setAttribute("aria-expanded", open_ ? "true" : "false");
+    if (open_) { since(panel); }
+  }
+  win.addEventListener("click", function (event) {
+    if (event.target.closest("[data-np-agent-activity-toggle]")) {
+      toggleActivity();
+      return;
+    }
+    // A click anywhere else in the window closes it (not a link of its own).
+    var panel = activity();
+    if (panel && !panel.hidden && !event.target.closest("[data-np-agent-activity]")) { toggleActivity(false); }
+  });
+  win.addEventListener("keydown", function (event) {
+    var panel = activity();
+    if (event.key === "Escape" && panel && !panel.hidden) {
+      toggleActivity(false);
+      var button = win.querySelector("[data-np-agent-activity-toggle]");
+      if (button) { button.focus(); }
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, true);
+  var count = document.querySelector("[data-np-agent-count]");
+  function refreshNow() {
+    if (isPage || document.hidden || !isOpen()) { return; }
+    fetch(NOW_URL, { credentials: "same-origin", headers: { Accept: "text/html" } })
+      .then(function (r) { if (!r.ok) { throw new Error(String(r.status)); } return r.text(); })
+      .then(function (html) {
+        var fresh = fragment(html).querySelector("[data-np-agent-now]");
+        if (!fresh) { return; }
+        var wasOpen = activity() && !activity().hidden;
+        var oldStatus = win.querySelector(".np-agent-title .np-agent-status");
+        var newStatus = fresh.querySelector(".np-agent-status");
+        if (oldStatus && newStatus) { oldStatus.replaceWith(newStatus); }
+        else if (!oldStatus && newStatus) { win.querySelector(".np-agent-title").appendChild(newStatus); }
+        else if (oldStatus && !newStatus) { oldStatus.remove(); }
+        var oldPanel = activity();
+        var newPanel = fresh.querySelector("[data-np-agent-activity]");
+        if (oldPanel && newPanel) { oldPanel.replaceWith(newPanel); }
+        if (wasOpen) { toggleActivity(true); }
+        var waits = Number(fresh.getAttribute("data-np-waits") || 0);
+        if (count) { count.textContent = String(waits); count.hidden = waits === 0; }
+      })
+      .catch(function () { /* the next round asks again */ });
+  }
+  setInterval(refreshNow, NOW_EVERY);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { refreshNow(); } });
+  since(win);
+
   // --- open and close ------------------------------------------------------------
   function isOpen() { return isPage || win.matches(":popover-open"); }
   function open() {
@@ -255,6 +328,7 @@
       if (!nowOpen) { unmarkAll(); }
       if (nowOpen) {
         load();
+        refreshNow();
         if (input) { setTimeout(function () { input.focus(); }, 0); }
       }
     });

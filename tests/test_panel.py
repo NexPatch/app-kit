@@ -583,8 +583,8 @@ def test_a_broken_extra_never_breaks_the_panel(monkeypatch, caplog):
 
 
 def test_more_than_three_waiting_go_behind_a_summary(monkeypatch, panel_agents):
-    """The window's strip shows three waiting items, the rest behind "N more"
-    (UX L3; #155, now in the window of plan 057)."""
+    """The window's activity shows three waiting items, the rest behind "N more"
+    (UX L3; #155, now in the window of plan 057, its activity 2026-12-22)."""
     waiting = [
         panel.Waiting(f"Post {n}", "waits for review", f"/jobs/{n}", None, "needs")
         for n in range(1, 6)
@@ -602,6 +602,57 @@ def test_more_than_three_waiting_go_behind_a_summary(monkeypatch, panel_agents):
     assert ">Post 4</a>" in more and ">Post 5</a>" in more
 
 
+def test_the_status_line_opens_what_the_agent_does(monkeypatch, panel_agents):
+    """2026-12-22: one calm line ("2 in progress · Storyboard: Part two"),
+    a button that opens the activity: each job with what it is, its title,
+    the app's line of what happens now and since when; what waits after."""
+    import datetime as dt
+    import uuid
+
+    started = dt.datetime(2026, 12, 22, 9, 0, tzinfo=dt.UTC)
+    working = [
+        panel.Work(uuid.uuid4(), "storyboard", "draw", "", "Part two", "", "/jobs/a", started,
+                   what="Storyboard", doing="Draws the storyboard", detail="Asks the team"),
+        panel.Work(uuid.uuid4(), "post", "direct", "", "Webinar", "", "/jobs/b", None,
+                   what="Post", doing="Makes the post"),
+    ]  # fmt: skip
+    waiting = [panel.Waiting("Cut 1", "waits for review", "/jobs/c", None, "needs")]
+    real = panel.agent_now
+    monkeypatch.setattr(
+        panel, "agent_now", lambda **kw: panel.AgentNow(real(**kw).agent, working, waiting)
+    )
+    html = _page(monkeypatch, about="job:7")
+    status = html[html.index('class="np-agent-status np-agent-status-working"') :]
+    status = status[: status.index("</button>")]
+    assert 'aria-controls="np-agent-activity"' in status
+    assert (
+        '<span class="np-agent-status-count">2 in progress</span> · <strong>Storyboard</strong>: Part two'
+        in status
+    )
+    assert "+1" not in html and "np-agent-status-more" not in html
+    panel_html = html[html.index('id="np-agent-activity"') :]
+    assert "<strong>Storyboard</strong> · Part two" in panel_html
+    assert 'Asks the team · <time datetime="2026-12-22T09:00:00+00:00" data-np-since>' in panel_html
+    assert "Makes the post" in panel_html  # no detail of the app's: the step's words
+    assert 'href="/jobs/c">Cut 1</a>' in panel_html  # then what waits for you
+
+
+def test_the_apps_detail_names_what_happens_now(monkeypatch):
+    import uuid
+
+    job = type("J", (), {"id": uuid.uuid4()})()
+    monkeypatch.setattr(panel, "_DETAIL", [])
+    assert panel._detail(job) == ""
+    platform.agent_detail(lambda job_id: "Renders 9:16, 1 of 2\nand more")
+    assert panel._detail(job) == "Renders 9:16, 1 of 2 and more"
+
+    def broken(job_id):
+        raise RuntimeError("no")
+
+    platform.agent_detail(broken)
+    assert panel._detail(job) == ""  # the window never breaks for it
+
+
 def test_a_page_that_lists_what_waits_leaves_it_out_of_the_panel(monkeypatch, panel_agents):
     """An overview lists what waits itself: with_agent(waits=False) leaves it
     out of the window's strip; the launcher still says something waits."""
@@ -613,7 +664,8 @@ def test_a_page_that_lists_what_waits_leaves_it_out_of_the_panel(monkeypatch, pa
     assert ">Post 1</a>" in _page(monkeypatch, about="job:7")
     html = _page(monkeypatch, about="job:7", waits=False)
     assert ">Post 1</a>" not in html and "Waits for you" not in html
-    assert 'data-np-state="needs"' in html and 'class="np-agent-launch-dot"' in html
+    assert 'data-np-state="needs"' in html
+    assert 'class="np-agent-launch-count" aria-hidden="true" data-np-agent-count>1</span>' in html
 
 
 # --- only the window talks (Studio 2026-12-20) ------------------------------------------
@@ -667,7 +719,8 @@ def test_waits_false_leaves_what_waits_out_of_the_window_everywhere(monkeypatch,
     monkeypatch.setattr(frame, "_app_config", lambda: off)
     html = _page(monkeypatch, about="job:7")
     assert ">Post 1</a>" not in html and "Waits for you" not in html
-    assert 'class="np-agent-launch-dot"' in html  # the dot still says it
+    # The launcher's number still says it.
+    assert 'class="np-agent-launch-count" aria-hidden="true" data-np-agent-count>1</span>' in html
 
 
 def test_agent_waits_in_app_toml():
