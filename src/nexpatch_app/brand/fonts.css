@@ -1,27 +1,3 @@
-/* The brand kit's fonts (plan 035, D241): self-hosted, latin, variable
-   weight, SIL OFL (the font-*-OFL.txt files next to them). No page of ours
-   loads a font from Google Fonts or another CDN. The URLs are relative, so
-   this file works wherever the kit is served with its fonts beside it
-   (/_brand/, an app's /_brand/, a stack's mount of config/brand/).
-   [brand] font_heading, font_body and font_mono (tokens.css) name them. */
-@font-face {
-  font-family: "Space Grotesk";
-  src: url("font-space-grotesk.woff2") format("woff2");
-  font-weight: 300 700;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Inter";
-  src: url("font-inter.woff2") format("woff2");
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "JetBrains Mono";
-  src: url("font-jetbrains-mono.woff2") format("woff2");
-  font-weight: 100 800;
-  font-style: normal;
-  font-display: swap;
-}
+/* The fallback brand names no font of its own (infra plan 061, D445): tokens.css
+   uses the device's fonts, so there is nothing to load. An installation's brand
+   kit answers here with its fonts. */

@@ -77,7 +77,7 @@ from nexpatch_app.crypto import (
     read_encrypted,
     write_encrypted,
 )
-from nexpatch_app.design import BRAND_DIR, BRAND_PATH, KIT_DIR, KIT_PATH
+from nexpatch_app.design import BRAND_DIR, BRAND_PATH, KIT_DIR, KIT_PATH, MARKS, fallback_mark
 from nexpatch_app.frame import front_end, nav_children
 from nexpatch_app.panel import (
     About,
@@ -262,8 +262,8 @@ def setup(
     - with ``[[role]]`` (plan 059) ``GET /_app/roles``, and the kit refuses an
       agent a tool none of its roles names (``nexpatch_app.roles``);
     - the design kit's files under ``/_kit/`` (``design.templates()`` links them);
-    - the fallback brand under ``/_brand/`` (tokens.css, logos), generated from
-      NexPatch's brand: in production apphost answers ``/_brand/`` with the
+    - the neutral fallback brand under ``/_brand/`` (tokens.css; the app's
+      title for a logo, D445): in production apphost answers ``/_brand/`` with the
       installation's brand kit before a request reaches the app;
     - the security headers above on every answer (unless the app sets its own);
     - an error page for people: an HTTP error on a route a browser opened
@@ -345,6 +345,19 @@ def setup(
         _jobs_web.mount(app)
     app.add_exception_handler(StarletteHTTPException, _error_handler(words, config))
     app.mount(KIT_PATH, StaticFiles(directory=KIT_DIR), name="nexpatch-kit")
+
+    def _mark(name: str):
+        svg = fallback_mark(name, config.title)
+
+        async def answer() -> Response:
+            return Response(svg, media_type="image/svg+xml")
+
+        return answer
+
+    for name in MARKS:
+        app.add_api_route(
+            f"{BRAND_PATH}/{name}", _mark(name), methods=["GET", "HEAD"], include_in_schema=False
+        )
     app.mount(BRAND_PATH, StaticFiles(directory=BRAND_DIR), name="nexpatch-brand")
 
     if security_headers:

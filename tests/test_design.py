@@ -1,6 +1,8 @@
+import base64
 import re
 import runpy
 from pathlib import Path
+from xml.etree import ElementTree
 
 import pytest
 from fastapi import FastAPI, Request
@@ -21,7 +23,7 @@ COLOUR = re.compile(
 
 def test_the_fallback_tokens_are_generated_and_current():
     """src/nexpatch_app/brand/tokens.css is infra's tokens.css.j2 rendered with
-    site-nexpatch's [brand] (D213): fails when someone edits it by hand or
+    brand-template's neutral [brand] (D213, D445): fails when someone edits it by hand or
     changes a source without running scripts/gen_tokens.py."""
     gen = runpy.run_path(str(ROOT / "scripts" / "gen_tokens.py"))
     assert (design.BRAND_DIR / "tokens.css").read_text() == gen["render"](), (
@@ -107,7 +109,7 @@ def test_base_layout(client, signed_in):
     assert order == sorted(order)
     assert "Angebote" in html and "<h1>A page</h1>" in html
     assert 'title="anna@nexpatch.ai" aria-label="Your account">AN<' in html
-    assert 'href="https://home.nexpatch.ai/"' in html
+    assert '<a class="np-home" href="/">' in html  # nothing set: the app's own start
     assert "/static/page.css" in html
 
 
@@ -121,7 +123,7 @@ def test_shell_links_from_the_environment(monkeypatch):
     monkeypatch.setenv("NEXPATCH_ACCOUNT_URL", "https://id.client.example/account")
     assert design.shell() == {
         "home": "https://home.client.example/",
-        "docs": "https://docs.nexpatch.ai/",
+        "docs": "",
         "account": "https://id.client.example/account",
     }
 
@@ -140,6 +142,74 @@ def test_bundle_inlines_brand_kit_and_logos():
     assert '="/_' not in out
 
 
+def test_bundle_takes_an_installations_brand(tmp_path):
+    (tmp_path / "tokens.css").write_text(":root { --np-page: teal-of-the-client; }")
+    (tmp_path / "logo.svg").write_text("<svg><!-- the client's --></svg>")
+    page = '<link rel="stylesheet" href="/_brand/tokens.css"><img src="/_brand/logo.svg">'
+    out = design.bundle(page, title="Offers", brand=tmp_path)
+    assert "teal-of-the-client" in out
+    logo = base64.b64decode(re.search(r"base64,([^\"]+)", out).group(1)).decode()
+    assert "the client's" in logo and "Offers" not in logo
+    with pytest.raises(FileNotFoundError):
+        design.bundle('<img src="/_brand/icon.svg">', brand=tmp_path)
+
+
+# --- without a brand kit an app is neutral (infra plan 061, D445) ---------------
+
+
+def _svg_text(svg: str) -> str:
+    root = ElementTree.fromstring(svg)  # noqa: S314 - our own SVG
+    return "".join(root.itertext()).strip()
+
+
+def test_without_a_brand_an_app_shows_nothing_of_nexpatch(client, signed_in, monkeypatch):
+    for name in ("HOME_URL", "DOCS_URL", "ACCOUNT_URL", "BRAND_NAME", "APPS"):
+        monkeypatch.delenv(f"NEXPATCH_{name}", raising=False)
+    person = {"X-Auth-Request-Email": "ada@client.example"}
+    seen = re.sub(r"<!--.*?-->", "", client.get("/", headers=person).text, flags=re.S)
+    seen += (
+        "".join(
+            client.get(f"/_brand/{name}").text
+            for name in (*design.MARKS, "tokens.css", "fonts.css")
+        )
+        .replace("NexPatch/app-kit", "")
+        .replace("NexPatch/infra", "")
+        .replace("NexPatch/brand-template", "")
+    )
+    assert "NexPatch" not in seen and "nexpatch.ai" not in seen
+    for value in ("#932d09", "#ffb59e", "#EA4D20", "#ff571a", "Space Grotesk", "Inter"):
+        assert value.lower() not in seen.lower()
+
+
+def test_the_fallback_logo_is_the_apps_title(client):
+    for name in ("logo.svg", "logo-dark.svg"):
+        answer = client.get(f"/_brand/{name}")
+        assert answer.headers["content-type"].startswith("image/svg+xml")
+        assert _svg_text(answer.text) == "Angebote"
+    assert client.get("/_brand/logo.svg").text != client.get("/_brand/logo-dark.svg").text
+    assert _svg_text(client.get("/_brand/icon.svg").text) == "A"
+    assert client.head("/_brand/logo.svg").status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("title", "logo", "icon"),
+    [
+        ('<b>"R&D"</b>', '<b>"R&D"</b>', "B"),
+        ("  übersicht\n Köln ", "übersicht Köln", "Ü"),
+        ("", "App", "A"),
+        ("A title that is far too long for a bar", "A title that is far too lon…", "A"),
+    ],
+)
+def test_the_fallback_marks_are_well_formed_for_any_title(title, logo, icon):
+    assert _svg_text(design.fallback_mark("logo.svg", title)) == logo
+    assert _svg_text(design.fallback_mark("icon.svg", title)) == icon
+
+
+def test_there_is_no_other_mark():
+    with pytest.raises(FileNotFoundError):
+        design.fallback_mark("tokens.css", "x")
+
+
 def test_kit_file_stays_in_its_folder():
     with pytest.raises(FileNotFoundError):
         design.kit_file("../config.py")
@@ -147,14 +217,13 @@ def test_kit_file_stays_in_its_folder():
         design.kit_file("nope.css", "_brand")
 
 
-def test_base_layout_loads_the_brand_fonts_and_serves_them(client):
+def test_base_layout_loads_the_brand_fonts(client):
     html = client.get("/").text
     order = [html.index(p) for p in ("/_brand/tokens.css", "/_brand/fonts.css", "/_kit/app.css")]
     assert order == sorted(order)
-    fonts = client.get("/_brand/fonts.css").text
-    for name in ("font-space-grotesk.woff2", "font-inter.woff2", "font-jetbrains-mono.woff2"):
-        assert name in fonts
-        assert client.get(f"/_brand/{name}").status_code == 200
+    # The fallback answers too, with no font of its own (D445).
+    fonts = client.get("/_brand/fonts.css")
+    assert fonts.status_code == 200 and "@font-face" not in fonts.text
     assert "data-skin" not in html and "/skins/" not in html
 
 
@@ -294,7 +363,7 @@ def test_the_shell_is_the_platforms(monkeypatch):
     """The same top bar and footer as home, docs and people (D133): Home,
     then the app as the current item (shell_version 2: Docs is in the
     footer only); the footer has the style guide."""
-    html = _render(monkeypatch)
+    html = _render(monkeypatch, {"NEXPATCH_DOCS_URL": "https://docs.client.example/"})
     top = html[html.index('<nav class="np-nav"') : html.index("</nav>")]
     order = [top.index(p) for p in (">Home<", 'aria-current="page">Offers<')]
     assert order == sorted(order) and ">Docs<" not in top
@@ -306,7 +375,7 @@ def test_the_shell_is_the_platforms(monkeypatch):
 
 
 def test_the_shell_speaks_the_installations_language(monkeypatch):
-    html = _render(monkeypatch, {"NEXPATCH_LANGUAGE": "de"})
+    html = _render(monkeypatch, {"NEXPATCH_LANGUAGE": "de", "NEXPATCH_DOCS_URL": "/d"})
     assert '<html lang="de"' in html
     for word in (">Start<", ">Doku<", ">Markenpaket<", 'aria-label="Hauptmenü"'):  # Doku: footer
         assert word in html
@@ -444,7 +513,8 @@ def test_the_apps_menu_follows_the_groups(monkeypatch):
 
 def test_no_menu_without_the_variable_or_a_person(monkeypatch):
     html = _render(monkeypatch)  # nobody signed in
-    assert "np-apps" not in html and ">Docs<" in html
+    assert "np-apps" not in html
+    assert ">Docs<" not in html  # no address for them: no link
     monkeypatch.setenv("NEXPATCH_APPS", "not json")
     assert design.apps_menu() == ()
     monkeypatch.setenv("NEXPATCH_APPS", '{"a": 1}')

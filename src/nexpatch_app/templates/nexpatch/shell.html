@@ -19,7 +19,7 @@
     shell, the installation's part (design.shell_context() in an app, from
     apphost's NEXPATCH_*; infra's brand_shell on the platform):
       brand        where the brand kit is served, "/_brand"
-      brand_name   the logos' alt text
+      brand_name   the logos' alt text (default: the word for Home)
       logo, logo_dark   the logos' addresses (default brand ~ "/logo.svg", ...)
       home, docs, account   the links ("" leaves one out)
       sign_out     the sign-out address ("" leaves it out)
@@ -90,8 +90,8 @@
 <header class="np-bar"{% if pins_url %} data-np-pins-url="{{ pins_url }}"{% endif %}{% if current %} data-np-current="{{ current }}"{% endif %}>
   <div class="np-wrap">
     <a class="np-brand" href="{{ shell.home | default('/', true) }}">
-      <img class="np-logo-light" src="{{ shell.logo | default(brand ~ '/logo.svg', true) }}" alt="{{ shell.brand_name | default('NexPatch', true) }}">
-      <img class="np-logo-dark" src="{{ shell.logo_dark | default(brand ~ '/logo-dark.svg', true) }}" alt="{{ shell.brand_name | default('NexPatch', true) }}">
+      <img class="np-logo-light" src="{{ shell.logo | default(brand ~ '/logo.svg', true) }}" alt="{{ shell.brand_name | default(w.home | default('Home'), true) }}">
+      <img class="np-logo-dark" src="{{ shell.logo_dark | default(brand ~ '/logo-dark.svg', true) }}" alt="{{ shell.brand_name | default(w.home | default('Home'), true) }}">
     </a>
     <nav class="np-nav" aria-label="{{ w.main | default('Main') }}">
       {%- if shell.home | default('') %}
@@ -252,8 +252,8 @@
 <header class="np-bar np-bar-login">
   <div class="np-wrap">
     <span class="np-brand">
-      <img class="np-logo-light" src="{{ shell.logo | default(brand ~ '/logo.svg', true) }}" alt="{{ shell.brand_name | default('NexPatch', true) }}">
-      <img class="np-logo-dark" src="{{ shell.logo_dark | default(brand ~ '/logo-dark.svg', true) }}" alt="{{ shell.brand_name | default('NexPatch', true) }}">
+      <img class="np-logo-light" src="{{ shell.logo | default(brand ~ '/logo.svg', true) }}" alt="{{ shell.brand_name | default('', true) }}">
+      <img class="np-logo-dark" src="{{ shell.logo_dark | default(brand ~ '/logo-dark.svg', true) }}" alt="{{ shell.brand_name | default('', true) }}">
     </span>
     {%- set languages = shell.languages | default([], true) %}
     {%- if languages %}
