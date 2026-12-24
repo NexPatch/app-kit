@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.2](https://github.com/NexPatch/app-kit/compare/v1.29.1...v1.29.2) (2026-12-24)
+
+
+### Fehlerbehebungen
+
+* **panel:** show what waits before the first message to the agent ([#208](https://github.com/NexPatch/app-kit/issues/208)) ([78c64a4](https://github.com/NexPatch/app-kit/commit/78c64a463c22ef3bd7e6d20efc01de82161c84e0)), closes [#207](https://github.com/NexPatch/app-kit/issues/207)
+
 ## [1.29.1](https://github.com/NexPatch/app-kit/compare/v1.29.0...v1.29.1) (2026-12-22)
 
 
