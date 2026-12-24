@@ -79,6 +79,7 @@ def clean_environment(monkeypatch):
     except ImportError:  # an app without the web extra has no window
         return
     monkeypatch.setattr(panel, "KIT_LOOP", False)
+    monkeypatch.setattr(panel, "_MIGRATED", [])
     monkeypatch.setattr(panel, "_PROFILES", {})
     monkeypatch.setattr(panel, "_AVATARS", {})
 
