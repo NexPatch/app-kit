@@ -305,6 +305,39 @@ def test_now_without_a_step_word_and_the_apps_own_state(thread_db, panel_agents,
     assert (waiting.title, waiting.href, waiting.state) == ("Advent 18", "/p/18", "needs")
 
 
+def _state_with_one_waiting():
+    @platform.state
+    async def state():
+        return {
+            "summary": "1 card missing",
+            "attention": [{"title": "Open pull requests", "why": "not delivered", "href": "/"}],
+        }
+
+
+def test_what_waits_shows_on_a_fresh_database(thread_db, panel_agents, caplog):
+    """The first page view, before anybody sent the agent a message (#207)."""
+    drop_queue()
+    _state_with_one_waiting()
+    (waiting,) = platform.agent_now().waiting
+    assert waiting.title == "Open pull requests"
+    assert "could not" not in caplog.text
+    assert jobs.create("script", {}, "ben@nexpatch.ai")  # the tables are there
+
+
+def test_what_waits_does_not_need_the_jobs(thread_db, panel_agents, monkeypatch, caplog):
+    """The app's own state shows although the jobs cannot be read (#207)."""
+    drop_queue()
+
+    def refused(conn):
+        raise PermissionError
+
+    monkeypatch.setattr(jobs, "migrate", refused)
+    _state_with_one_waiting()
+    now = platform.agent_now()
+    assert now.working == [] and [w.title for w in now.waiting] == ["Open pull requests"]
+    assert "could not read the jobs (UndefinedTable)" in caplog.text
+
+
 def _app() -> FastAPI:
     app = FastAPI()
     platform.setup(app, config=appconfig.parse(PANEL_V3), log_json=False, words=WORDS)

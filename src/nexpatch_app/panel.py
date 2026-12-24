@@ -625,11 +625,18 @@ def agent_now(*, words: Any = None, limit: int = NOW_LIMIT, viewer: Any = None) 
     say = _words(words)
     working: list[Work] = []
     waiting: list[Waiting] = []
+    # A page may be the first to need the kit's tables (app-kit#207). The app's
+    # own state does without them, so each part is read on its own: the panel
+    # never breaks the page it sits on, nor one part the other.
+    _make_tables()
     try:
         working = _working(lead, say, limit)
-        waiting = _waiting(say, viewer)
-    except Exception as e:  # the panel never breaks the page it sits on
+    except Exception as e:
         log.warning("the agent panel could not read the jobs (%s)", type(e).__name__)
+    try:
+        waiting = _waiting(say, viewer)
+    except Exception as e:
+        log.warning("the agent panel could not read what waits (%s)", type(e).__name__)
     return AgentNow(lead, working, waiting)
 
 
@@ -2160,29 +2167,34 @@ def mount(app: FastAPI, config: appconfig.AppConfig, words: Any = None) -> None:
     app.add_api_route(FACE_PATH, face_route, methods=["GET"], include_in_schema=False)
 
 
-# The window looks after itself (plan 057): its tables and a loop for the
-# kit's jobs, on its first request, in an app with or without a Worker of its
-# own. Tests turn the loop off (testing.clean_environment) and run the jobs.
+# The window looks after itself (plan 057): its tables on the first page or
+# request that needs them, and a loop for the kit's jobs on the window's first
+# request, in an app with or without a Worker of its own. Tests turn the loop
+# off (testing.clean_environment) and run the jobs.
 KIT_LOOP = True
 _MIGRATED: list[bool] = []
 
 
-async def ready() -> None:
+def _make_tables() -> None:
+    """The kit's job tables, made once per process; a failure is logged."""
     from nexpatch_app import jobs, platform
+
+    if _MIGRATED or not platform.has_database():
+        return
+    try:
+        with platform.connect() as conn:
+            jobs.migrate(conn)
+    except Exception as e:  # noqa: BLE001 - the caller says what is missing
+        log.warning("the agent window's tables could not be made (%s)", type(e).__name__)
+    else:
+        _MIGRATED.append(True)
+
+
+async def ready() -> None:
     from nexpatch_app.jobs import worker
 
-    if not _MIGRATED and platform.has_database():
-
-        def migrate() -> None:
-            with platform.connect() as conn:
-                jobs.migrate(conn)
-
-        try:
-            await run_in_threadpool(migrate)
-        except Exception as e:  # noqa: BLE001 - the route says what is missing
-            log.warning("the agent window's tables could not be made (%s)", type(e).__name__)
-        else:
-            _MIGRATED.append(True)
+    if not _MIGRATED:
+        await run_in_threadpool(_make_tables)
     if KIT_LOOP and _MIGRATED and not worker.kit_loop_running():
         worker.start_kit_loop()
 
