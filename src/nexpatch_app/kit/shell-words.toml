@@ -33,6 +33,9 @@ app_version = "{title} {version}"
 pinned = "Pinned apps"
 pin = "Pin to the bar"
 unpin = "Unpin from the bar"
+# The Apps menu's search (plan 064, D481).
+find = "Find a tool"
+find_none = "Nothing found"
 
 [de]
 language_name = "Deutsch"
@@ -52,3 +55,5 @@ app_version = "{title} {version}"
 pinned = "Angeheftete Apps"
 pin = "An die Leiste heften"
 unpin = "Von der Leiste lösen"
+find = "Werkzeug suchen"
+find_none = "Nichts gefunden"

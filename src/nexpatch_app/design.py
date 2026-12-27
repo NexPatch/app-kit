@@ -115,6 +115,15 @@ class MenuEntry:
     groups: tuple[str, ...] = ()
     # On the top bar for everyone until a person picks their own (2026-12-20).
     pinned: bool = False
+    # The heading it stands under instead of its section's, and what it is
+    # for, which the menu's search reads too (infra plan 064, D481).
+    group: str = ""
+    description: str = ""
+
+
+def _menu_text(raw: dict, key: str, limit: int) -> str:
+    value = raw.get(key)
+    return " ".join(value.split())[:limit] if isinstance(value, str) else ""
 
 
 def apps_menu() -> tuple[MenuEntry, ...]:
@@ -144,6 +153,8 @@ def apps_menu() -> tuple[MenuEntry, ...]:
                 name,
                 tuple(g for g in groups if isinstance(g, str) and g),
                 raw.get("pinned") is True,
+                _menu_text(raw, "group", 40),
+                _menu_text(raw, "description", 200),
             )
         )
     return tuple(out)

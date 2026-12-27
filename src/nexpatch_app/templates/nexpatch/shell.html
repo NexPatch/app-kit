@@ -27,9 +27,12 @@
       language     the words' language, "de" or "en"
       words        the shell's words in that language (shell-words.toml)
       menu         the Apps menu: a list of {section: apps|custom|admin,
-                   title, href, name, groups, pinned}; groups empty =
+                   title, href, name, groups, pinned, group, description;
+                   groups empty =
                    everyone; pinned: on the bar for everyone until a person
-                   picks their own pins
+                   picks their own pins; group: the heading the entry stands
+                   under instead of its section's, in the menu's order;
+                   description: what it is for (its title, and the search)}
       pins_url     where a person's pins are kept and changed (apphost's
                    /_me/pins, synced per person, 2026-12-20); "" draws the
                    installation's pins only, without pin buttons
@@ -48,6 +51,15 @@
       later        true: the person and the Apps menu are filled in by the
                    page's own script (home): both are drawn with every entry
                    and hidden, each entry with its groups in data-np-groups
+      person_url   with later: the page's own sign-in, "/oauth2/userinfo";
+                   the kit's bar.js asks it who is signed in and fills both in
+      own_search   true: the page has a search of its own on Ctrl K / ⌘K
+
+    top's row: HTML for a second row under the bar, for the page's own
+    controls (a search, a switch of views), so the first row is the same on
+    every page (plan 064, D477). A page that writes its HTML without Jinja
+    puts <div class="np-row"><div class="np-wrap">…</div></div> at the end of
+    the <header> itself.
 
     shell_version below counts changes to the markup that a page around the
     shell must follow (a class or a slot it uses): a new one goes through a
@@ -63,7 +75,7 @@
     each pin button into a toggle without a reload. -#}
 {%- macro _pin_key(e) -%}{{ e.name if e.name | default('') else (e.href.split('//')[-1].split('.')[0].split('/')[0]) }}{%- endmacro -%}
 {%- macro _pin_icon() -%}<svg class="np-pin-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>{%- endmacro -%}
-{%- macro top(shell, page) -%}
+{%- macro top(shell, page, row='') -%}
 {%- set w = shell.words | default({}) -%}
 {%- set brand = shell.brand | default('/_brand', true) -%}
 {%- set user = page.user | default(none) -%}
@@ -72,22 +84,29 @@
 {%- set pins_url = shell.pins_url | default('') if (user or later) else '' -%}
 {%- set mine = (user.groups | default([], true)) if user else [] -%}
 {%- set current = page.name | default('', true) or page.current | default('', true) -%}
-{%- set ns = namespace(sections=[], pinned=[], current_pinned=false) -%}
+{%- set ns = namespace(sections=[], heads=[], shown=[], pinned=[], current_pinned=false) -%}
 {%- for section, word in [('apps', 'apps'), ('custom', 'custom_apps'), ('admin', 'admin')] -%}
-  {%- set entries = namespace(items=[]) -%}
   {%- for e in menu if e.section == section -%}
     {%- set groups = e.groups | default([], true) -%}
     {%- if later or not groups or (groups | select('in', mine) | list) -%}
-      {%- set entries.items = entries.items + [e] -%}
+      {%- set head = e.group | default('', true) or w[word] | default(word) -%}
+      {%- if head not in ns.heads -%}{%- set ns.heads = ns.heads + [head] -%}{%- endif -%}
+      {%- set ns.shown = ns.shown + [(head, e)] -%}
       {%- if e.pinned | default(false) -%}
         {%- set ns.pinned = ns.pinned + [e] -%}
         {%- if current and _pin_key(e) == current -%}{%- set ns.current_pinned = true -%}{%- endif -%}
       {%- endif -%}
     {%- endif -%}
   {%- endfor -%}
-  {%- if entries.items -%}{%- set ns.sections = ns.sections + [(word, entries.items)] -%}{%- endif -%}
 {%- endfor -%}
-<header class="np-bar"{% if pins_url %} data-np-pins-url="{{ pins_url }}"{% endif %}{% if current %} data-np-current="{{ current }}"{% endif %}>
+{#- The headings in the order they first appear; an entry's own group, else
+    its section's word. -#}
+{%- for head in ns.heads -%}
+  {%- set entries = namespace(items=[]) -%}
+  {%- for of, e in ns.shown if of == head -%}{%- set entries.items = entries.items + [e] -%}{%- endfor -%}
+  {%- set ns.sections = ns.sections + [(head, entries.items)] -%}
+{%- endfor -%}
+<header class="np-bar"{% if pins_url %} data-np-pins-url="{{ pins_url }}"{% endif %}{% if current %} data-np-current="{{ current }}"{% endif %}{% if later and page.person_url | default('') %} data-np-person="{{ page.person_url }}"{% endif %}{% if page.own_search | default(false) %} data-np-own-search{% endif %}>
   <div class="np-wrap">
     <a class="np-brand" href="{{ shell.home | default('/', true) }}">
       <img class="np-logo-light" src="{{ shell.logo | default(brand ~ '/logo.svg', true) }}" alt="{{ shell.brand_name | default(w.home | default('Home'), true) }}">
@@ -103,15 +122,20 @@
       <details class="np-apps"{% if later %} hidden data-np-later{% endif %}>
         <summary>{{ w.apps | default('Apps') }}</summary>
         <div class="np-apps-panel">
-          {%- for word, entries in ns.sections %}
+          {#- Shown by bar.js: without a script it could not search. -#}
+          <div class="np-apps-search" hidden>
+            <input class="np-apps-find" type="search" autocomplete="off" spellcheck="false" placeholder="{{ w.find | default('Find a tool') }}" aria-label="{{ w.find | default('Find a tool') }}">
+            <p class="np-apps-none" role="status" hidden>{{ w.find_none | default('Nothing found') }}</p>
+          </div>
+          {%- for head, entries in ns.sections %}
           <div class="np-apps-section">
-            <p class="np-apps-head">{{ w[word] | default(word) }}</p>
+            <p class="np-apps-head">{{ head }}</p>
             <ul>
               {%- for e in entries %}
               {%- set groups = e.groups | default([], true) %}
               {%- set key = _pin_key(e) %}
               {%- set on = e.pinned | default(false) %}
-              <li data-np-pin="{{ key }}"{% if later %} data-np-groups="{{ groups | join(' ') }}"{% if groups %} hidden{% endif %}{% endif %}><a href="{{ e.href }}"{% if key == current %} aria-current="page"{% endif %}>{{ e.title }}</a>
+              <li data-np-pin="{{ key }}"{% if later %} data-np-groups="{{ groups | join(' ') }}"{% if groups %} hidden{% endif %}{% endif %}><a href="{{ e.href }}"{% if e.description | default('', true) %} title="{{ e.description }}"{% endif %}{% if key == current %} aria-current="page"{% endif %}>{{ e.title }}</a>
                 {%- if pins_url %}
                 <form method="post" action="{{ pins_url }}" class="np-pin-form">
                   <input type="hidden" name="app" value="{{ key }}">
@@ -166,6 +190,9 @@
       {%- endif %}
     </div>
   </div>
+  {%- if row %}
+  <div class="np-row"><div class="np-wrap">{{ row }}</div></div>
+  {%- endif %}
 </header>
 {%- endmacro -%}
 
