@@ -80,6 +80,20 @@
 :root[data-theme="dark"] .np-logo-dark {
   display: block;
 }
+/* What a script or a group hides stays hidden, whatever display its part has. */
+.np-bar [hidden],
+.np-bar [data-np-off] { display: none !important; }
+/* A page's own controls, a second row under the bar (plan 064, D477): it
+   belongs to the page, so it is quieter and may wrap on a phone. */
+.np-row { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--np-fg) 7%, transparent); }
+.np-bar .np-row .np-wrap {
+  height: auto;
+  min-height: 48px;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
 .np-nav,
 .np-lang {
   display: flex;
@@ -259,6 +273,24 @@
   border-radius: var(--np-radius-surface, var(--np-radius));
   box-shadow: var(--kit-menu-shadow);
 }
+/* The search over all sections (bar.js shows it). */
+.np-apps-search { grid-column: 1 / -1; position: sticky; top: -12px; z-index: 1; margin: -12px -12px 0; padding: 12px 12px 4px; background: var(--np-card); }
+.np-apps-find {
+  box-sizing: border-box;
+  width: 100%;
+  height: 40px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--np-line);
+  border-radius: var(--np-radius-control, var(--np-radius));
+  background: var(--np-page);
+  color: var(--np-fg);
+  /* 16px: a phone does not zoom into the field. */
+  font: 400 16px/1.4 var(--np-font);
+}
+.np-apps-find::placeholder { color: var(--np-muted); opacity: 1; }
+.np-apps-find:focus-visible { outline: 2px solid var(--np-accent); outline-offset: 0; }
+.np-apps-none { margin: 12px 12px 8px; color: var(--np-muted); font-size: 15px; }
 .np-apps-head {
   margin: 4px 12px 8px;
   font-size: 0.8rem;

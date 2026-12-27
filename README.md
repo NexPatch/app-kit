@@ -650,7 +650,8 @@ capitals, mono labels, 2 px corners, glass panels over a glow).
 are the platform's shell, drawn from one macro file, `nexpatch/shell.html`
 (plan 045, D309), the same as home's, docs', people's and the sign-in's
 (infra renders theirs from the same file of the kit release it pins): Home,
-the Apps menu, the app as the current item, the person's menu, the style
+the Apps menu with its search (Ctrl K or ⌘K), the app as the current item, the
+person's menu, the style
 guide and the app's version in the footer, in `NEXPATCH_LANGUAGE`. See
 "The frame" below for an app's pages.
 

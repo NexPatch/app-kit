@@ -16,7 +16,8 @@ What is true of this repository alone:
   plan 036 (D248–D252: contract 2, the `/_app/` endpoints, the templates),
   plan 037 (D253–D258: contract 3, tools, data rules, the canary),
   plan 045 (D309–D316: the shell as `nexpatch/shell.html`, `[[pages]]`, the
-  layouts, front ends inside the frame, the kit bumps) and plan 023.
+  layouts, front ends inside the frame, the kit bumps), plan 064 (D477, D478,
+  D481: one header on every page) and plan 023.
   **`nexpatch/shell.html` is also infra's**: it renders the platform's pages
   from the copy it pins, so the macros stay plain Jinja2 (no kit filters or
   globals) and a change a page around the shell must follow raises

@@ -978,6 +978,18 @@ then the steps above.
 - `check` and `check --live` cover them; a provided tool without `effect` is
   a warning. No new contract: all of it is optional in 3.
 
+### One header (plan 064, D477, D478, D481, additive)
+
+- `/_kit/bar.js`, loaded by `base.html`: a search in the Apps menu (Ctrl K or
+  ⌘K), and the menus close with Escape and a press elsewhere. Without it the
+  bar works as before.
+- `NEXPATCH_APPS`: an entry may have `group` (its heading, instead of its
+  section's) and `description` (its title, read by the search).
+- `shell.html`: `top(shell, page, row)` draws a second row for a page's own
+  controls; `page.person_url` lets `bar.js` fill in the person on a page
+  whose HTML is the same for everyone; `page.own_search` leaves the page its
+  own Ctrl K. `shell_version` stays 2: nothing around the bar has to change.
+
 ### One frame (app-kit 1.14.0, plan 045, D309–D316, additive)
 
 - The shell is one macro file, `nexpatch/shell.html` (`top`, `side`, `foot`,
