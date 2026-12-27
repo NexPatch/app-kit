@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.30.0](https://github.com/NexPatch/app-kit/compare/v1.29.2...v1.30.0) (2026-12-27)
+
+
+### Neue Funktionen
+
+* **shell:** search and groups in the Apps menu, a second row, one script for the person ([#211](https://github.com/NexPatch/app-kit/issues/211)) ([29e86d3](https://github.com/NexPatch/app-kit/commit/29e86d3d6c29d17e244e7b326dadfbcfb107cf77))
+
 ## [1.29.2](https://github.com/NexPatch/app-kit/compare/v1.29.1...v1.29.2) (2026-12-24)
 
 
