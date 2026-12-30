@@ -119,7 +119,7 @@ def test_an_icon_is_a_lucide_name(icon):
 def test_the_agent_panel_is_a_key_of_agent():
     cfg = appconfig.parse(AGENT_V3 | {"agent": {"state": True, "panel": True}})
     assert cfg.agent.panel is True and cfg.agent.state is True
-    # The panel alone parses; the check warns (S9).
+    # The old panel's key alone parses; it has no effect.
     alone = AGENT_V3 | {"agent": {"panel": True}}
     assert VALIDATOR.is_valid(alone)
     assert appconfig.parse(alone).agent == appconfig.AgentFace(panel=True)
