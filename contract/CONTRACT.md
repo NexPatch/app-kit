@@ -304,7 +304,7 @@ bar, marks the current page from the request's path and writes the page's
 | `[nav] groups` | the side bar's groups in order, at most 10, each a key of the app's `WORDS` (its heading) |
 | `[[pages]] path` | `/` or segments of `A-Z a-z 0-9 . _ ~ -` and `{parameters}`; not under `/_app`, `/_kit`, `/_brand`, `/static`, `/api`, `/.well-known`; each once |
 | `words` | a key of the app's `WORDS` in `de` and `en`: the link's label and the page's title |
-| `layout` | `page`, `list`, `form`, `detail`, `job`, `gallery` or `workspace`: the kit layout (`nexpatch/layouts/<layout>.html`) the page's template extends. `gallery` (cards in a grid) and `workspace` (the work beside the agent panel) are plan 051's (D366); the kit's job page `nexpatch/job.html` is a `workspace` too, so a job's page may be either `job` or `workspace` |
+| `layout` | `page`, `list`, `form`, `detail`, `job`, `gallery` or `workspace`: the kit layout (`nexpatch/layouts/<layout>.html`) the page's template extends. `gallery` (cards in a grid) and `workspace` (the work, and beside it a panel if the app fills one) are plan 051's (D366); the kit's job page `nexpatch/job.html` is a `workspace` too, so a job's page may be either `job` or `workspace` |
 | `group` | one of `[nav] groups`; none: at the top of the side bar, without a heading |
 | `groups` | the Keycloak groups that see the link; none: everyone. **It only hides the link**: the gate and the app still decide access |
 | `nav` | `false`: no side bar entry (a record reached from its list). A path with a parameter needs `false` |
@@ -331,10 +331,10 @@ changes the frame's width. They become errors for contract 3 on 2027-02-01, with
 plan 042's (D316). No new contract: `[[pages]]` is an optional key of 3.
 
 Plan 051 (D370) adds, with the same strictness: a `gallery` page fills its
-block `cards` and a `workspace` page its block `work` and has a panel
-(`[agent] panel = true` or its own block `panel`) (S8); `[agent] panel =
-true` needs `state = true` (S9); `check --live` finds `[look] artwork` among
-the installation's artwork in `/_brand/brand.json` (S10).
+block `cards`, and a `workspace` page its block `work` and has a panel: the
+[agent window](#the-agent-window) or its own block `panel` (S8); `check --live`
+finds `[look] artwork` among the installation's artwork in
+`/_brand/brand.json` (S10). S9 is retired.
 
 ## The look
 
@@ -391,7 +391,7 @@ gives each granted need as environment:
 | `database` | `DATABASE_URL_FILE` (a file holding the URL of the app's own Postgres database) |
 | `volume` | `DATA_DIR` (`/data`, the only writable place besides `/tmp`); `DATA_KEY_FILE` (a file holding the app's data key, 32 bytes as URL-safe Base64, apphost 0.11.0 or newer) |
 | `model` | `LLM_BASE_URL`, `LLM_API_KEY_FILE`, `LLM_MODEL` (the relay to the company model) |
-| `agents` | `AGENTS_URL`, `AGENTS_API_KEY_FILE` (the relay to granted AgenticOS agents); `NEXPATCH_AGENTS` (plan 051: the agents' public view for the agent panel, below) |
+| `agents` | `AGENTS_URL`, `AGENTS_API_KEY_FILE` (the relay to granted AgenticOS agents); `NEXPATCH_AGENTS` (the agents' public view for [the agent window](#the-agent-window)) |
 | tools of other apps (a grant `uses`) | `TOOLS_URL` (the relay, `http://relay:8080`), `TOOLS_API_KEY_FILE` (the relay token), `TOOLS` (the grants) |
 
 Grants in `site.toml` (contract 3 adds the last two):
@@ -488,12 +488,10 @@ four things, all through the relay (the relay offers them at `/mcp/<app>`):
 | What each tool does, and long work as jobs | `[[provides]]` `effect`, `job` | `effect` in `/_app/tools`; a job tool answers at once; the reserved tools `job_status` and `job_cancel` |
 | Views of its results in the chat | `[[views]]`, `[[provides]]` `view` | `GET /_app/views/<name>` |
 
-The other way round, `[agent] panel = true` (plan 051, D368) puts the agent
-into the app: the kit draws an agent panel on the app's overview and
-`workspace` pages, with what the agent does now and what waits for a person,
-both from the app's state, so it needs `state = true` (UX S9). The panel is
-for people: the image's label `agent` and `GET /_app/agent` name only
-`state` and `guide`. See [The agent window](#the-agent-window).
+The other way round, the app shows its own agent to the people who use it, in
+[the agent window](#the-agent-window). The window needs no key in `[agent]` and
+no state. It is for people: the image's label `agent` and `GET /_app/agent`
+name only `state` and `guide`.
 
 `GET /_app/agent` answers for every contract 3 container app of this kit,
 with or without an agent's face: apphost reads it at deploy.
@@ -530,10 +528,10 @@ with or without an agent's face: apphost reads it at deploy.
   `@platform.state_extra` (app-kit#145): a function returning a list of
   attention items, or a dict with `attention`, `counts` and `summary` (one
   more phrase). Its items join the kit's default (or the app's own
-  `@platform.state`) in `/_app/state`, the tool `state` and the agent panel;
+  `@platform.state`) in `/_app/state`, the tool `state` and the agent window;
   the same count key adds up; the phrase follows the summary (or replaces
   "Nothing waits"). A failing extra breaks `/_app/state` like a failing
-  state, but never the panel: the panel logs it and leaves it out.
+  state, but never the window: the window logs it and leaves it out.
 - **No personal data** while the relay cannot tell which person an agent's
   call is for (plan 049, D350): titles of work, never details about people.
 
@@ -657,8 +655,10 @@ name, bytes, sha256, type, purpose, who asked) and moves the file out of
 
 Every container app with the need `database` (plan 057, D405–D410; it
 replaces plan 051's panel beside the work, D368), once the installation
-grants it an agent; `[agent] window = false` turns it off, `[agent] panel =
-true` changes nothing. The app's lead agent is on every page as AgenticOS's
+grants it an agent; `[agent] window = false` turns it off. `[agent] panel =
+true`, the old panel's key, is still accepted but has no effect.
+
+The app's lead agent is on every page as AgenticOS's
 own assistant draws it: a round launcher at the bottom right with the
 agent's face opens a chat window, drawn by the kit's `base.html`; the window
 as a page is `/_kit/agent`. Each person has their own conversations (D406);

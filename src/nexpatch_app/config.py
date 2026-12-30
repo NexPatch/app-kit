@@ -101,13 +101,12 @@ DATA_EXPORT_PATH = "/_app/data/export"
 DATA_DELETE_PATH = "/_app/data/delete"
 
 # The agent's face (plan 049, D345-D349): optional keys of contract 3.
-# panel (plan 051, D368): the kit's agent panel on the app's own pages; it is
-# for people, so the image's label "agent" names only state and guide.
+# The image's label "agent" names only state and guide; the rest is for people.
 # start (plan 057, D408): the agent window's tiles, [[agent.start]] with the
 # WORDS keys of a label and of what is asked (N4), and an optional icon.
 # window (plan 057): the agent window is on in every container app with a
 # database (the installation grants the agents); window = false turns it off;
-# panel = true, plan 051's name, changes nothing.
+# panel = true, the old panel's key (plan 051), is accepted and changes nothing.
 # role (plan 059): the role a person needs to use the window, in an app with
 # [[role]]; without it nobody gets the window there (the agent works with her
 # own roles, so asking her can do more than the person may).
@@ -246,8 +245,8 @@ class StartTile:
 class AgentFace:
     """``[agent]`` (contract 3, plan 049): ``state`` serves ``/_app/state`` and
     the tool ``state``; ``guide`` is the path of agent.md (instructions and the
-    tool ``guide``), "" for none; ``panel`` (plan 051, D368) puts the kit's
-    agent panel on the app's overview and workspace pages."""
+    tool ``guide``), "" for none; ``panel`` is the old panel's key (plan 051),
+    accepted without effect."""
 
     state: bool = False
     guide: str = ""
@@ -854,9 +853,7 @@ def _agent(table: object) -> AgentFace | None:
     if table is None:
         return None
     if not isinstance(table, dict):
-        raise AppTomlError(
-            'agent: a table [agent] with state = true, guide = "agent.md" and/or panel = true'
-        )
+        raise AppTomlError('agent: a table [agent] with state = true and/or guide = "agent.md"')
     unknown = sorted(set(table) - set(AGENT_KEYS))
     if unknown:
         raise AppTomlError(f"agent: unknown keys {unknown}; only {list(AGENT_KEYS)}")
@@ -885,8 +882,7 @@ def _agent(table: object) -> AgentFace | None:
     if not state and not guide and not panel and window is None and not start and not role:
         raise AppTomlError(
             'agent: say what agents get: state = true (the tool `state`), guide = "agent.md"'
-            " (the instructions and the tool `guide`), panel = true (the agent in the app's"
-            " pages), or more of them"
+            " (the instructions and the tool `guide`), or both"
         )
     return AgentFace(
         state=state,
