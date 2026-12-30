@@ -8,7 +8,7 @@ on top of the four UI skills in NexPatch/skills (`ux-heuristics`,
 every app **feels natural**, **gives feedback** and is **simple and lean**.
 
 **How each rule is held.** *Kit*: the kit's building blocks do it when you use
-them (README, "Pages people find natural"). *Check*: `nexpatch-app check`
+them ([docs/pages.md](../docs/pages.md#words-time-parts-and-errors)). *Check*: `nexpatch-app check`
 reports it as `warning: UX <rule>`. *Firm* checks become errors for a
 contract-3 app with the kit release of plan 042 step 9, planned for
 2027-02-01. *Review*: a person, from the pull request checklist (D292).
