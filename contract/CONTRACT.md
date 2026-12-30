@@ -341,8 +341,8 @@ the installation's artwork in `/_brand/brand.json` (S10).
 Contract 3, container apps, optional (infra plan 051, D365, D367). The style
 guide's parts are the kit's: the section header, Lucide icons in the guide's
 tile, the hex motif, agent-state colours, media-first cards and the picture
-band (README, "The look"). An app **declares** which picture fits its pages
-and how dense its tables are; the **installation** decides what that picture
+band ([docs/design.md](../docs/design.md#the-look-the-style-guides-parts)).
+An app **declares** which picture fits its pages and how dense its tables are; the **installation** decides what that picture
 is; the kit draws it.
 
 | Key | Rule |
@@ -809,7 +809,8 @@ route's pattern:
 ```
 
 `decision` is `refused` or `would_refuse`; a tool call and a job action have
-`tool` in place of `role`. The Python names are in the README, "Roles".
+`tool` in place of `role`. The Python names are in
+[docs/roles.md](../docs/roles.md).
 
 ## Data rules
 
@@ -890,8 +891,20 @@ elsewhere and its form's `data-app` is the app's id. Contract 3's `tier`,
 5. `uv run nexpatch-app check`, `uv run pytest`, then run the app and
    `nexpatch-app check --live http://127.0.0.1:8000 .`.
 
-**Contract 1 → 2**: the app-kit README, "Migrate an app (contract 1 → 2)";
-then the steps above.
+**Contract 1 → 2**, then the steps above:
+
+1. **app.toml:** `contract = 2`, add `template = "web"` (or `"jobs"`, with
+   `"database"` and `"volume"` in `needs`; `"page"` for a static app), remove
+   `health`.
+2. **pyproject.toml:** the kit's wheel of this release or newer, `uv lock`.
+3. **Dockerfile:** add `APP_TEMPLATE` to both `ARG` lines and the label
+   `ai.nexpatch.app.template="$APP_TEMPLATE"`; the `HEALTHCHECK` asks
+   `/_app/health/live`; drop `APP_HEALTH` from `ENV` (copy from a new app's
+   Dockerfile).
+4. **Start:** `uvicorn.run(..., log_config=None, access_log=False)` keeps the
+   JSON log lines. Tests that asked `CONFIG.health` ask `/_app/health/live`.
+5. `uv run nexpatch-app check`, `uv run pytest`, then run the app and
+   `nexpatch-app check --live http://127.0.0.1:8000`.
 
 ## Changelog
 

@@ -3,7 +3,7 @@
 # release). Then, for that release:
 #
 # - the wheel nexpatch_app-<version>-py3-none-any.whl is attached to it: apps
-#   depend on that URL (README.md, "Install");
+#   depend on that URL (docs/platform.md, "Install");
 # - the canary (canary.yml, infra plan 037, D254) runs the release in the
 #   templates and in the canary apps; a failure opens an issue and stops here;
 # - only then the major tag (v1) moves to the release's commit, so every app's
@@ -13,7 +13,7 @@
 # After a failed canary, fix the cause and re-run the failed jobs of this run
 # (the canary, then the move). A hotfix may skip a canary that fails for a
 # reason unrelated to it only by moving v1 by hand, with the reason in the
-# release notes (README.md, "Versions").
+# release notes (CONTRIBUTING.md, "Versions and the canary").
 name: release-please
 
 on:
