@@ -1,38 +1,17 @@
 # Platform
 
-The Python package `nexpatch-app`: what each module does, how an app gets it,
-and the calls behind the contract's endpoints. What the endpoints answer is in
-[the contract](../contract/CONTRACT.md).
+The Python package `nexpatch-app` gives an app everything the contract asks
+for. One call does most of it:
 
-## Modules
+```python
+from nexpatch_app import platform
 
-| Module | What | Needs |
-|---|---|---|
-| `config` | read and check app.toml, the labels | standard library |
-| `platform` | `setup(app)` (`/_app/health/live`, `/_app/health/ready`, `/_app/metrics`, a contract 1 app's health path, `/.well-known/nexpatch-app`, contract 3's `/_app/tools` and `/_app/data/`, `/_kit/`, `/_brand/`, security headers, request metrics, request id, JSON logs); `add_check`, `metrics`; the signed-in person from the gate; database, volume, model relay, AgenticOS agents through the relay; `tool`, `call_tool`, `data_export`, `data_delete`; forms | `[web]` |
-| `tools` | what `platform` re-exports for contract 3's tools and data endpoints | `[web]` |
-| `agent` | what `platform` re-exports for the agent's face (plan 049): state, guide, reserved and job tools | `[web]` |
-| `roles` | the rules behind `platform`'s `roles_of`, `require_role` and `may` (plan 059) | standard library |
-| `views` | the views at `/_app/views/` (plan 049); `viewcheck` holds their rules (standard library) | `[web]` |
-| `jobs` | the job queue, its worker and the job page; see [Jobs](jobs.md) | `[web]`, psycopg |
-| `pages` | words, times and one way to render a page; see [Pages](pages.md) | `[web]` |
-| `frame` | the shell around every page, `[[pages]]`, `front_end`; see [Pages](pages.md) | `[web]` |
-| `look` | icons, the picture band, density; see [Design](design.md) | standard library |
-| `panel`, `faces` | the agent window and the agents' faces; see [Agent](agent.md) | `[web]`, the app's database (`faces`: standard library) |
-| `handoff` | files between an agent's sandbox and the app ([contract](../contract/CONTRACT.md#files-from-and-to-a-sandbox)) | `[web]` |
-| `crypto` | what `platform` re-exports to encrypt the app's own files with the data key (`DATA_KEY_FILE`): `encrypt`, `decrypt`, `write_encrypted`, `read_encrypted`; see [Encrypt the app's files](#encrypt-the-apps-files) | `[crypto]` |
-| `telemetry` | what `platform` re-exports for health, metrics and logs | `[web]` |
-| `db` | the app's SQL migrations, in order, once each | psycopg (the app's) |
-| `design` | `templates(dir)` with `nexpatch/base.html`; `bundle()` for static pages | `[web]` for `templates` |
-| `send` | the send button's link format (`send.js` is the button) | standard library |
-| `testing` | pytest fixtures: `signed_in`, `access`, `database_url`, `model_env`, a clean environment | pytest |
-| `briefing` | briefing apps (infra plan 031): `week.toml`, the agents' answers as cards, the Today page; see [Briefing apps](briefing.md) | `[web]` for `mount`, psycopg for `PostgresStore` |
-| `cli` | `nexpatch-app` | standard library |
+platform.setup(app, config=CONFIG)
+```
 
-`/.well-known/nexpatch-app` answers `{"contract", "id", "name", "owner",
-"kind", "template", "design", "version", "revision"}`; version and revision
-come from the image (`APP_VERSION`, `APP_REVISION`, set by the Dockerfile);
-`template` is null in a contract 1 app.
+It adds the health, metrics, tool and data endpoints, the kit's CSS and
+scripts, the security headers, the request id and JSON logs. What the endpoints
+answer is in [the contract](../contract/CONTRACT.md#the-_app-endpoints).
 
 ## Commands
 
@@ -40,18 +19,17 @@ come from the image (`APP_VERSION`, `APP_REVISION`, set by the Dockerfile);
 |---|---|
 | `nexpatch-app new` | start an app; see [Templates](templates.md) |
 | `nexpatch-app check [DIR]` | check an app folder against the contract; `--site site.toml` also checks its id and owner |
-| `nexpatch-app check --live URL [DIR]` | check a running app, in any language, against the contract; exit 1, one line per problem |
+| `nexpatch-app check --live URL [DIR]` | check a running app, in any language; exit 1, one line per problem |
 | `nexpatch-app page add` | add a page; see [Pages](pages.md) |
 | `nexpatch-app labels` | print the image's labels; `--build-args` and `--docker-args` give the Dockerfile's `APP_*` arguments |
-| `nexpatch-app bundle DIR` | a static app's page as one HTML file; see [Design](design.md) |
-| `nexpatch-app id` | a fresh app id, for example for a copy of another app |
+| `nexpatch-app bundle DIR` | a static app's page as one HTML file; see [Design](design.md#static-pages) |
+| `nexpatch-app id` | a fresh app id |
 | `nexpatch-app kind [DIR]` | `container`, `static` or `folders`, for CI |
 
 ## Install
 
-`nexpatch-app new` writes this for you.
-
-Apps depend on the **wheel attached to a release**:
+`nexpatch-app new` writes this for you. An app depends on the wheel of a
+[release](https://github.com/NexPatch/app-kit/releases):
 
 ```toml
 dependencies = [
@@ -59,109 +37,138 @@ dependencies = [
 ]
 ```
 
-`uv lock` records its hash in `uv.lock`; `uv sync --locked` in CI and in the
-Docker build fetches it without a token and without git (a `git+https` URL
-would need git in the image). The `web` extra brings FastAPI, Jinja2 and
-httpx for `platform` and `design`, and prometheus-client for `/_app/metrics`;
-`config`, `send` and the CLI need only the standard library (`new` downloads
-with httpx when it is there).
+Use the wheel, not a `git+https` address: it needs no token and no git in the
+image, and `uv.lock` records its hash. The offline AgenticOS sandbox has the
+kit in its image already (NexPatch/infra `stacks/agenticos`).
 
-**The AgenticOS `appdev` sandbox is offline**, so its image must have the kit
-installed (NexPatch/infra `stacks/agenticos`, done there):
+| Extra | Brings |
+|---|---|
+| `web` | FastAPI, Jinja2, httpx, prometheus-client |
+| `crypto` | `cryptography`, to [encrypt files](#encrypt-the-apps-files) |
 
-```bash
-uv pip install --system "nexpatch-app[web] @ https://github.com/NexPatch/app-kit/releases/download/vX.Y.Z/nexpatch_app-X.Y.Z-py3-none-any.whl"
-```
+Without extras, `config`, `send` and the commands work with plain Python.
 
 ## Tools and data
 
-Declared in app.toml as `[[provides]]` and `[data]`; the rules:
-[Provided tools](../contract/CONTRACT.md#provided-tools) and
-[Data rules](../contract/CONTRACT.md#data-rules).
+Declare tools as `[[provides]]` and data as `[data]` in app.toml; the contract
+has the rules for [tools](../contract/CONTRACT.md#provided-tools), with an
+example, and for [data](../contract/CONTRACT.md#data-rules).
 
-| In the package | What |
+| Call | What |
 |---|---|
-| `@platform.tool(name, description)` | a function typed `(data: InModel[, call: platform.ToolCall]) -> OutModel` (Pydantic) becomes a tool: listed with its JSON Schemas at `GET /_app/tools`, run at `POST /_app/tools/<name>` (400 on bad input, 404 unknown; `platform.ToolError(message, status)` for other answers) |
-| `platform.ToolCall` | `caller` (`X-NexPatch-Caller`: an app id or `agent:<name>`), `user`, `email` (`X-Forwarded-User`/`-Email`), `roles` (the agent's, `X-NexPatch-Roles`; see [Roles](roles.md)) |
-| `await platform.call_tool(app, tool, payload, user=None)` | POST `${TOOLS_URL}/tools/<app>/<tool>` through the relay with the app's relay token (`TOOLS_API_KEY_FILE`, which apphost gives an app with a grant `uses`; else `AGENTS_API_KEY_FILE`); the grant is `uses = ["<app>:<tool>"]` in site.toml; raises `platform.ToolError` with the status |
-| `platform.data_export(fn)`, `platform.data_delete(fn)` | `fn(email)` returns the person's records (a list of dicts) or how many were deleted (an int); served at `GET /_app/data/export?user=` and `POST /_app/data/delete?user=` when `personal = true` |
+| `@platform.tool(name, description)` | makes a function a tool. Its input and output are Pydantic models: `(data: InModel, call: platform.ToolCall) -> OutModel`; `call` is optional |
+| `platform.ToolCall` | who calls: `caller` (an app id or `agent:<name>`), `user`, `email`, `roles` ([Roles](roles.md)) |
+| `platform.ToolError(message, status)` | raise it to answer with another status |
+| `await platform.call_tool(app, tool, payload, user=None)` | calls another app's tool. Needs the grant `uses = ["<app>:<tool>"]` in site.toml; raises `platform.ToolError` |
+| `platform.data_export(fn)` | `fn(email)` returns the person's records, a list of dicts |
+| `platform.data_delete(fn)` | `fn(email)` deletes them and returns how many |
 
-`platform.setup(app)` adds the routes for a contract 3 app; the tools and
-handlers are read at each request, so they may be registered after `setup`.
+An app with `personal = true` needs both data functions. Tools and data
+functions may be registered after `setup`.
 
 ## Health
 
-`platform.setup(app)` answers the contract's
-[`/_app/` endpoints](../contract/CONTRACT.md#the-_app-endpoints), with one
-readiness check per need. The kit's `database`, `model` and `agents` checks give
-up after 2 s.
+The kit checks each need the app has (database, volume, model, agents). Add a
+check of your own:
 
-An app adds its own: `platform.add_check(name, fn, critical=True)`; `fn` is
-sync or async, passes by returning None or True, fails by raising or by
-returning a string (the `detail`, up to 200 characters, no secrets). A check
-named like a need replaces the kit's; `platform.remove_check(name)` takes one
-away. For a worker loop: `platform.add_check("jobs",
-platform.heartbeat_check(last_beat))`, where `last_beat()` returns the last
-heartbeat's `time.time()` or None.
+```python
+platform.add_check("search", fn, critical=True)
+```
+
+- `fn` may be sync or async. It passes with None or True. It fails when it
+  raises or returns a text (up to 200 characters, no secrets).
+- A failing critical check makes the app `down`, and apphost does not switch to
+  it on a deploy. Another failing check only makes it `degraded`.
+- A check has 2.5 s; the kit's own for the database, the model and the agents
+  give up after 2 s.
+- A check with a need's name replaces the kit's. `platform.remove_check(name)`
+  removes one.
+- For a worker use `platform.heartbeat_check(last_beat)`, where `last_beat()`
+  returns the last `time.time()` or None.
 
 ## Metrics
 
-The contract's own metrics, with fixed label sets:
+```python
+sent = platform.metrics.counter("app_mails_sent_total", "Mails sent", labels=("kind",))
+```
+
+There are also `.gauge(...)` and `.histogram(..., buckets=None)`. Names start
+with `app_`; the same name returns the same metric. These are taken:
 
 | Metric | Type | Labels |
 |---|---|---|
 | `app_info` | gauge, always 1 | `version`, `revision`, `contract`, `template` |
-| `app_http_requests_total` | counter | `method`, `route` (the route's pattern, `/items/{id}`; `<unmatched>` for a 404 without a route), `status` (`2xx` … `5xx`) |
-| `app_http_request_duration_seconds` | histogram (.005 … 10 s) | `method`, `route` |
-| `app_ready` | gauge, the last readiness answer (1 ok or degraded, 0 down) | – |
-| `app_jobs` | gauge (jobs template) | `state` |
-| `app_job_duration_seconds` | histogram, 1 s … 1 h (jobs template) | `kind`, `result` |
+| `app_http_requests_total` | counter | `method`, `route`, `status` (`2xx` … `5xx`) |
+| `app_http_request_duration_seconds` | histogram, .005 … 10 s | `method`, `route` |
+| `app_ready` | gauge: 1 ok or degraded, 0 down | – |
+| `app_jobs` | gauge (template `jobs`) | `state` |
+| `app_job_duration_seconds` | histogram, 1 s … 1 h (template `jobs`) | `kind`, `result` |
 
-Requests under `/_app/`, `/_kit/`, `/_brand/` and `/static/` are not counted.
-An app's own metrics come from `platform.metrics.counter(name, doc,
-labels=())`, `.gauge(...)` and `.histogram(..., buckets=None)`: names start
-with `app_` and never take one of the contract's; asking again for the same
-name returns the same metric. The jobs template's two metrics come from
-`jobs = platform.metrics.jobs()`: `jobs.set_counts({"queued": 2, ...})`
-(every state not given is 0) and `jobs.observe(kind, result, seconds)`.
+`route` is the pattern, such as `/items/{id}`, or `<unmatched>`. Requests under
+`/_app/`, `/_kit/`, `/_brand/` and `/static/` are not counted.
+
+The two job metrics come from `jobs = platform.metrics.jobs()`:
+`jobs.set_counts({"queued": 2, ...})` (a state not given is 0) and
+`jobs.observe(kind, result, seconds)`.
 
 ## Logs
 
-The log lines are the contract's ([Logs](../contract/CONTRACT.md#logs)).
-`log_json=False` leaves logging alone. `platform.request_id()` returns the
-request id, taken from `X-Request-Id` or made, and sent back in that header.
-uvicorn's own access log is off; start uvicorn with `log_config=None` so it
-keeps the JSON lines.
+Logs are JSON lines ([Logs](../contract/CONTRACT.md#logs)). Start uvicorn with
+`log_config=None` so it keeps them. `platform.request_id()` returns the
+request's id; `log_json=False` in `setup` leaves logging alone.
+
+The version and revision an app reports come from `APP_VERSION` and
+`APP_REVISION`, which its Dockerfile sets.
 
 ## Encrypt the app's files
 
-apphost (0.11.0 or newer) gives every app with `volume` a key in the file
-`DATA_KEY_FILE` names: 32 random bytes as URL-safe Base64, made once, never
-replaced, in the same restic backup as the volume. With the `crypto` extra
-(`nexpatch-app[web,crypto]`, which brings `cryptography`) the app encrypts
-what it stores in `/data`:
+An app with `volume` gets its own key from apphost. With the `crypto` extra it
+can encrypt what it stores in `/data`:
 
 ```python
 from nexpatch_app import platform
 
-# atomic
 platform.write_encrypted(path, json.dumps(interview).encode())
-# also reads an old plain file
 interview = json.loads(platform.read_encrypted(path))
-# bytes in, bytes out
-token = platform.encrypt(data)
-data = platform.decrypt(token)
-# not ready without a usable key
-platform.add_check("data_key", platform.check_data_key)
+platform.add_check("data_key", platform.check_data_key)  # not ready without a usable key
 ```
 
-The format is Fernet (AES-128-CBC with HMAC-SHA256): a changed or foreign file
-raises `platform.DecryptError` instead of being read. `read_encrypted` returns a
-file that is not a token as it is, so files written before encryption still
-read; write them back to encrypt them, then pass `allow_plain=False`. The file
-may hold several keys, one per line: the first encrypts, all decrypt.
+`platform.encrypt(data)` and `platform.decrypt(token)` do the same for bytes.
+A changed or foreign token raises `platform.DecryptError`.
 
-What it protects: a copied disk or snapshot. Backups are protected by restic
-only (the key is in the same backup), and nothing here protects against root
-on the host. Locally, point `DATA_KEY_FILE` at a file with a key from
-`python -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())'`.
+- **It protects** a copied disk or snapshot. It does not protect against root on
+  the host, and the backup holds the key next to the files.
+- **Old plain files** still read. Write them back to encrypt them, then pass
+  `allow_plain=False`.
+- **The key** is in the file `DATA_KEY_FILE` names, 32 random bytes as URL-safe
+  Base64. With several keys, one per line, the first encrypts and all decrypt.
+- **The format** is Fernet (AES-128-CBC with HMAC-SHA256).
+
+On your own computer, make a key and point `DATA_KEY_FILE` at the file:
+
+```bash
+python -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())'
+```
+
+## Modules
+
+Most apps need only `platform`, `design`, `pages` and `jobs`.
+
+| Module | What | Needs |
+|---|---|---|
+| `platform` | the calls on this page, the signed-in person, the database, the model and agents | `[web]` |
+| `design` | `templates(dir)` with `nexpatch/base.html`; `bundle()` for static pages | `[web]` for `templates` |
+| `pages` | words, times and one way to render a page; see [Pages](pages.md) | `[web]` |
+| `jobs` | the job queue, its worker and page; see [Jobs](jobs.md) | `[web]`, psycopg |
+| `db` | runs the app's SQL migrations, in order, once each | psycopg |
+| `testing` | pytest fixtures: `signed_in`, `access`, `database_url`, `model_env` | pytest |
+| `config` | reads and checks app.toml | – |
+| `look` | icons, the picture band, density; see [Design](design.md) | – |
+| `handoff` | files between an agent's sandbox and the app ([contract](../contract/CONTRACT.md#files-from-and-to-a-sandbox)) | `[web]` |
+| `briefing` | [briefing apps](briefing.md) | `[web]`, psycopg |
+| `send` | the send button's link format; see [Static apps](static-apps.md) | – |
+| `cli` | the commands | – |
+
+`platform` passes on what `tools`, `agent`, `panel`, `roles`, `crypto` and
+`telemetry` hold, so import it from there. `frame`, `views`, `viewcheck` and
+`faces` are the kit's own.

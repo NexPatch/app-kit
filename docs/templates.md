@@ -1,45 +1,54 @@
 # Templates
 
-```
-nexpatch-app new <name> --owner <user> [--template page|web|jobs] [--frontend] [--briefing]
-                 [--title T] [--description D] [--into DIR] [--source DIR_OR_TARBALL] [--ref vX.Y.Z]
+```bash
+nexpatch-app new offers --owner fabian --template jobs
 ```
 
-`new` writes the whole repository (a fresh id, an `app.toml` of the contract
-the release's `template.toml` names: contract 3 from app-template 1.1.0 on,
-with `tier = "internal"`, `review_by` 180 days from today and an empty
-`[data]`; contract 2 from a release that names none) from a release of
-[NexPatch/app-template](https://github.com/NexPatch/app-template) (D248):
+`new` writes a whole repository from a release of
+[NexPatch/app-template](https://github.com/NexPatch/app-template).
 
 | Template | For | Kind, needs |
 |---|---|---|
-| `page` | forms, landing and info pages | static (an AgenticOS page, never apphost) |
 | `web` (the default) | internal tools, records, lists, dashboards | container, `database` |
-| `jobs` | slow and multi-step work: files, pipelines | container, `database` and `volume`; a job queue in Postgres and a worker |
+| `jobs` | slow and multi-step work: files, pipelines | container, `database` and `volume` |
+| `page` | forms, landing and info pages | static |
 
-`--frontend` adds a Vite + React front end to `web` or `jobs`; `--briefing`
-makes a web briefing app ([Briefing apps](briefing.md)). `--kind static`
-still means `--template page`, `--kind container` means `web`.
+| Option | What |
+|---|---|
+| `--frontend` | adds a Vite + React front end to `web` or `jobs` |
+| `--briefing` | makes a [briefing app](briefing.md) |
+| `--title`, `--description` | the app's texts |
+| `--into DIR` | the folder (default `app-<name>`, or `<name>` for `page`) |
+| `--ref vX.Y.Z` | the app-template release (default: the newest) |
+| `--source` | a local app-template folder or release tarball instead |
 
-**Where the templates come from**, the first found: `--source` (an
-app-template folder or a release tarball); `$NEXPATCH_APP_TEMPLATES` (the
-same); `/opt/nexpatch/app-template` (the AgenticOS `appdev` sandbox, which is
-offline); else the release `--ref` (default: the newest, from GitHub's
-`releases/latest`) downloaded from
-`https://github.com/NexPatch/app-template/releases/download/<ref>/app-template-<version>.tar.gz`
-and checked against its `.sha256`, without a token.
+The older `--kind static` means `page`, `--kind container` means `web`.
 
-app-template's `template.toml` (format 1) names each template's layers and
-the overlays; `new` lays `base/`, then the template's folders, then the
-overlays (in `template.toml`'s order), a later file replacing an earlier one
-of the same path. A part `dot-x` becomes `.x`; `@@NAME@@`, `@@ID@@`,
-`@@OWNER@@`, `@@TITLE@@`, `@@DESCRIPTION@@`, `@@KIT_VERSION@@` and
-`@@TEMPLATE@@` are filled in. `app.toml` is always written by `new`, never
-taken from a layer; a layer's or overlay's `pages.toml` (`[nav]` and
-`[[pages]]`, plan 045) goes into it instead, a later page with the same path
-replacing an earlier one. The agent's face of a template (plan 049: `[agent]`,
-`[[views]]` and `[[provides]]` with `effect`, `job` and `view`) is in
-`pages.toml` too; each is taken whole from the last layer that names it, and
-an empty one (`views = []`) removes it. An agent works the same way in its sandbox and hands the
-folder to the app bridge (app-template's AGENTS.md); a copy of another app
-must get a new `id` with `nexpatch-app id`, which `check` enforces.
+The new app.toml has a fresh id, `tier = "internal"`, a `review_by` in 180 days
+and an empty `[data]`. If you copy another app instead, give it a new id with
+`nexpatch-app id`; `check` enforces it.
+
+## Where the templates come from
+
+The first one found:
+
+1. `--source`
+2. `$NEXPATCH_APP_TEMPLATES`, a folder or tarball
+3. `/opt/nexpatch/app-template`, in the offline AgenticOS sandbox
+4. the release from GitHub, checked against its `.sha256`; no token needed
+
+## How a template is built
+
+For people who change app-template. Its `template.toml` (format 1) names the
+layers. `new` lays `base/`, then the template's folders, then the overlays; a
+later file replaces an earlier one with the same path.
+
+- `dot-x` becomes `.x`.
+- `@@NAME@@`, `@@ID@@`, `@@OWNER@@`, `@@TITLE@@`, `@@DESCRIPTION@@`,
+  `@@KIT_VERSION@@` and `@@TEMPLATE@@` are filled in.
+- `new` always writes `app.toml` itself. A layer adds to it with `pages.toml`:
+  - `[nav]` and `[[pages]]`: a later page replaces an earlier one with the same
+    path.
+  - `[agent]`, `[[views]]` and `[[provides]]`: each is taken whole from the last
+    layer that names it; an empty one (`views = []`) removes it.
+- The contract version is the one `template.toml` names, else 2.

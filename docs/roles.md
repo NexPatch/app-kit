@@ -1,8 +1,8 @@
 # Roles
 
-An app that lets not everybody do everything declares its roles in app.toml;
-who has them is granted in site.toml. Optional; the rules are in
-[CONTRACT.md, "Roles"](../contract/CONTRACT.md#roles).
+Use roles when not everybody may do everything. The app declares them in
+app.toml; site.toml grants them to groups and agents. The rules are in the
+contract, [Roles](../contract/CONTRACT.md#roles).
 
 ```toml
 [[role]]
@@ -19,31 +19,42 @@ includes = ["maker"]
 people_only = true                    # no agent ever gets it
 ```
 
-| In the package | What |
-|---|---|
-| `platform.require_role("approver")` | a FastAPI dependency returning the `User`: 401 without sign-in, 403 without the role; in `log` mode it logs and lets through |
-| `platform.may(user, "approver")` | show or hide a button; every template has it: `{% if may(user, "approver") %}`. True in `log` mode. It protects nothing: the route needs `require_role` |
-| `platform.may(call, "maker")` | the same for a `ToolCall`, to tell an agent less: true with the role, while agents are on `log`, and for another app (its grant is the tool; never for a `people_only` role) |
-| `platform.need_role(call, "maker")` | in a tool, for a part that needs more than calling it: `ToolError` 403, or only a log line in `log` mode |
-| `platform.role_info("approver")` | `RoleInfo(id, title, description, groups)` for a sentence on a page: the texts in the installation's language, the groups that have the role, also through one that includes it; every template has it |
-| `platform.roles_of(user)` | the person's roles, includes expanded; the truth in both modes |
-| `ToolCall.roles` | the calling agent's roles. The kit has already refused a tool none of them names |
-
 ```python
 @app.post("/posts/{id}/approve")
 def approve(id: int, user: platform.User = Depends(platform.require_role("approver"))): ...
 ```
 
-**The kit's own parts**: say who may use the agent window with `[agent] role =
-"maker"`; without it nobody gets the window in an app with roles. Cancel, Start
-again and Dismiss on the job page are for a role that names `job_cancel`; the
-app's own routes behind the first two still need `require_role`.
+A misspelt role is an error where the route is declared. The Dockerfile takes
+`APP_ROLES` in both `ARG` lines and sets the label
+`ai.nexpatch.app.roles="$APP_ROLES"`.
 
-**Hooks that know who looks**: `@platform.state`, `@platform.state_extra` and
-`@platform.job_result` may take a parameter `viewer` (a `ToolCall`, a `User`
-or None) and leave out what `platform.may(viewer, "maker")` does not allow. A
-`job_result` hook without it is not called for an agent that may not start
-such jobs: its `job_status` has no `result`.
+## Check a role
+
+| Call | Use it to |
+|---|---|
+| `platform.require_role("approver")` | protect a route: 401 without sign-in, 403 without the role; returns the `User` |
+| `platform.may(user, "approver")` | show or hide a button, also in templates: `{% if may(user, "approver") %}`. **It protects nothing** |
+| `platform.need_role(call, "maker")` | protect a part of a tool: `ToolError` 403 |
+| `platform.may(call, "maker")` | tell an agent less. True for another app, except for a `people_only` role |
+| `platform.role_info("approver")` | name a role on a page: `RoleInfo(id, title, description, groups)`, also in templates |
+| `platform.roles_of(user)` | get a person's roles, with the included ones |
+| `ToolCall.roles` | get the calling agent's roles. The kit has already refused a tool none of them names |
+
+The installation can set people or agents to `log` instead of `enforce`. Then
+`require_role` and `need_role` only log, and `may` is true; `roles_of` still
+tells the truth.
+
+## The kit's own parts
+
+- **The agent window** opens only for the role in `[agent] role = "maker"`.
+  Without that key nobody gets it in an app with roles.
+- **Cancel, Start again and Dismiss** on the job page need a role that names
+  `job_cancel`. Your own routes behind the first two still need `require_role`.
+
+## Show each person only their part
+
+`@platform.state`, `@platform.state_extra` and `@platform.job_result` may take
+a parameter `viewer` (a `ToolCall`, a `User` or None):
 
 ```python
 @platform.job_result
@@ -53,19 +64,24 @@ def job_result(job, viewer) -> dict:
     ...
 ```
 
-A misspelt role is an error where the route is declared. The Dockerfile takes
-`APP_ROLES` in both `ARG` lines and sets the label
-`ai.nexpatch.app.roles="$APP_ROLES"`. Without `NEXPATCH_ACCESS` nobody has a
-role, so a **local run** sets it:
+Without `viewer`, `job_result` is not called for an agent that may not start
+such jobs, and its `job_status` has no `result`.
+
+## Run and test it locally
+
+Without `NEXPATCH_ACCESS` nobody has a role, so set it:
 
 ```bash
 NEXPATCH_ACCESS='{"people":"enforce","agents":"enforce","access":[{"role":"approver","groups":["staff"]}]}'
 ```
 
-`nexpatch-app check --live` with the same variable set also checks that an
+With the same variable set, `nexpatch-app check --live` also checks that an
 agent without a role is refused every tool.
 
-In tests, the fixture `access` gives every role a group of its own:
-`access.person("approver")` and `access.person()` are the headers of a person
-with and without the role, `access.agent("maker")` those of an agent's tool
-call, `access.set(people="log")` changes the mode.
+In tests, use the fixture `access`:
+
+| Call | Gives |
+|---|---|
+| `access.person("approver")`, `access.person()` | the headers of a person with and without the role |
+| `access.agent("maker")` | the headers of an agent's tool call |
+| `access.set(people="log")` | another mode |
