@@ -134,13 +134,15 @@ def test_panel_in_app_toml_is_no_label():
     assert only.agent.panel and only.labels()["ai.nexpatch.app.agent"] == ""
 
 
-def test_check_warns_what_the_panel_lacks():
-    assert cli.panel_warnings(appconfig.parse(PANEL_V3)) == []
+def test_check_says_nothing_about_the_old_panel_key(tmp_path):
+    (tmp_path / "app.toml").write_text(cli.app_toml(appconfig.parse(PANEL_V3)))
+    (tmp_path / "bare").mkdir()
     lacking = appconfig.parse(AGENT_V3 | {"agent": {"panel": True}})
-    found = "\n".join(cli.panel_warnings(lacking))
-    # Its state is rule S9's; here only what the questions need.
-    assert "state" not in found
-    assert 'needs "agents"' in found and 'needs "database"' not in found
+    assert "agents" not in lacking.needs
+    (tmp_path / "bare" / "app.toml").write_text(cli.app_toml(lacking))
+    for folder in (tmp_path, tmp_path / "bare"):
+        problems, notes = cli.check_folder(folder)
+        assert not [n for n in problems + notes if "panel = true" in n]
 
 
 # --- the items' hook and the prompt --------------------------------------------------------

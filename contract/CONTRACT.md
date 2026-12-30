@@ -656,9 +656,7 @@ name, bytes, sha256, type, purpose, who asked) and moves the file out of
 Every container app with the need `database` (plan 057, D405–D410; it
 replaces plan 051's panel beside the work, D368), once the installation
 grants it an agent; `[agent] window = false` turns it off. `[agent] panel =
-true`, the old panel's key, is still accepted but has no effect in the app;
-`check` only warns when it is set and `agents` or `database` is missing in
-`needs`.
+true`, the old panel's key, is still accepted but has no effect.
 
 The app's lead agent is on every page as AgenticOS's
 own assistant draws it: a round launcher at the bottom right with the
