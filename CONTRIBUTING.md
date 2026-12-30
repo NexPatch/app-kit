@@ -60,4 +60,46 @@ It copies the two templates and the values (with `[brand.motion]`), then writes
 release-please releases from `main` (`develop` → `main` with a merge commit
 titled `chore: release develop to main`, then the release pull request). The
 release workflow attaches the wheel and moves the major tag `v1` to the
-release (README.md, "Versions").
+release ([Versions and the canary](#versions-and-the-canary)).
+
+### Versions and the canary
+
+Semver releases by release-please (`v1.0.0`, `v1.1.0`, …), each with the wheel
+attached. The **major tag `v1`** moves with every v1 release that passes the
+**canary** (D254, [canary.yml](.github/workflows/canary.yml)): the candidate
+kit builds `page`, `web`, `jobs` and `web --frontend` from app-template's
+newest release and runs in NexPatch/app-briefing-dev and
+NexPatch/app-prozessaufnahme (checked out read-only with the secret
+`CANARY_TOKEN`): `nexpatch-app check`, the app's tests, the image with the
+candidate kit in it and `check --live` against it. Only then the release
+workflow tags the release's commit `v1` and force-pushes that tag, so every
+app's `app.yml@v1` runs the newest v1. A failing canary opens an issue and
+leaves `v1` where it was; fix the cause and re-run the failed jobs of the
+release run. `CANARY_TOKEN` is a fine-grained token with Contents: Read-only
+on exactly those two repositories; without it the canary fails.
+
+A **hotfix** may skip a canary that fails for a reason unrelated to the fix
+(plan 037, Risks): a maintainer moves the tag by hand and writes the reason
+into the release notes:
+
+```bash
+git fetch --tags && git tag -f v1 vX.Y.Z^{commit} && git push -f origin refs/tags/v1
+```
+
+A breaking change to the contract, the check names or the labels is `v2`, a new major tag, never a move of `v1`.
+Apps pin the package itself to an exact version (the wheel URL and `uv.lock`)
+and move it in a pull request.
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `contract/CONTRACT.md`, `contract/app.schema.json` | the contract (v3, v2, v1): the whole document with its changelog, and the app.toml schema |
+| `src/nexpatch_app/` | the package; `kit/` the kit's files, `brand/` the generated fallback brand, `templates/nexpatch/` the base layout |
+| `tests/fixtures/app-template/` | a small tree in app-template's layout (`template.toml` format 1) the tests build apps from |
+| `brand/`, `scripts/gen_tokens.py` | the sources of the fallback tokens and their generator |
+| `.github/workflows/app.yml` | the apps' one CI entry point |
+| `.github/workflows/canary.yml` | the canary before `v1` moves (D254) |
+| `review-app/` | the GitHub App "NexPatch Review" |
+| `docs/` | the guides for people who build an app |
+| `tests/` | pytest |
