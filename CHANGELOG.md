@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.30.1](https://github.com/NexPatch/app-kit/compare/v1.30.0...v1.30.1) (2026-12-30)
+
+
+### Fehlerbehebungen
+
+* **check:** no warning about the old agent panel key ([#220](https://github.com/NexPatch/app-kit/issues/220)) ([7e8e54d](https://github.com/NexPatch/app-kit/commit/7e8e54df0014faa6d1dc2dfbf8e29cdf75adec6d))
+
+
+### Dokumentation
+
+* **contract:** the agent window replaced the panel everywhere ([#219](https://github.com/NexPatch/app-kit/issues/219)) ([8b4e2d2](https://github.com/NexPatch/app-kit/commit/8b4e2d24e5729acb4c7d6b6074ddf72858656f05))
+* one-page README, guides in docs/ ([#215](https://github.com/NexPatch/app-kit/issues/215)) ([d78f32f](https://github.com/NexPatch/app-kit/commit/d78f32fbc8def431757495acac53d39016e9b189))
+* shorter guides ([#216](https://github.com/NexPatch/app-kit/issues/216)) ([7386867](https://github.com/NexPatch/app-kit/commit/73868671c67e03397d2fda12bda02bbdb385d765))
+
 ## [1.30.0](https://github.com/NexPatch/app-kit/compare/v1.29.2...v1.30.0) (2026-12-27)
 
 
