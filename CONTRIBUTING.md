@@ -68,15 +68,14 @@ Semver releases by release-please (`v1.0.0`, `v1.1.0`, …), each with the wheel
 attached. The **major tag `v1`** moves with every v1 release that passes the
 **canary** (D254, [canary.yml](.github/workflows/canary.yml)): the candidate
 kit builds `page`, `web`, `jobs` and `web --frontend` from app-template's
-newest release and runs in NexPatch/app-briefing-dev and
-NexPatch/app-prozessaufnahme (checked out read-only with the secret
-`CANARY_TOKEN`): `nexpatch-app check`, the app's tests, the image with the
+newest release and runs in NexPatch/app-studio (checked out read-only with
+the secret `CANARY_TOKEN`): `nexpatch-app check`, the app's tests, the image with the
 candidate kit in it and `check --live` against it. Only then the release
 workflow tags the release's commit `v1` and force-pushes that tag, so every
 app's `app.yml@v1` runs the newest v1. A failing canary opens an issue and
 leaves `v1` where it was; fix the cause and re-run the failed jobs of the
 release run. `CANARY_TOKEN` is a fine-grained token with Contents: Read-only
-on exactly those two repositories; without it the canary fails.
+on exactly that repository; without it the canary fails.
 
 A **hotfix** may skip a canary that fails for a reason unrelated to the fix
 (plan 037, Risks): a maintainer moves the tag by hand and writes the reason
