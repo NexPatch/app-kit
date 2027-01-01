@@ -350,14 +350,18 @@ a.np-media-picture:hover .np-media-title { color: var(--np-accent); }
   background: var(--kit-state);
 }
 tr[data-np-state="needs"] > td, tr[data-np-state="needs_review"] > td {
-  background: color-mix(in srgb, var(--np-state-needs) 7%, transparent);
+  --kit-tint: color-mix(in srgb, var(--np-state-needs) 7%, transparent);
+  background: var(--kit-tint);
 }
+/* The outer cells have no side padding: the tint goes 8px past the text. */
+tr[data-np-state^="needs"] > :first-child { box-shadow: -8px 0 0 var(--kit-tint); }
+tr[data-np-state^="needs"] > :last-child { box-shadow: 8px 0 0 var(--kit-tint); }
 ul.list > li[data-np-state] { position: relative; padding-left: 16px; }
 ul.list > li[data-np-state]::before {
   content: "";
   position: absolute;
   left: 0;
-  top: 1.2rem;
+  top: 1.3rem;
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -366,9 +370,9 @@ ul.list > li[data-np-state]::before {
 
 /* Density ([look] density): "compact" for tables of many rows. */
 [data-np-density="compact"] th,
-[data-np-density="compact"] td { padding: 0.3rem 0.5rem; }
+[data-np-density="compact"] td { padding-top: 4px; padding-bottom: 4px; }
 [data-np-density="compact"] .np-page table { font-size: 0.92rem; }
-[data-np-density="compact"] ul.list li { padding: 0.4rem 0; }
+[data-np-density="compact"] ul.list li { padding: 8px 0; }
 [data-np-density="compact"] .card { padding: 16px; margin: 12px 0; }
 [data-np-density="compact"] .np-grid { gap: 12px; }
 
