@@ -160,6 +160,8 @@ code {
   margin: 24px 0 0;
 }
 .card > h2:first-child, .card > h3:first-child { margin-top: 0; }
+/* The last line of a sheet adds no margin to the sheet's own padding. */
+.card > :last-child { margin-bottom: 0; }
 .muted { color: var(--np-muted); }
 .small { font-size: 0.85rem; }
 .error { color: var(--np-red); }
@@ -315,16 +317,26 @@ button.secondary:hover, .button.secondary:hover { background: var(--kit-wash-str
 button:disabled { opacity: 0.6; cursor: wait; }
 
 ul.list { list-style: none; padding: 0; margin: 0; }
-ul.list li { padding: 0.65rem 0; border-bottom: 0.5px solid var(--np-sep); }
+ul.list li { padding: 12px 0; border-bottom: 0.5px solid var(--np-sep); }
 ul.list li:last-child { border-bottom: 0; }
 
 table { width: 100%; border-collapse: collapse; }
-th, td { text-align: left; padding: 0.55rem 0.5rem; border-bottom: 0.5px solid var(--np-sep); }
+/* Rows on the 4 px scale; the outer cells line up with the heading above the
+   table, and the last row needs no line under it. */
+th, td { text-align: left; padding: 12px 16px; border-bottom: 0.5px solid var(--np-sep); }
+tr > :first-child { padding-left: 0; }
+tr > :last-child { padding-right: 0; }
+tbody tr:last-child > * { border-bottom: 0; }
+/* The header is set apart from the rows by a stronger line. */
 th {
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--np-muted);
+  vertical-align: bottom;
 }
+thead th { border-bottom: 1px solid var(--np-sep); }
+th.num, td.num { text-align: right; }
+@media (max-width: 640px) { th, td { padding-left: 8px; padding-right: 8px; } }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
