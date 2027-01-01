@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.30.2](https://github.com/NexPatch/app-kit/compare/v1.30.1...v1.30.2) (2027-01-01)
+
+
+### Fehlerbehebungen
+
+* **look:** cards, tables and lists on the 4 px scale ([#223](https://github.com/NexPatch/app-kit/issues/223)) ([72009fe](https://github.com/NexPatch/app-kit/commit/72009fe6296aaa6b956fc5d3479338b8c3f3d8dd))
+
 ## [1.30.1](https://github.com/NexPatch/app-kit/compare/v1.30.0...v1.30.1) (2026-12-30)
 
 
